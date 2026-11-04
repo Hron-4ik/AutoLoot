@@ -1,0 +1,2605 @@
+-- BootstrapServer.lua
+-- AutoLoot main server bootstrap & event dispatcher
+
+_G.AutoLoot = _G.AutoLoot or {}
+local AutoLoot = _G.AutoLoot
+
+AutoLoot.State = AutoLoot.State or {}
+AutoLoot.LastScan = AutoLoot.LastScan or {}
+AutoLoot.LastScanContainer = AutoLoot.LastScanContainer or {}
+AutoLoot.LastScanItem = AutoLoot.LastScanItem or {}
+AutoLoot.LastScanCorpse = AutoLoot.LastScanCorpse or {}
+AutoLoot.OpenedContainers = AutoLoot.OpenedContainers or {}
+AutoLoot.SkillsGranted = AutoLoot.SkillsGranted or {}
+AutoLoot.MarkedWares = AutoLoot.MarkedWares or {}
+AutoLoot.CachedPlayers = nil
+AutoLoot.WorldReady = false
+_G.WorldReady = false
+local WorldReady = false
+
+-- Require submodules in dependency order
+Ext.Require("AutoLoot/Config.lua")
+Ext.Require("AutoLoot/Utils.lua")
+Ext.Require("AutoLoot/ItemRules.lua")
+Ext.Require("AutoLoot/PartyScoring.lua")
+Ext.Require("AutoLoot/Filters.lua")
+Ext.Require("AutoLoot/Lockpicking.lua")
+Ext.Require("AutoLoot/Identification.lua")
+Ext.Require("AutoLoot/Loot.lua")
+Ext.Require("AutoLoot/Routing.lua")
+Ext.Require("AutoLoot/Scanner.lua")
+Ext.Require("AutoLoot/Merchant.lua")
+
+local CONFIG = AutoLoot.CONFIG or _G.CONFIG
+local MODE_OFF = _G.MODE_OFF or 0
+local MODE_NORMAL = _G.MODE_NORMAL or 1
+local MODE_STEAL = _G.MODE_STEAL or 2
+local SKILL_NORMAL = _G.SKILL_NORMAL or "Shout_AutoLoot_Normal"
+local SKILL_STEAL = _G.SKILL_STEAL or "Shout_AutoLoot_Steal"
+local STATUS_NORMAL = _G.STATUS_NORMAL or "AUTOLOOT_NORMAL"
+local STATUS_STEAL = _G.STATUS_STEAL or "AUTOLOOT_STEAL"
+
+local SETTINGS_DIALOG = "AutoLoot_SettingsMenu"
+AutoLoot.AUTO_LOOT_BOOK_NAME = "BOOK_AutoLoot_Settings"
+AutoLoot.AUTO_LOOT_BOOK_GUID = "a3f8e7d2-4c1b-4e9a-8d5f-6b2c9a1e7f3d"
+AutoLoot.AUTO_LOOT_FULL = "BOOK_AutoLoot_Settings_a3f8e7d2-4c1b-4e9a-8d5f-6b2c9a1e7f3d"
+
+local GetPlayerConfig = AutoLoot.GetPlayerConfig or _G.GetPlayerConfig
+local SyncOsirisFlagsForPlayer = AutoLoot.SyncOsirisFlagsForPlayer or _G.SyncOsirisFlagsForPlayer
+local GetCachedPlayers = AutoLoot.GetCachedPlayers or _G.GetCachedPlayers
+local ScheduleGiveBookToParty
+
+local function HandleSkillToggle(g, sid)
+	if sid ~= SKILL_NORMAL and sid ~= SKILL_STEAL then
+		return
+	end
+	local realGuid = NormalizeGuid(g)
+	if not realGuid or tostring(g):lower() == "s_player" or tostring(realGuid):lower() == "s_player" then
+		realGuid = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
+			or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
+			or (GetCachedPlayers and GetCachedPlayers()[1])
+	end
+	if realGuid and realGuid ~= "" then
+		g = realGuid
+	end
+
+	local now = Ext.Utils.MonotonicTime()
+	local last = LastToggleUse[g] or 0
+	if (now - last) < (CONFIG.TOGGLE_DEBOUNCE or 400) then
+		return
+	end
+	LastToggleUse[g] = now
+	LastSkillUse[g] = now
+	if sid == SKILL_NORMAL then
+		SetAuraMode(g, MODE_NORMAL)
+		Log(Short(g) .. " -> NORMAL")
+	elseif sid == SKILL_STEAL then
+		SetAuraMode(g, MODE_STEAL)
+		Log(Short(g) .. " -> STEAL")
+	end
+end
+
+Ext.Osiris.RegisterListener("CharacterUsedSkillStarted", 4, "after", HandleSkillToggle)
+Ext.Osiris.RegisterListener("CharacterUsedSkill", 4, "after", HandleSkillToggle)
+
+Ext.Osiris.RegisterListener("StatusRemoved", 3, "after", function(g, sid, _)
+	if sid ~= STATUS_SNEAK then
+		return
+	end
+	local last = LastSkillUse[g]
+	if not last then
+		return
+	end
+	if (Ext.Utils.MonotonicTime() - last) > CONFIG.STEALTH_WINDOW then
+		LastSkillUse[g] = nil
+		return
+	end
+	TryRestoreSneakOnce(g)
+end)
+
+Ext.Events.Tick:Subscribe(function()
+	local now = Ext.Utils.MonotonicTime()
+	for g, last in pairs(LastSkillUse) do
+		if (now - last) > CONFIG.STEALTH_WINDOW then
+			LastSkillUse[g] = nil
+		end
+	end
+end)
+
+AutoLoot.RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer or {}
+_G.RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer
+local RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer
+
+-- SafeTransferItem / NativeItemSetMarkedAsWares move items on purpose. Those
+-- moves also fire ItemRemovedFromCharacter + ItemDropped, and treating them as
+-- player drops used to blacklist hundreds of wares in one wares-transfer tick.
+local function AutoLootMovedRecently(item, norm)
+	local moved = AutoLoot.IsAutoLootMoving
+	if type(moved) ~= "table" then
+		return false
+	end
+	local now = Ext.Utils.MonotonicTime()
+	local t = moved[item] or (norm and moved[norm])
+	return t ~= nil and (now - t) < 5000
+end
+
+Ext.Osiris.RegisterListener("ItemRemovedFromCharacter", 2, "after", function(item, char)
+	if not item or item == "" or not char or char == "" then
+		return
+	end
+	local isP = false
+	pcall(function()
+		isP = (Osi.CharacterIsPlayer(char) == 1)
+	end)
+	if not isP then
+		return
+	end
+
+	local norm = NormalizeGuid(item)
+	if AutoLootMovedRecently(item, norm) then
+		return
+	end
+
+	local now = Ext.Utils.MonotonicTime()
+	RecentlyRemovedFromPlayer[item] = now
+	if norm and norm ~= item then
+		RecentlyRemovedFromPlayer[norm] = now
+	end
+
+	local normChar = NormalizeGuid(char) or char
+	AutoLoot.LastPartyItemRemoved = AutoLoot.LastPartyItemRemoved or {}
+	AutoLoot.LastPartyItemRemoved[item] = { char = normChar, time = now }
+	if norm and norm ~= item then
+		AutoLoot.LastPartyItemRemoved[norm] = AutoLoot.LastPartyItemRemoved[item]
+	end
+
+	ScheduleCheck(50, function()
+		if AutoLootMovedRecently(item, norm) then
+			return
+		end
+		local inInv = 1
+		pcall(function()
+			inInv = Osi.ItemIsInInventory(item) or 1
+		end)
+		local isDest = 0
+		pcall(function()
+			isDest = Osi.ItemIsDestroyed(item) or 0
+		end)
+		if inInv == 0 and isDest == 0 then
+			local tNow = Ext.Utils.MonotonicTime()
+			DroppedItems[item] = tNow
+			if norm and norm ~= item then
+				DroppedItems[norm] = tNow
+			end
+			LogOnce(
+				"dropped:removed:" .. tostring(item),
+				"Dropped item tracked (removed from player): " .. tostring(item)
+			)
+		end
+	end)
+end)
+
+Ext.Osiris.RegisterListener("ItemDropped", 1, "after", function(item)
+	if not item or item == "" then
+		return
+	end
+	local now = Ext.Utils.MonotonicTime()
+	local norm = NormalizeGuid(item)
+
+	local fromPlayer = false
+	if RecentlyRemovedFromPlayer[item] and (now - RecentlyRemovedFromPlayer[item]) < 5000 then
+		fromPlayer = true
+	elseif norm and RecentlyRemovedFromPlayer[norm] and (now - RecentlyRemovedFromPlayer[norm]) < 5000 then
+		fromPlayer = true
+	end
+
+	if not fromPlayer then
+		for _, p in ipairs(GetCachedPlayers()) do
+			local px, py, pz = Osi.GetPosition(p)
+			local ix, iy, iz = Osi.GetPosition(item)
+			if px and ix then
+				local dist = math.sqrt((px - ix) ^ 2 + (py - iy) ^ 2 + (pz - iz) ^ 2)
+				if dist <= 5.0 then
+					fromPlayer = true
+					break
+				end
+			end
+		end
+	end
+
+	if fromPlayer then
+		local tDropped = Ext.Utils.MonotonicTime()
+		-- A transfer to another inventory briefly fires ItemDropped. Settle for
+		-- 50 ms and only blacklist items that really ended up in the world.
+		ScheduleCheck(50, function()
+			if AutoLootMovedRecently(item, norm) then
+				return
+			end
+			local inInv = 1
+			pcall(function()
+				inInv = Osi.ItemIsInInventory(item) or 1
+			end)
+			local isDest = 0
+			pcall(function()
+				isDest = Osi.ItemIsDestroyed(item) or 0
+			end)
+			if inInv ~= 0 or isDest ~= 0 then
+				return
+			end
+			DroppedItems[item] = tDropped
+			if norm and norm ~= item then
+				DroppedItems[norm] = tDropped
+			end
+			LogOnce("dropped:item:" .. tostring(item), "Dropped item tracked (ItemDropped): " .. tostring(item))
+		end)
+	end
+end)
+
+Ext.Osiris.RegisterListener("CharacterMovedItem", 2, "after", function(char, item)
+	if not item or item == "" or not char or char == "" then
+		return
+	end
+	local isP = false
+	pcall(function()
+		isP = (Osi.CharacterIsPlayer(char) == 1)
+	end)
+	if isP then
+		local now = Ext.Utils.MonotonicTime()
+		local norm = NormalizeGuid(item)
+		local wasRemoved = (RecentlyRemovedFromPlayer[item] and (now - RecentlyRemovedFromPlayer[item]) < 5000)
+			or (norm and RecentlyRemovedFromPlayer[norm] and (now - RecentlyRemovedFromPlayer[norm]) < 5000)
+		if wasRemoved then
+			ScheduleCheck(50, function()
+				if AutoLootMovedRecently(item, norm) then
+					return
+				end
+				local inInv = 1
+				pcall(function()
+					inInv = Osi.ItemIsInInventory(item) or 1
+				end)
+				local isDest = 0
+				pcall(function()
+					isDest = Osi.ItemIsDestroyed(item) or 0
+				end)
+				if inInv == 0 and isDest == 0 then
+					local tNow = Ext.Utils.MonotonicTime()
+					DroppedItems[item] = tNow
+					if norm and norm ~= item then
+						DroppedItems[norm] = tNow
+					end
+					LogOnce(
+						"dropped:moved:" .. tostring(item),
+						"Dropped item tracked (CharacterMovedItem): " .. tostring(item)
+					)
+				end
+			end)
+		end
+	end
+end)
+
+-- Dropped-item polling lives in Scanner.lua (AutoLoot.PollDroppedItems). Keeping
+-- a second copy here meant two pollers over the same InventorySnapshot table and
+-- a double inventory scan every second.
+AutoLoot.lastDropPoll = 0
+Ext.Events.Tick:Subscribe(function()
+	if not CONFIG.USE_DROP_POLLING then
+		return
+	end
+	local isReady = (WorldReady == true or _G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
+	local hasLvl = (AutoLoot and AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
+		or (_G.HasActiveLevel and _G.HasActiveLevel())
+	if not isReady or not hasLvl then
+		return
+	end
+	if Ext.Osiris.IsCallable and not Ext.Osiris.IsCallable() then
+		return
+	end
+
+	local now = Ext.Utils.MonotonicTime()
+	if (now - AutoLoot.lastDropPoll) < 1000 then
+		return
+	end
+	AutoLoot.lastDropPoll = now
+	local poll = (AutoLoot and AutoLoot.PollDroppedItems) or _G.PollDroppedItems
+	if poll then
+		pcall(poll)
+	end
+end)
+
+Ext.Osiris.RegisterListener("CharacterDied", 1, "after", function(g)
+	AutoLoot.SkillsGranted[g] = nil
+	LuckCache[g] = nil
+	if AutoLoot.State[g] and AutoLoot.State[g] ~= MODE_OFF then
+		AutoLoot.State[g] = MODE_OFF
+		RemoveStatusSafe(g, STATUS_NORMAL)
+		RemoveStatusSafe(g, STATUS_STEAL)
+		CrimeRestoreAll()
+	end
+end)
+
+local function SetWorldReady(state)
+	local val = (state == true)
+	WorldReady = val
+	_G.WorldReady = val
+	AutoLoot.WorldReady = val
+end
+SetWorldReady(false)
+
+-- Automatic collection is disarmed on every fresh save/game load. The player
+-- must explicitly toggle an AutoLoot mode before the mod touches the world.
+-- Region transitions keep the current armed state so travelling does not
+-- require a second toggle.
+AutoLoot.CollectionArmed = false
+AutoLoot.ScanPauseLogged = false
+local function ResetCollectionArm()
+	AutoLoot.CollectionArmed = false
+	AutoLoot.ScanPauseLogged = false
+	if AutoLoot.ResetGardenHarvestState then
+		pcall(AutoLoot.ResetGardenHarvestState)
+	end
+end
+
+-- Inventory sorting is manual only. Do not schedule SortPartyInventories or the
+-- legacy food sweep from load/region events; the player triggers it explicitly
+-- from the settings dialog (AutoLoot_SortNow).
+if Ext.RegisterConsoleCommand then
+	Ext.RegisterConsoleCommand("autoloot_sort", function()
+		local host = nil
+		pcall(function()
+			host = Osi.GetHostCharacter()
+		end)
+		Log("[AutoLoot] manual inventory sort requested by console")
+		ScheduleCheck(100, function()
+			local sort = AutoLoot.SortParty or _G.SortParty or AutoLoot.SortPartyInventories
+			if sort then
+				pcall(sort, host, true)
+			end
+		end)
+	end)
+
+	-- Read-only overload report. Prints the same numbers the capacity guard
+	-- uses, so a silent "it does not work" can be diagnosed without a debugger.
+	Ext.RegisterConsoleCommand("autoloot_capacity", function()
+		local leader = nil
+		pcall(function()
+			leader = Osi.GetHostCharacter() or Osi.GetPartyLeader()
+		end)
+		local list = {}
+		pcall(function()
+			list = (AutoLoot.GetPartyCandidates and AutoLoot.GetPartyCandidates(leader)) or {}
+		end)
+		local base, perStr = nil, nil
+		pcall(function()
+			if Ext.ExtraData then
+				base = tonumber(Ext.ExtraData["CarryWeightBase"])
+				perStr = tonumber(Ext.ExtraData["CarryWeightPerStr"])
+			end
+		end)
+		local guard = (CONFIG and CONFIG.OVERLOAD_GUARD ~= false) and "on" or "off"
+		Log(
+			string.format(
+				"[AutoLoot][CAPACITY] build=%s base=%s perStr=%s n=%d guard=%s",
+				tostring(AutoLoot.LootBuild or "?"),
+				tostring(base),
+				tostring(perStr),
+				#list,
+				guard
+			)
+		)
+		for _, g in ipairs(list) do
+			local cfg, boost, cap, carried, strength, over = nil, nil, nil, nil, nil, nil
+			local dist, og, name, nameHandle = "?", "?", nil, nil
+			pcall(function()
+				cfg = GetPlayerConfig(g)
+			end)
+			if cfg then
+				boost = cfg.CARRY_WEIGHT_BOOST
+				dist = cfg.SMART_PARTY_DISTRIBUTION and "on" or "off"
+				og = (cfg.OVERLOAD_GUARD ~= false) and "on" or "off"
+			end
+			pcall(function()
+				cap = AutoLoot.GetCarryCapacity and AutoLoot.GetCarryCapacity(g)
+			end)
+			pcall(function()
+				carried = AutoLoot.GetCarriedWeight and AutoLoot.GetCarriedWeight(g)
+			end)
+			pcall(function()
+				strength = tonumber(Osi.CharacterGetAttribute(g, "Strength"))
+			end)
+			pcall(function()
+				over = Osi.CharacterHasStatus(g, "OVERENCUMBERED")
+			end)
+			pcall(function()
+				name, nameHandle = Osi.CharacterGetDisplayName(g)
+			end)
+			if name and Ext.L10N and Ext.L10N.GetTranslatedString then
+				local resolved = nil
+				pcall(function()
+					resolved = Ext.L10N.GetTranslatedString(name, name)
+				end)
+				if resolved and resolved ~= "" then
+					name = resolved
+				end
+			end
+			if (not name or tostring(name):find("^ResStr_")) and nameHandle then
+				name = nameHandle
+			end
+			Log(
+				string.format(
+					"[AutoLoot][CAPACITY] %s %s d=%s og=%s b=%s s=%s cap=%s car=%s free=%s over=%s",
+					Short(g),
+					tostring(name or "?"),
+					tostring(dist),
+					tostring(og),
+					tostring(boost),
+					tostring(strength),
+					cap and string.format("%.0f", cap) or "?",
+					carried and string.format("%.0f", carried) or "?",
+					(cap and carried) and string.format("%.0f", cap - carried) or "?",
+					tostring(over)
+				)
+			)
+		end
+		local last = AutoLoot.LastRoute
+		if last and last.guid then
+			local weight = nil
+			pcall(function()
+				weight = AutoLoot.GetItemUnitWeight and AutoLoot.GetItemUnitWeight(last.guid)
+			end)
+			Log(
+				string.format(
+					"[AutoLoot][CAPACITY] last=%s weight=%s target=%s overload=%s",
+					tostring(last.item),
+					weight and string.format("%.0f", weight) or "?",
+					Short(last.target or ""),
+					tostring(last.overload)
+				)
+			)
+		end
+		Log("[AutoLoot][CAPACITY] end")
+	end)
+
+	-- Removes hidden NPC natural weapons (`_Animals_*`) that already reached a
+	-- party inventory. Deletes items, so it is an explicit cleanup command, not
+	-- part of the read-only diagnostics.
+	Ext.RegisterConsoleCommand("autoloot_clean_animals", function()
+		local removed = 0
+		pcall(function()
+			local cleanup = AutoLoot.RemoveHiddenNpcTemplateItemsFromParty or _G.RemoveHiddenNpcTemplateItemsFromParty
+			if cleanup then
+				removed = cleanup() or 0
+			end
+		end)
+		Log("[AutoLoot][HIDDEN] manual cleanup removed " .. tostring(removed) .. " item(s)")
+	end)
+	Ext.RegisterConsoleCommand("autoloot_clean_hidden", function()
+		local removed = 0
+		pcall(function()
+			local cleanup = AutoLoot.RemoveHiddenNpcTemplateItemsFromParty or _G.RemoveHiddenNpcTemplateItemsFromParty
+			if cleanup then
+				removed = cleanup() or 0
+			end
+		end)
+		Log("[AutoLoot][HIDDEN] manual cleanup removed " .. tostring(removed) .. " item(s)")
+	end)
+
+	-- Read-only classification aid for unknown hidden NPC items. Prints every
+	-- underscore-prefixed item in party inventories with the properties the
+	-- structural detector uses, so a new junk family can be added without guessing.
+	Ext.RegisterConsoleCommand("autoloot_scan_hidden", function()
+		local leader = nil
+		pcall(function()
+			leader = Osi.CharacterGetHostCharacter() or Osi.GetPartyLeader()
+		end)
+		local list = {}
+		pcall(function()
+			list = (AutoLoot.GetPartyCandidates and AutoLoot.GetPartyCandidates(leader)) or {}
+		end)
+		local found = 0
+		for _, owner in ipairs(list) do
+			local contents = {}
+			pcall(function()
+				local getter = AutoLoot.GetContainerContents or _G.GetContainerContents
+				if getter then
+					contents = getter(owner, true) or {}
+				end
+			end)
+			for _, g in ipairs(contents) do
+				local tmpl, sid, item = nil, nil, nil
+				pcall(function()
+					tmpl = Osi.GetTemplate(g)
+				end)
+				pcall(function()
+					item = (AutoLoot.SafeGetItemEntity and AutoLoot.SafeGetItemEntity(g))
+						or (_G.SafeGetItemEntity and _G.SafeGetItemEntity(g))
+					if item then
+						sid = item.StatsId
+					end
+				end)
+				local tmplLower = tostring(tmpl or ""):lower()
+				local sidLower = tostring(sid or ""):lower()
+				if tmplLower:sub(1, 1) == "_" or sidLower:sub(1, 1) == "_" then
+					found = found + 1
+					local tab, group, flags = nil, nil, nil
+					local stat = nil
+					pcall(function()
+						stat = Ext.Stats.Get((sid and sid ~= "" and sid) or tmpl)
+					end)
+					if stat then
+						pcall(function()
+							tab = tostring(stat.InventoryTab or "")
+						end)
+						pcall(function()
+							group = tostring(stat.ItemGroup or "")
+						end)
+						pcall(function()
+							flags = tostring(stat.Flags or "")
+						end)
+					end
+					local canMove, canPick, equip = nil, nil, nil
+					if item then
+						pcall(function()
+							canMove = item.CanBeMoved
+						end)
+						pcall(function()
+							canPick = item.CanBePickedUp
+						end)
+						pcall(function()
+							equip = Osi.ItemIsEquipable(g)
+						end)
+					end
+					local story, key = nil, nil
+					pcall(function()
+						story = Osi.ItemIsStoryItem(g)
+					end)
+					pcall(function()
+						key = Osi.ItemIsKey(g)
+					end)
+					local weight = nil
+					pcall(function()
+						weight = AutoLoot.GetItemUnitWeight and AutoLoot.GetItemUnitWeight(g)
+					end)
+					local reason = nil
+					pcall(function()
+						reason = AutoLoot.GetHiddenNpcReason and AutoLoot.GetHiddenNpcReason(sid, tmpl, g)
+					end)
+					Log(
+						string.format(
+							"[AutoLoot][HIDDEN-SCAN] %s tmpl=%s sid=%s tab=%s group=%s flags=%s canMove=%s canPick=%s equip=%s story=%s key=%s weight=%s reason=%s",
+							Short(g),
+							tostring(tmpl),
+							tostring(sid),
+							tostring(tab),
+							tostring(group),
+							tostring(flags),
+							tostring(canMove),
+							tostring(canPick),
+							tostring(equip),
+							tostring(story),
+							tostring(key),
+							weight and string.format("%.0f", weight) or "?",
+							tostring(reason)
+						)
+					)
+				end
+			end
+		end
+		Log("[AutoLoot][HIDDEN-SCAN] end found=" .. tostring(found))
+	end)
+end
+
+-- Diagnostics. `!autoloot_status` prints a compact read-only report and
+-- `!autoloot_selftest` runs the same probes with OK/FAIL per subsystem, so a
+-- missing binding or an empty party cache is visible without reading the log.
+local DIAG_OSIRIS_FUNCS = {
+	"ItemToInventory",
+	"CharacterUseItem",
+	"ItemIsInInventory",
+	"ItemIsContainer",
+	"ItemIsEquipable",
+	"ItemIsStoryItem",
+	"ItemIsKey",
+	"CharacterGetAttribute",
+	"CharacterGetAbility",
+	"GetPartyMembers",
+	"CharacterHasSkill",
+	"CharacterAddSkill",
+}
+
+local function DiagLeader()
+	local leader = nil
+	pcall(function()
+		leader = Osi.GetHostCharacter()
+	end)
+	if not leader or leader == "" then
+		pcall(function()
+			leader = Osi.GetPartyLeader()
+		end)
+	end
+	if (not leader or leader == "") and GetCachedPlayers then
+		local cached = nil
+		pcall(function()
+			cached = GetCachedPlayers()
+		end)
+		leader = cached and cached[1] or AutoLoot.CachedPlayers and AutoLoot.CachedPlayers[1]
+	end
+	return leader
+end
+
+local function DiagPartyCounts()
+	local cached = {}
+	pcall(function()
+		cached = (GetCachedPlayers and GetCachedPlayers()) or AutoLoot.CachedPlayers or {}
+	end)
+	local party = {}
+	pcall(function()
+		party = (AutoLoot.GetPartyMembers and AutoLoot.GetPartyMembers(nil)) or {}
+	end)
+
+	local seen, union = {}, 0
+	for _, list in ipairs({ cached, party }) do
+		if type(list) == "table" then
+			for _, g in pairs(list) do
+				if type(g) == "string" and g ~= "" then
+					local n = NormalizeGuid(g) or g
+					if not seen[n] then
+						seen[n] = true
+						union = union + 1
+					end
+				end
+			end
+		end
+	end
+	return #cached, #party, union
+end
+
+local function DiagInventoryCount(charGuid)
+	if not charGuid or charGuid == "" then
+		return -1
+	end
+	local ch = nil
+	pcall(function()
+		ch = Ext.Entity.GetCharacter(charGuid)
+	end)
+	if not ch then
+		return -1
+	end
+	local items = nil
+	pcall(function()
+		items = ch:GetInventoryItems()
+	end)
+	if type(items) ~= "table" then
+		return -1
+	end
+	return #items
+end
+
+local function DiagMissingOsiris()
+	local missing = {}
+	for _, name in ipairs(DIAG_OSIRIS_FUNCS) do
+		if not Osi[name] then
+			missing[#missing + 1] = name
+		end
+	end
+	return missing
+end
+
+local function DiagConfigFlag(name)
+	local value = CONFIG and CONFIG[name]
+	if value == nil then
+		return "nil"
+	end
+	return value and "on" or "off"
+end
+
+local function RunAutoLootDiagnostics(selftest)
+	local prefix = selftest and "[AutoLoot][SELFTEST]" or "[AutoLoot][STATUS]"
+	local pass, fail = 0, 0
+	local function check(name, fn)
+		local ok, res = pcall(fn)
+		if ok and res then
+			pass = pass + 1
+			if selftest then
+				Log(prefix .. " OK   " .. name)
+			end
+		else
+			fail = fail + 1
+			Log(prefix .. " FAIL " .. name .. (ok and "" or (" (" .. tostring(res) .. ")")))
+		end
+	end
+
+	local leader = DiagLeader()
+	local ready = (AutoLoot.WorldReady == true) or (_G.WorldReady == true)
+	local hasLevel = false
+	pcall(function()
+		hasLevel = AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel() and true or false
+	end)
+	local mode = leader and AutoLoot.State and AutoLoot.State[leader] or nil
+	local cachedCount, partyCount, unionCount = DiagPartyCounts()
+	local invCount = DiagInventoryCount(leader)
+	local missing = DiagMissingOsiris()
+
+	Log(
+		string.format(
+			"%s build=%s armed=%s worldReady=%s hasLevel=%s mode=%s",
+			prefix,
+			tostring(AutoLoot.LootBuild or "?"),
+			tostring(AutoLoot.CollectionArmed == true),
+			tostring(ready),
+			tostring(hasLevel),
+			tostring(mode == nil and "?" or mode)
+		)
+	)
+	Log(
+		string.format(
+			"%s party cached=%d party=%d union=%d leader=%s",
+			prefix,
+			cachedCount,
+			partyCount,
+			unionCount,
+			Short(leader or "")
+		)
+	)
+	local languageParts = {}
+	for g, lang in pairs(AutoLoot.ClientLanguages or {}) do
+		languageParts[#languageParts + 1] = Short(g) .. "=" .. tostring(lang)
+	end
+	table.sort(languageParts)
+	Log(
+		string.format(
+			"%s languages host=%s clients=%d [%s]",
+			prefix,
+			tostring(AutoLoot.HostLanguage or "?"),
+			#languageParts,
+			table.concat(languageParts, ",")
+		)
+	)
+	Log(string.format("%s inventory leaderItems=%d", prefix, invCount))
+	Log(
+		string.format(
+			"%s config distribution=%s accessories=%s gear=%s shields=%s grenades=%s overload=%s garden=%s instantHarvest=%s",
+			prefix,
+			DiagConfigFlag("SMART_PARTY_DISTRIBUTION"),
+			DiagConfigFlag("SMART_ACCESSORY_ROUTING"),
+			DiagConfigFlag("SMART_ATTRIBUTE_ROUTING"),
+			DiagConfigFlag("SMART_SHIELD_ROUTING"),
+			DiagConfigFlag("SMART_GRENADE_ROUTING"),
+			DiagConfigFlag("OVERLOAD_GUARD"),
+			DiagConfigFlag("AUTO_HARVEST_GARDEN"),
+			DiagConfigFlag("GARDEN_INSTANT_HARVEST")
+		)
+	)
+	Log(string.format("%s osirisMissing=%s", prefix, (#missing == 0) and "none" or table.concat(missing, ",")))
+
+	if not selftest then
+		return
+	end
+
+	check("osiris bindings", function()
+		return #missing == 0
+	end)
+	check("world ready or level active", function()
+		return ready or hasLevel
+	end)
+	check("party cache not empty", function()
+		return cachedCount > 0
+	end)
+	check("party candidates (union)", function()
+		return unionCount > 0
+	end)
+	check("leader inventory readable", function()
+		return invCount >= 0
+	end)
+	check("player config merge", function()
+		if not GetPlayerConfig then
+			return false
+		end
+		local cfg = GetPlayerConfig(leader)
+		return type(cfg) == "table"
+	end)
+	check("scanner module", function()
+		return type(AutoLoot.RunScan) == "function"
+	end)
+	check("routing context", function()
+		local ctx = AutoLoot.RoutingContext
+		if type(ctx) ~= "table" then
+			return false
+		end
+		return type(ctx.FindBestPartyMemberForItem) == "function"
+			and type(ctx.GetBestAttributeMember) == "function"
+			and type(ctx.GetGearRequiredAttribute) == "function"
+			and type(ctx.GetBestAccessoryMember) == "function"
+			and type(ctx.GetBestGrenadeMember) == "function"
+	end)
+	check("settings book template", function()
+		return type(AutoLoot.AUTO_LOOT_FULL) == "string" and AutoLoot.AUTO_LOOT_FULL ~= ""
+	end)
+
+	Log(string.format("%s summary pass=%d fail=%d", prefix, pass, fail))
+end
+
+local function ExplainLastRoute()
+	local r = AutoLoot.LastRoute
+	if type(r) ~= "table" then
+		Log("[AutoLoot][EXPLAIN] no routed item recorded yet")
+		return
+	end
+	local target = tostring(r.target or "")
+	local picker = tostring(r.picker or "")
+	Log(
+		string.format(
+			"[AutoLoot][EXPLAIN] item=%s template=%s category=%s",
+			tostring(r.item or "?"),
+			tostring(r.template or "?"),
+			tostring(r.category or "?")
+		)
+	)
+	Log(
+		string.format(
+			"[AutoLoot][EXPLAIN] picker=%s target=%s%s",
+			Short(picker),
+			Short(target),
+			(target == picker) and " (kept by picker)" or ""
+		)
+	)
+	Log(string.format("[AutoLoot][EXPLAIN] reason=%s", tostring(r.reason or "?")))
+end
+
+if Ext.RegisterConsoleCommand then
+	Ext.RegisterConsoleCommand("autoloot_explain", function()
+		pcall(ExplainLastRoute)
+	end)
+	Ext.RegisterConsoleCommand("autoloot_status", function()
+		pcall(RunAutoLootDiagnostics, false)
+	end)
+	Ext.RegisterConsoleCommand("autoloot_selftest", function()
+		pcall(RunAutoLootDiagnostics, true)
+	end)
+end
+
+Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
+	SetWorldReady(false)
+	ResetCollectionArm()
+	ScheduleCheck(3000, function()
+		SetWorldReady(true)
+		SyncAllPlayers()
+	end)
+end)
+Ext.Osiris.RegisterListener("RegionStarted", 1, "after", function()
+	SetWorldReady(false)
+	ScheduleCheck(3000, function()
+		SetWorldReady(true)
+		SyncAllPlayers()
+	end)
+end)
+Ext.Osiris.RegisterListener("SessionLoaded", 1, "after", function()
+	SetWorldReady(false)
+	ResetCollectionArm()
+	ScheduleCheck(5000, function()
+		SetWorldReady(true)
+		SyncAllPlayers()
+	end)
+end)
+Ext.Osiris.RegisterListener("GameStarted", 1, "after", function()
+	SetWorldReady(false)
+	ResetCollectionArm()
+	ScheduleCheck(3000, function()
+		SetWorldReady(true)
+		SyncAllPlayers()
+	end)
+end)
+Ext.Osiris.RegisterListener("CharacterCreationDone", 1, "after", function()
+	SetWorldReady(false)
+	ResetCollectionArm()
+	ScheduleCheck(3000, function()
+		SetWorldReady(true)
+		SyncAllPlayers()
+	end)
+end)
+
+AutoLoot.lastSkillPoll = 0
+Ext.Events.Tick:Subscribe(function()
+	local isReady = (WorldReady == true or _G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
+	local hasLvl = (AutoLoot and AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
+		or (_G.HasActiveLevel and _G.HasActiveLevel())
+	if not isReady or not hasLvl then
+		return
+	end
+
+	local now = Ext.Utils.MonotonicTime()
+	if (now - AutoLoot.lastSkillPoll) < 2000 then
+		return
+	end
+	AutoLoot.lastSkillPoll = now
+	if not AutoLoot.CachedPlayers or #AutoLoot.CachedPlayers == 0 then
+		pcall(RefreshPlayerCache)
+	end
+	for _, g in ipairs(GetCachedPlayers()) do
+		if g and not AutoLoot.SkillsGranted[g] then
+			if GrantSkillsToPlayer(g) then
+				if not AutoLoot.State[g] then
+					SetupPlayer(g)
+				end
+			end
+		end
+	end
+end)
+
+local SETTINGS_DIALOG = "AutoLoot_SettingsMenu"
+AutoLoot.CurrentSettingsDialogInstance = nil
+
+local LOC = {
+	Russian = {
+		ON = "Вкл",
+		OFF = "Выкл",
+		METER = "м",
+		KG = "кг",
+		Common = "Обычный",
+		Uncommon = "Необычный",
+		Rare = "Редкий",
+		Epic = "Эпический",
+		Legendary = "Легендарный",
+		Divine = "Божественный",
+		Unique = "Уникальный",
+		GroundOnly = "Только с земли",
+	},
+	English = {
+		ON = "On",
+		OFF = "Off",
+		METER = "m",
+		KG = "kg",
+		Common = "Common",
+		Uncommon = "Uncommon",
+		Rare = "Rare",
+		Epic = "Epic",
+		Legendary = "Legendary",
+		Divine = "Divine",
+		Unique = "Unique",
+		GroundOnly = "Ground Only",
+	},
+	German = {
+		ON = "Ein",
+		OFF = "Aus",
+		METER = "m",
+		KG = "kg",
+		Common = "Gewöhnlich",
+		Uncommon = "Ungewöhnlich",
+		Rare = "Selten",
+		Epic = "Episch",
+		Legendary = "Legendär",
+		Divine = "Göttlich",
+		Unique = "Einzigartig",
+		GroundOnly = "Nur am Boden",
+	},
+	French = {
+		ON = "Activé",
+		OFF = "Désactivé",
+		METER = "m",
+		KG = "kg",
+		Common = "Commun",
+		Uncommon = "Peu commun",
+		Rare = "Rare",
+		Epic = "Épique",
+		Legendary = "Légendaire",
+		Divine = "Divin",
+		Unique = "Unique",
+		GroundOnly = "Sol uniquement",
+	},
+	Spanish = {
+		ON = "Activado",
+		OFF = "Desactivado",
+		METER = "m",
+		KG = "kg",
+		Common = "Común",
+		Uncommon = "Poco común",
+		Rare = "Raro",
+		Epic = "Épico",
+		Legendary = "Legendario",
+		Divine = "Divino",
+		Unique = "Único",
+		GroundOnly = "Solo en el suelo",
+	},
+	Amlatspanish = {
+		ON = "Activado",
+		OFF = "Desactivado",
+		METER = "m",
+		KG = "kg",
+		Common = "Común",
+		Uncommon = "Poco común",
+		Rare = "Raro",
+		Epic = "Épico",
+		Legendary = "Legendario",
+		Divine = "Divino",
+		Unique = "Único",
+		GroundOnly = "Solo en el suelo",
+	},
+	Italian = {
+		ON = "Attivo",
+		OFF = "Disattivo",
+		METER = "m",
+		KG = "kg",
+		Common = "Comune",
+		Uncommon = "Non comune",
+		Rare = "Raro",
+		Epic = "Epico",
+		Legendary = "Leggendario",
+		Divine = "Divino",
+		Unique = "Unico",
+		GroundOnly = "Solo a terra",
+	},
+	Polish = {
+		ON = "Wł.",
+		OFF = "Wył.",
+		METER = "m",
+		KG = "kg",
+		Common = "Zwykły",
+		Uncommon = "Niezwykły",
+		Rare = "Rzadki",
+		Epic = "Epicki",
+		Legendary = "Legendarny",
+		Divine = "Boski",
+		Unique = "Unikatowy",
+		GroundOnly = "Tylko z ziemi",
+	},
+	Chinese = {
+		ON = "开启",
+		OFF = "关闭",
+		METER = "米",
+		KG = "kg",
+		Common = "普通",
+		Uncommon = "罕见",
+		Rare = "稀有",
+		Epic = "史诗",
+		Legendary = "传说",
+		Divine = "神圣",
+		Unique = "独特",
+		GroundOnly = "仅地面",
+	},
+	Chinesetraditional = {
+		ON = "開啟",
+		OFF = "關閉",
+		METER = "米",
+		KG = "kg",
+		Common = "普通",
+		Uncommon = "罕見",
+		Rare = "稀有",
+		Epic = "史詩",
+		Legendary = "傳說",
+		Divine = "神聖",
+		Unique = "獨特",
+		GroundOnly = "僅地面",
+	},
+	Korean = {
+		ON = "켜짐",
+		OFF = "꺼짐",
+		METER = "m",
+		KG = "kg",
+		Common = "일반",
+		Uncommon = "고급",
+		Rare = "희귀",
+		Epic = "영웅",
+		Legendary = "전설",
+		Divine = "신성",
+		Unique = "고유",
+		GroundOnly = "지면에만",
+	},
+	Japanese = {
+		ON = "オン",
+		OFF = "オフ",
+		METER = "m",
+		KG = "kg",
+		Common = "コモン",
+		Uncommon = "アンコモン",
+		Rare = "レア",
+		Epic = "エピック",
+		Legendary = "レジェンダリー",
+		Divine = "ディバイン",
+		Unique = "ユニーク",
+		GroundOnly = "地面のみ",
+	},
+	Portuguesebrazil = {
+		ON = "Ativado",
+		OFF = "Desativado",
+		METER = "m",
+		KG = "kg",
+		Common = "Comum",
+		Uncommon = "Incomum",
+		Rare = "Raro",
+		Epic = "Épico",
+		Legendary = "Lendário",
+		Divine = "Divino",
+		Unique = "Único",
+		GroundOnly = "Apenas no chão",
+	},
+	Czech = {
+		ON = "Zap",
+		OFF = "Vyp",
+		METER = "m",
+		KG = "kg",
+		Common = "Běžný",
+		Uncommon = "Neobvyklý",
+		Rare = "Vzácný",
+		Epic = "Epický",
+		Legendary = "Legendární",
+		Divine = "Božský",
+		Unique = "Unikátní",
+		GroundOnly = "Pouze na zemi",
+	},
+	Ukrainian = {
+		ON = "Увімк",
+		OFF = "Вимк",
+		METER = "м",
+		KG = "кг",
+		Common = "Звичайний",
+		Uncommon = "Незвичайний",
+		Rare = "Рідкісний",
+		Epic = "Епічний",
+		Legendary = "Легендарний",
+		Divine = "Божественний",
+		Unique = "Унікальний",
+		GroundOnly = "Тільки з землі",
+	},
+	Turkish = {
+		ON = "Açık",
+		OFF = "Kapalı",
+		METER = "m",
+		KG = "kg",
+		Common = "Yaygın",
+		Uncommon = "Sıra Dışı",
+		Rare = "Nadir",
+		Epic = "Destansı",
+		Legendary = "Efsanevi",
+		Divine = "İlahi",
+		Unique = "Eşsiz",
+		GroundOnly = "Sadece yerde",
+	},
+	Hungarian = {
+		ON = "Be",
+		OFF = "Ki",
+		METER = "m",
+		KG = "kg",
+		Common = "Gyakori",
+		Uncommon = "Nem gyakori",
+		Rare = "Ritka",
+		Epic = "Epikus",
+		Legendary = "Legendás",
+		Divine = "Isteni",
+		Unique = "Egyedi",
+		GroundOnly = "Csak a földön",
+	},
+	Vietnamese = {
+		ON = "Bật",
+		OFF = "Tắt",
+		METER = "m",
+		KG = "kg",
+		Common = "Thường",
+		Uncommon = "Khá",
+		Rare = "Hiếm",
+		Epic = "Sử thi",
+		Legendary = "Huyền thoại",
+		Divine = "Thần thánh",
+		Unique = "Độc nhất",
+		GroundOnly = "Chỉ trên mặt đất",
+	},
+	Romanian = {
+		ON = "Activat",
+		OFF = "Dezactivat",
+		METER = "m",
+		KG = "kg",
+		Common = "Comun",
+		Uncommon = "Neobișnuit",
+		Rare = "Rar",
+		Epic = "Epic",
+		Legendary = "Legendar",
+		Divine = "Divin",
+		Unique = "Unic",
+		GroundOnly = "Doar pe pământ",
+	},
+	Thai = {
+		ON = "เปิด",
+		OFF = "ปิด",
+		METER = "ม.",
+		KG = "กก.",
+		Common = "ทั่วไป",
+		Uncommon = "ไม่ธรรมดา",
+		Rare = "หายาก",
+		Epic = "มหากาพย์",
+		Legendary = "ตำนาน",
+		Divine = "ศักดิ์สิทธิ์",
+		Unique = "ไม่ซ้ำใคร",
+		GroundOnly = "เฉพาะบนพื้น",
+	},
+	Indonesian = {
+		ON = "Nyala",
+		OFF = "Mati",
+		METER = "m",
+		KG = "kg",
+		Common = "Umum",
+		Uncommon = "Tidak Umum",
+		Rare = "Langka",
+		Epic = "Epik",
+		Legendary = "Legendaris",
+		Divine = "Ilahi",
+		Unique = "Unik",
+		GroundOnly = "Hanya di tanah",
+	},
+}
+
+local ActiveLanguage = "English"
+
+-- Per-client language table, keyed by the normalized GUID of the character
+-- whose player reported the language. The settings book is opened per
+-- character, so that is the granularity the dialog variables need. Server-wide
+-- strings that cannot be split (merchant custom name, world status text) keep
+-- using the host language. The old behaviour let the last client overwrite the
+-- language for everyone, which is wrong in multiplayer.
+AutoLoot.ClientLanguages = AutoLoot.ClientLanguages or {}
+AutoLoot.HostLanguage = AutoLoot.HostLanguage or nil
+AutoLoot.PendingLegacyLanguage = AutoLoot.PendingLegacyLanguage or nil
+AutoLoot.LastLanguageRequest = AutoLoot.LastLanguageRequest or 0
+
+local function NormalizeCharGuid(g)
+	if type(g) ~= "string" or g == "" then
+		return nil
+	end
+	if NormalizeGuid then
+		local n = NormalizeGuid(g)
+		if n and n ~= "" then
+			return n
+		end
+	end
+	return g
+end
+
+local function GetHostCharacterGuid()
+	local host = nil
+	pcall(function()
+		host = Osi.CharacterGetHostCharacter() or Osi.GetHostCharacter()
+	end)
+	return host
+end
+
+local function SetClientLanguage(charGuid, language)
+	if type(language) ~= "string" or not LOC[language] then
+		return false
+	end
+	local norm = NormalizeCharGuid(charGuid)
+	if not norm then
+		return false
+	end
+	AutoLoot.ClientLanguages[norm] = language
+
+	local host = NormalizeCharGuid(GetHostCharacterGuid())
+	local isHost = host ~= nil and string.lower(host) == string.lower(norm)
+	if isHost then
+		AutoLoot.HostLanguage = language
+		AutoLoot.PendingLegacyLanguage = nil
+		ActiveLanguage = language
+		AutoLoot.ActiveLanguage = language
+		_G.ActiveLanguage = language
+	end
+
+	Log(string.format("[AutoLoot] Client language: %s for %s%s", language, Short(norm), isHost and " (host)" or ""))
+	return true
+end
+
+-- Answers from new clients carry the character GUID they were asked about:
+-- "guid|Language". Older clients send only the language, which cannot identify
+-- the player; keep it as a fallback for single-player or an outdated client.
+local function OnClientLanguageReceived(channel, payload)
+	payload = tostring(payload or "")
+	local token, lang = payload:match("^(.-)|(.+)$")
+	if token and token ~= "" and LOC[lang] and #token == 36 then
+		if SetClientLanguage(token, lang) then
+			return
+		end
+	end
+
+	if LOC[payload] then
+		AutoLoot.PendingLegacyLanguage = payload
+		Log("Active language received from client (legacy): " .. payload)
+	end
+end
+
+pcall(function()
+	if Ext.RegisterNetListener then
+		Ext.RegisterNetListener("AutoLoot_ClientLanguage", OnClientLanguageReceived)
+	elseif Ext.Events and Ext.Events.NetMessageReceived then
+		Ext.Events.NetMessageReceived:Subscribe(function(e)
+			if e.Channel == "AutoLoot_ClientLanguage" then
+				OnClientLanguageReceived(e.Channel, e.Payload)
+			end
+		end)
+	end
+end)
+
+-- Ask every character's owning client for its language. The payload is the
+-- character GUID, so replies can be attributed without relying on a network
+-- user id; the character is also exactly what the settings book is opened for.
+local function RequestClientLanguages()
+	local now = Ext.Utils.MonotonicTime()
+	if now - (AutoLoot.LastLanguageRequest or 0) < 5000 then
+		return
+	end
+	AutoLoot.LastLanguageRequest = now
+
+	local seen = {}
+	local list = {}
+	pcall(function()
+		local cached = (GetCachedPlayers and GetCachedPlayers()) or {}
+		for _, g in ipairs(cached) do
+			list[#list + 1] = g
+		end
+	end)
+	pcall(function()
+		local party = (AutoLoot.GetPartyMembers and AutoLoot.GetPartyMembers(nil)) or {}
+		for _, g in ipairs(party) do
+			list[#list + 1] = g
+		end
+	end)
+
+	local sent = 0
+	for _, g in ipairs(list) do
+		local norm = NormalizeCharGuid(g)
+		if norm and not seen[norm] then
+			seen[norm] = true
+			local uid = nil
+			pcall(function()
+				uid = Osi.CharacterGetReservedUserID(norm)
+			end)
+			-- 0 means no client controls this character (e.g. an unassigned
+			-- companion); nil means the binding is unavailable, so try anyway.
+			if uid == nil or tonumber(uid) ~= 0 then
+				pcall(function()
+					if Ext.Net and Ext.Net.PostMessageToClient then
+						Ext.Net.PostMessageToClient(norm, "AutoLoot_RequestLanguage", norm)
+						sent = sent + 1
+					end
+				end)
+			end
+		end
+	end
+	Log(string.format("[AutoLoot] Requested client languages from %d character(s)", sent))
+end
+AutoLoot.RequestClientLanguages = RequestClientLanguages
+
+local function LanguageForCharacter(charGuid)
+	local norm = NormalizeCharGuid(charGuid)
+	if norm then
+		local lang = AutoLoot.ClientLanguages[norm]
+		if lang then
+			return lang
+		end
+	end
+	return AutoLoot.HostLanguage or ActiveLanguage or "English"
+end
+AutoLoot.LanguageForCharacter = LanguageForCharacter
+
+local function DetectLanguage(charGuid)
+	return LanguageForCharacter(charGuid)
+end
+
+-- Last-resort fallback for an outdated client that cannot echo a character
+-- GUID: use its language only if the host never answered.
+local function AdoptPendingLegacyLanguage()
+	if not AutoLoot.HostLanguage and AutoLoot.PendingLegacyLanguage then
+		local lang = AutoLoot.PendingLegacyLanguage
+		AutoLoot.HostLanguage = lang
+		ActiveLanguage = lang
+		AutoLoot.ActiveLanguage = lang
+		_G.ActiveLanguage = lang
+		Log("Host language fallback from legacy client payload: " .. lang)
+	end
+end
+AutoLoot.AdoptPendingLegacyLanguage = AdoptPendingLegacyLanguage
+
+Ext.Osiris.RegisterListener("DialogStarted", 2, "after", function(dlg, instance)
+	if dlg == SETTINGS_DIALOG then
+		AutoLoot.CurrentSettingsDialogInstance = instance
+		if AutoLoot.CurrentSettingsSpeaker and SyncOsirisFlagsForPlayer then
+			pcall(function()
+				SyncOsirisFlagsForPlayer(AutoLoot.CurrentSettingsSpeaker)
+			end)
+		end
+		if CONFIG and CONFIG.DEBUG then
+			Log(
+				"Settings dialog started, instance="
+					.. tostring(instance)
+					.. " for "
+					.. Short(AutoLoot.CurrentSettingsSpeaker)
+			)
+		end
+	end
+end)
+
+Ext.Osiris.RegisterListener("AutomatedDialogStarted", 2, "after", function(dlg, instance)
+	if dlg == SETTINGS_DIALOG then
+		AutoLoot.CurrentSettingsDialogInstance = instance
+		if AutoLoot.CurrentSettingsSpeaker and SyncOsirisFlagsForPlayer then
+			pcall(function()
+				SyncOsirisFlagsForPlayer(AutoLoot.CurrentSettingsSpeaker)
+			end)
+		end
+	end
+end)
+
+AutoLoot.InFlagSync = false
+
+Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, instance)
+	if not flag or string.sub(flag, 1, 9) ~= "AutoLoot_" then
+		return
+	end
+	if AutoLoot.InFlagSync then
+		return
+	end
+
+	local isSet = 0
+	pcall(function()
+		isSet = Osi.ObjectGetFlag(char, flag)
+	end)
+	if isSet == 0 then
+		return
+	end
+	if CONFIG and CONFIG.DEBUG then
+		Log("ObjectFlagSet: " .. flag .. " on " .. Short(char))
+	end
+
+	AutoLoot.CurrentSettingsSpeaker = char
+	local cfg = GetPlayerConfig(char)
+
+	AutoLoot.InFlagSync = true
+
+	-- 1. Radius
+	if flag == "AutoLoot_Radius_5" then
+		cfg.RADIUS = 5.0
+	elseif flag == "AutoLoot_Radius_10" then
+		cfg.RADIUS = 10.0
+	elseif flag == "AutoLoot_Radius_15" then
+		cfg.RADIUS = 15.0
+	elseif flag == "AutoLoot_Radius_20" then
+		cfg.RADIUS = 20.0
+	elseif flag == "AutoLoot_Radius_30" then
+		cfg.RADIUS = 30.0
+	end
+	if string.sub(flag, 1, 16) == "AutoLoot_Radius_" then
+		if CONFIG and CONFIG.DEBUG then
+			Log("Immediate radius set to " .. tostring(cfg.RADIUS) .. " for " .. Short(char))
+		end
+	end
+
+	-- 2. Toggles
+	if flag == "AutoLoot_On_UsefulBarrels" then
+		cfg.PICKUP_USEFUL_BARRELS = true
+	elseif flag == "AutoLoot_Off_UsefulBarrels" then
+		cfg.PICKUP_USEFUL_BARRELS = false
+	elseif flag == "AutoLoot_On_Corpses" then
+		cfg.PROCESS_CORPSES = true
+	elseif flag == "AutoLoot_Off_Corpses" then
+		cfg.PROCESS_CORPSES = false
+	elseif flag == "AutoLoot_On_PortableContainers" then
+		cfg.PICKUP_PORTABLE_CONTAINERS = true
+	elseif flag == "AutoLoot_Off_PortableContainers" then
+		cfg.PICKUP_PORTABLE_CONTAINERS = false
+	elseif flag == "AutoLoot_On_AllowOwned" then
+		cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL = true
+	elseif flag == "AutoLoot_Off_AllowOwned" then
+		cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL = false
+	elseif flag == "AutoLoot_On_UnlockNormal" then
+		cfg.UNLOCK_IN_NORMAL_MODE = true
+	elseif flag == "AutoLoot_Off_UnlockNormal" then
+		cfg.UNLOCK_IN_NORMAL_MODE = false
+	elseif flag == "AutoLoot_On_Notify" then
+		cfg.NOTIFY_VALUABLE_ITEMS = true
+	elseif flag == "AutoLoot_Off_Notify" then
+		cfg.NOTIFY_VALUABLE_ITEMS = false
+	elseif flag == "AutoLoot_On_MarkWares" then
+		cfg.MARK_JUNK_AS_WARES = true
+	elseif flag == "AutoLoot_Off_MarkWares" then
+		cfg.MARK_JUNK_AS_WARES = false
+	elseif flag == "AutoLoot_On_BagSorting" then
+		cfg.SMART_BAG_SORTING = true
+		-- Do NOT start a sort here. SyncOsirisFlagsForPlayer re-applies this
+		-- flag on load/dialog open, which used to launch a full inventory sort
+		-- without the player asking for it. Manual sorting is explicit via
+		-- AutoLoot_SortNow or the autoloot_sort console command.
+	elseif flag == "AutoLoot_Off_BagSorting" then
+		cfg.SMART_BAG_SORTING = false
+	elseif flag == "AutoLoot_On_PartyDistribution" then
+		cfg.SMART_PARTY_DISTRIBUTION = true
+	elseif flag == "AutoLoot_Off_PartyDistribution" then
+		cfg.SMART_PARTY_DISTRIBUTION = false
+	elseif flag == "AutoLoot_On_GroundOnly" then
+		cfg.GROUND_ONLY = true
+	elseif flag == "AutoLoot_Off_GroundOnly" then
+		cfg.GROUND_ONLY = false
+	end
+
+	-- 3. Rarity
+	if string.sub(flag, 1, 16) == "AutoLoot_Rarity_" then
+		local rName = string.sub(flag, 17)
+		cfg.MIN_RARITY_TO_PICKUP = rName
+		if CONFIG and CONFIG.DEBUG then
+			Log("Immediate rarity set to " .. rName .. " for " .. Short(char))
+		end
+	end
+
+	-- 4. Weight
+	local function HandleIndividualWeightChange(speakerChar, newBoost, logDesc)
+		local target = speakerChar
+		if target == "S_Player" then
+			target = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
+				or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
+				or (AutoLoot.CachedPlayers and AutoLoot.CachedPlayers[1])
+		end
+		local cfgWeight = GetPlayerConfig(target)
+		cfgWeight.CARRY_WEIGHT_BOOST = newBoost
+		if ApplyIndividualWeightBoost then
+			ApplyIndividualWeightBoost(target, newBoost)
+		end
+		local updateWeight = AutoLoot.UpdatePartyCarryWeight or _G.UpdatePartyCarryWeight
+		if updateWeight then
+			updateWeight()
+		end
+		if AutoLoot.SaveSettingsToFile then
+			AutoLoot.SaveSettingsToFile()
+		end
+		Log(string.format("Settings for %s: Weight = %s (%d g)", Short(target), logDesc, newBoost))
+	end
+
+	if flag == "AutoLoot_Weight_ModDefault" then
+		pcall(function()
+			Osi.ObjectClearFlag(char, "AutoLoot_Weight_ModDefault")
+		end)
+		HandleIndividualWeightChange(char, 900000, "Mod Default (+900 kg base)")
+	elseif flag == "AutoLoot_Weight_Standard" then
+		pcall(function()
+			Osi.ObjectClearFlag(char, "AutoLoot_Weight_Standard")
+		end)
+		HandleIndividualWeightChange(char, 0, "Vanilla Standard (0 kg boost)")
+	elseif flag == "AutoLoot_Weight_Plus100" then
+		pcall(function()
+			Osi.ObjectClearFlag(char, "AutoLoot_Weight_Plus100")
+		end)
+		local cur = (GetPlayerConfig(char).CARRY_WEIGHT_BOOST or 0) + 100000
+		HandleIndividualWeightChange(char, cur, "+100 kg")
+	elseif flag == "AutoLoot_Weight_Minus100" then
+		pcall(function()
+			Osi.ObjectClearFlag(char, "AutoLoot_Weight_Minus100")
+		end)
+		local cur = math.max(0, (GetPlayerConfig(char).CARRY_WEIGHT_BOOST or 0) - 100000)
+		HandleIndividualWeightChange(char, cur, "-100 kg")
+	elseif flag == "AutoLoot_Weight_Plus1000" then
+		pcall(function()
+			Osi.ObjectClearFlag(char, "AutoLoot_Weight_Plus1000")
+		end)
+		local cur = (GetPlayerConfig(char).CARRY_WEIGHT_BOOST or 0) + 1000000
+		HandleIndividualWeightChange(char, cur, "+1000 kg")
+	elseif flag == "AutoLoot_Weight_Minus1000" then
+		pcall(function()
+			Osi.ObjectClearFlag(char, "AutoLoot_Weight_Minus1000")
+		end)
+		local cur = math.max(0, (GetPlayerConfig(char).CARRY_WEIGHT_BOOST or 0) - 1000000)
+		HandleIndividualWeightChange(char, cur, "-1000 kg")
+	elseif flag == "AutoLoot_Summon_Merchant" then
+		pcall(function()
+			Osi.ObjectClearFlag(char, "AutoLoot_Summon_Merchant")
+		end)
+		AutoLoot.InFlagSync = false
+		if AutoLoot.SummonJunkMerchant then
+			ScheduleCheck(300, function()
+				AutoLoot.SummonJunkMerchant(char)
+			end)
+		end
+		return
+	elseif flag == "AutoLoot_SortNow" then
+		pcall(function()
+			Osi.ObjectClearFlag(char, "AutoLoot_SortNow")
+		end)
+		AutoLoot.InFlagSync = false
+		Log("[AutoLoot] manual inventory sort requested by " .. Short(char))
+		ScheduleCheck(300, function()
+			local sort = AutoLoot.SortParty or _G.SortParty or AutoLoot.SortPartyInventories
+			if sort then
+				pcall(sort, char, true)
+			end
+		end)
+		return
+	elseif flag == "AutoLoot_Merchant_Trade" or flag == "StartTrade" then
+		pcall(function()
+			Osi.ObjectClearFlag(char, "AutoLoot_Merchant_Trade")
+		end)
+		AutoLoot.InFlagSync = false
+		AutoLoot.MerchantOpeningTrade = true
+		AutoLoot.MerchantInTrade = true
+		local m = AutoLoot.JunkMerchantGuid
+		if not m or m == "" then
+			m = AutoLoot.FindMerchantGuid and AutoLoot.FindMerchantGuid()
+		end
+		if m and m ~= "" then
+			if AutoLoot.RestockMerchantGold then
+				AutoLoot.RestockMerchantGold(m, false)
+			end
+			pcall(function()
+				Osi.CharacterSetCanTrade(m, 1)
+				Osi.ActivateTrade(char, m, 1, 1, 1)
+				Osi.StartTrade(char, m)
+			end)
+			ScheduleCheck(150, function()
+				pcall(function()
+					Osi.CharacterSetCanTrade(m, 1)
+					Osi.ActivateTrade(char, m, 1, 1, 1)
+					Osi.StartTrade(char, m)
+				end)
+			end)
+		end
+		return
+	end
+
+	AutoLoot.SaveSettingsToFile()
+	if SyncOsirisFlagsForPlayer then
+		pcall(function()
+			SyncOsirisFlagsForPlayer(char)
+		end)
+	end
+	AutoLoot.InFlagSync = false
+end)
+
+Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
+	if dlg == "AutoLoot_MerchantDialog" then
+		if AutoLoot.MerchantInTrade or AutoLoot.MerchantOpeningTrade then
+			Log("Merchant dialog ended during trade transition -> keeping merchant active")
+			return
+		end
+		Log("Merchant dialog ended -> dismissing junk merchant")
+		if AutoLoot.DismissJunkMerchant then
+			AutoLoot.DismissJunkMerchant()
+		end
+	elseif dlg == SETTINGS_DIALOG then
+		Log("Settings dialog ended for " .. Short(AutoLoot.CurrentSettingsSpeaker))
+		AutoLoot.SaveSettingsToFile()
+		AutoLoot.CurrentSettingsDialogInstance = nil
+		AutoLoot.CurrentSettingsSpeaker = nil
+	end
+end)
+
+Ext.Events.Tick:Subscribe(function()
+	local isReady = (WorldReady == true or _G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
+	local hasLvl = (AutoLoot and AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
+		or (_G.HasActiveLevel and _G.HasActiveLevel())
+	if not hasLvl then
+		return
+	end
+	if not isReady then
+		-- Pausing or opening a menu fires GameStateChanged with no matching
+		-- "world is ready" callback, which used to disable collection until the
+		-- next save load. Collection itself is still gated by CollectionArmed,
+		-- so restore readiness once an armed game is actually in a level.
+		if AutoLoot.CollectionArmed ~= true then
+			return
+		end
+		SetWorldReady(true)
+		LogOnce("world_ready_restore_tick", "[AutoLoot] world-ready restored after pause/dialog")
+		isReady = true
+	end
+	local now = Ext.Utils.MonotonicTime()
+	local scanFn = AutoLoot.RunScan or _G.RunScan or RunScan
+	if not scanFn then
+		return
+	end
+
+	for g, mode in pairs(AutoLoot.State) do
+		if mode ~= MODE_OFF then
+			if CONFIG.USE_SPLIT_SCAN then
+				local parts = {}
+				local any = false
+				if (now - (AutoLoot.LastScanContainer[g] or 0)) >= CONFIG.SCAN_INTERVAL_CONTAINER then
+					parts.containers = true
+					AutoLoot.LastScanContainer[g] = now
+					any = true
+				end
+				if (now - (AutoLoot.LastScanItem[g] or 0)) >= CONFIG.SCAN_INTERVAL_ITEM then
+					parts.items = true
+					AutoLoot.LastScanItem[g] = now
+					any = true
+				end
+				if (now - (AutoLoot.LastScanCorpse[g] or 0)) >= CONFIG.SCAN_INTERVAL_CORPSE then
+					parts.corpses = true
+					AutoLoot.LastScanCorpse[g] = now
+					any = true
+				end
+				if any then
+					local ok, err = pcall(scanFn, g, parts)
+					if not ok then
+						Log("RunScan(split) error: " .. tostring(err))
+					end
+				end
+			else
+				local last = AutoLoot.LastScan[g] or 0
+				if (now - last) >= CONFIG.SCAN_INTERVAL then
+					AutoLoot.LastScan[g] = now
+					local ok, err = pcall(scanFn, g, nil)
+					if not ok then
+						Log("RunScan error: " .. tostring(err))
+					end
+				end
+			end
+		end
+	end
+end)
+
+AutoLoot.lastCacheCleanup = 0
+Ext.Events.Tick:Subscribe(function()
+	local now = Ext.Utils.MonotonicTime()
+	if (now - AutoLoot.lastCacheCleanup) < 60000 then
+		return
+	end
+	AutoLoot.lastCacheCleanup = now
+	if AutoLoot.OpenedContainers then
+		for g, t in pairs(AutoLoot.OpenedContainers) do
+			if (now - t) > CONFIG.OPENED_CONTAINER_TTL then
+				AutoLoot.OpenedContainers[g] = nil
+			end
+		end
+	end
+	if DeadGuids then
+		for g, t in pairs(DeadGuids) do
+			if (now - t) > CONFIG.DEAD_GUID_TTL then
+				DeadGuids[g] = nil
+			end
+		end
+	end
+	if LuckCache then
+		for g, c in pairs(LuckCache) do
+			if (now - c.at) > CONFIG.LUCK_CACHE_TTL * 5 then
+				LuckCache[g] = nil
+			end
+		end
+	end
+	if EmptyContainers then
+		for g, t in pairs(EmptyContainers) do
+			if (now - t) > CONFIG.EMPTY_RECHECK_TTL then
+				EmptyContainers[g] = nil
+			end
+		end
+	end
+	if LastHookProcess then
+		for g, t in pairs(LastHookProcess) do
+			if (now - t) > 10000 then
+				LastHookProcess[g] = nil
+			end
+		end
+	end
+	if LuckyCharmRolled then
+		for g, t in pairs(LuckyCharmRolled) do
+			if type(t) == "number" then
+				if (now - t) > 300000 then
+					LuckyCharmRolled[g] = nil
+				end
+			else
+				LuckyCharmRolled[g] = nil
+			end
+		end
+	end
+	if UncollectableItems then
+		for g, t in pairs(UncollectableItems) do
+			if (now - t) > CONFIG.UNCOLLECTABLE_TTL then
+				UncollectableItems[g] = nil
+			end
+		end
+	end
+	if NormalizeCache then
+		for k in pairs(NormalizeCache) do
+			NormalizeCache[k] = nil
+		end
+	end
+end)
+
+AutoLoot.lastPersist = 0
+Ext.Events.Tick:Subscribe(function()
+	if not CONFIG.PERSIST_OPENED_CONTAINERS then
+		return
+	end
+	local now = Ext.Utils.MonotonicTime()
+	if (now - AutoLoot.lastPersist) < CONFIG.PERSIST_INTERVAL then
+		return
+	end
+	AutoLoot.lastPersist = now
+	SaveOpenedContainers()
+end)
+
+AutoLoot.lastLogFlush = 0
+Ext.Events.Tick:Subscribe(function()
+	if not (CONFIG and CONFIG.LOG_TO_FILE) then
+		return
+	end
+	local now = Ext.Utils.MonotonicTime()
+	if (now - AutoLoot.lastLogFlush) < (CONFIG.LOG_FLUSH_INTERVAL or 1000) then
+		return
+	end
+	AutoLoot.lastLogFlush = now
+	local fl = AutoLoot.FlushLogToFile or _G.FlushLogToFile
+	if fl then
+		fl()
+	end
+end)
+
+-- Optional bridge for EpipEncounters' multi-select "Toggle wares" UI. It is
+-- registered unconditionally but does nothing unless another mod broadcasts on
+-- this channel, so AutoLoot works without EpipEncounters.
+Ext.RegisterNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", function(channel, payloadStr)
+	local ok, payload = pcall(Ext.Json.Parse, payloadStr)
+	if not ok or type(payload) ~= "table" or type(payload.ItemNetIDs) ~= "table" then
+		return
+	end
+	local nativeItem = AutoLoot.NativeItem or _G.AutoLootNativeItem
+	if not nativeItem or type(nativeItem.Get) ~= "function" then
+		return
+	end
+	pcall(function()
+		AutoLoot.MarkedWares = AutoLoot.MarkedWares or {}
+		for _, netId in ipairs(payload.ItemNetIDs) do
+			local it = nil
+			pcall(function()
+				it = nativeItem.Get(netId)
+			end)
+			if it and it.MyGuid then
+				local norm = NormalizeGuid(it.MyGuid) or it.MyGuid
+				if payload.MarkAsWares then
+					AutoLoot.MarkedWares[norm] = true
+					AutoLoot.MarkedWares[it.MyGuid] = true
+					local markFn = AutoLoot.MarkItemAsWares or _G.MarkItemAsWares
+					local marked = false
+					if markFn then
+						local okMark, result = pcall(markFn, it.MyGuid, nil, it)
+						marked = okMark and result
+					end
+					local fn = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
+					if fn then
+						pcall(fn, it.MyGuid)
+					end
+				else
+					AutoLoot.MarkedWares[norm] = nil
+					AutoLoot.MarkedWares[it.MyGuid] = nil
+				end
+			end
+		end
+	end)
+end)
+
+-- Client-side scan bridge for vanilla single-item "Mark as wares" (the flag
+-- exists only on the client, so server polling cannot see it).
+Ext.RegisterNetListener("AutoLoot_RequestWaresTransfer", function(channel, payloadStr)
+	local ok, payload = pcall(Ext.Json.Parse, payloadStr)
+	if not ok or type(payload) ~= "table" then
+		return
+	end
+
+	local guid = payload.ItemGuid
+	if (not guid or guid == "") and payload.NetID then
+		local nativeItem = AutoLoot.NativeItem or _G.AutoLootNativeItem
+		local it = nil
+		if nativeItem and type(nativeItem.Get) == "function" then
+			pcall(function()
+				it = nativeItem.Get(payload.NetID)
+			end)
+		end
+		if it and it.MyGuid then
+			guid = it.MyGuid
+		end
+	end
+	if not guid or guid == "" then
+		return
+	end
+
+	local fn = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
+	if not fn then
+		return
+	end
+	local moved = false
+	pcall(function()
+		moved = fn(guid)
+	end)
+	if moved then
+		local short = AutoLoot.Short or _G.Short
+		local label = short and short(guid) or tostring(guid)
+		local waresLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
+		waresLog("[AutoLoot] Client wares request transferred item " .. label)
+	end
+end)
+
+local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
+initLog("=== v9.72-defaults58 INIT COMPLETE ===")
+
+-- Manual wares from the vanilla context menu do not always reach the
+-- InventoryMultiSelect net listener. Poll the party inventory so a single
+-- marked item is still moved to the Barter trader.
+if not AutoLoot.WaresLoopStarted then
+	AutoLoot.WaresLoopStarted = true
+	local function WaresTransferLoop()
+		if AutoLoot.TransferAllWaresToTreasurer then
+			pcall(AutoLoot.TransferAllWaresToTreasurer)
+		end
+		ScheduleCheck(3000, WaresTransferLoop)
+	end
+	ScheduleCheck(3000, WaresTransferLoop)
+end
+
+AutoLoot.AUTO_LOOT_BOOK_NAME = "BOOK_AutoLoot_Settings"
+AutoLoot.AUTO_LOOT_BOOK_GUID = "a3f8e7d2-4c1b-4e9a-8d5f-6b2c9a1e7f3d"
+AutoLoot.AUTO_LOOT_FULL = AutoLoot.AUTO_LOOT_BOOK_NAME .. "_" .. AutoLoot.AUTO_LOOT_BOOK_GUID
+
+AutoLoot.GiveAttempts = 0
+local GiveBookSettled = false
+
+-- GetInventoryItems() on a DOS2 character returns item GUIDs (strings), not
+-- item proxies. The v16 code read StatsId/Template from those strings, every
+-- access failed under pcall, and a character who already owned the book looked
+-- empty. Accept GUID strings, proxies and numeric handles; fall back to the
+-- item template from Osiris if the entity proxy is not ready yet.
+local function IsAutoLootBookItem(entry)
+	if not entry then
+		return false
+	end
+	local name = tostring(AutoLoot.AUTO_LOOT_BOOK_NAME or ""):lower()
+	local guid = tostring(AutoLoot.AUTO_LOOT_BOOK_GUID or ""):lower()
+	local full = tostring(AutoLoot.AUTO_LOOT_FULL or ""):lower()
+	local function matches(v)
+		if v == nil or v == "" then
+			return false
+		end
+		v = tostring(v):lower()
+		if v == full or v == name or v == guid then
+			return true
+		end
+		if name ~= "" and v:find(name, 1, true) then
+			return true
+		end
+		if guid ~= "" and v:find(guid, 1, true) then
+			return true
+		end
+		return false
+	end
+
+	if type(entry) ~= "table" and type(entry) ~= "userdata" then
+		-- Item instance GUIDs look like BOOK_AutoLoot_Settings_<uuid>.
+		if matches(entry) then
+			return true
+		end
+		local resolved = nil
+		pcall(function()
+			resolved = (AutoLoot.SafeGetItemEntity and AutoLoot.SafeGetItemEntity(entry))
+				or (_G.SafeGetItemEntity and _G.SafeGetItemEntity(entry))
+		end)
+		if not resolved then
+			return false
+		end
+		entry = resolved
+	end
+
+	local it = entry
+	local values = {}
+	pcall(function()
+		values[#values + 1] = it.StatsId
+	end)
+	pcall(function()
+		values[#values + 1] = it.Stats and it.Stats.Name
+	end)
+	pcall(function()
+		values[#values + 1] = it.Template
+	end)
+	pcall(function()
+		values[#values + 1] = it.RootTemplate and it.RootTemplate.Name
+	end)
+	pcall(function()
+		values[#values + 1] = it.RootTemplate and it.RootTemplate.Id
+	end)
+	pcall(function()
+		values[#values + 1] = it.CurrentTemplate and it.CurrentTemplate.Id
+	end)
+	local itemGuid = it.MyGuid or it.Guid
+	if itemGuid then
+		pcall(function()
+			values[#values + 1] = Osi.GetTemplate(itemGuid)
+		end)
+	end
+	for _, v in ipairs(values) do
+		if matches(v) then
+			return true
+		end
+	end
+	return false
+end
+
+local function GetInventoryEntryGuid(entry)
+	if type(entry) == "string" then
+		return NormalizeGuid(entry) or entry
+	end
+	if type(entry) == "number" then
+		local ok, it = pcall(Ext.Entity.GetItem, entry)
+		if ok and it and it.MyGuid then
+			return it.MyGuid
+		end
+		return nil
+	end
+	if type(entry) == "userdata" then
+		local ok, g = pcall(function()
+			return entry.MyGuid
+		end)
+		if ok and g then
+			return g
+		end
+	end
+	return nil
+end
+
+local function HasBookInInventoryList(list, allowContainers)
+	if type(list) ~= "table" then
+		return false
+	end
+	for _, entry in pairs(list) do
+		if IsAutoLootBookItem(entry) then
+			return true
+		end
+		if allowContainers then
+			local g = GetInventoryEntryGuid(entry)
+			if g and g ~= "" then
+				local isContainer = false
+				pcall(function()
+					isContainer = (Osi.ItemIsContainer(g) == 1)
+				end)
+				if isContainer then
+					local bag = nil
+					pcall(function()
+						bag = (AutoLoot.SafeGetItemEntity and AutoLoot.SafeGetItemEntity(g))
+							or (_G.SafeGetItemEntity and _G.SafeGetItemEntity(g))
+					end)
+					if bag then
+						local ok, nested = pcall(function()
+							return bag:GetInventoryItems()
+						end)
+						if ok and HasBookInInventoryList(nested, false) then
+							return true
+						end
+					end
+				end
+			end
+		end
+	end
+	return false
+end
+
+local function SafeGetBookCharacter(charGuid)
+	local ent = nil
+	pcall(function()
+		ent = (AutoLoot.SafeGetCharacterEntity and AutoLoot.SafeGetCharacterEntity(charGuid))
+			or (_G.SafeGetCharacterEntity and _G.SafeGetCharacterEntity(charGuid))
+			or Ext.Entity.GetCharacter(charGuid)
+	end)
+	return ent
+end
+
+-- Presence is checked through the character inventory instead of
+-- CharacterGetItemTemplateCount: that Osiris query is unreliable from Lua
+-- (it can return 0 for a character who already has the book), which made the
+-- mod hand out a duplicate on every mode toggle.
+local function CharacterHasBook(charGuid)
+	local ent = SafeGetBookCharacter(charGuid)
+	if not ent then
+		return false
+	end
+
+	local found = false
+	pcall(function()
+		found = HasBookInInventoryList(ent:GetInventoryItems(), true)
+	end)
+	return found
+end
+
+-- Exact template match only: this is used for deleting a surplus copy and must
+-- never touch a book whose name merely contains the mod's template string.
+local function IsExactAutoLootBook(guid)
+	if not guid or guid == "" then
+		return false
+	end
+	local ok, tmpl = pcall(Osi.GetTemplate, guid)
+	if not ok or not tmpl then
+		return false
+	end
+	local t = tostring(tmpl):lower()
+	return t == tostring(AutoLoot.AUTO_LOOT_FULL or ""):lower()
+		or t == tostring(AutoLoot.AUTO_LOOT_BOOK_NAME or ""):lower()
+end
+
+-- v16 handed out one extra book to every owner because the inventory lookup
+-- failed. Keep the first copy and remove the extras; the item is the mod's own
+-- settings book, identified by an exact template match.
+local function RemoveExtraBooks(charGuid)
+	local ent = SafeGetBookCharacter(charGuid)
+	if not ent then
+		return
+	end
+
+	local keep, extras = nil, {}
+	pcall(function()
+		local items = ent:GetInventoryItems()
+		if type(items) ~= "table" then
+			return
+		end
+		for _, entry in pairs(items) do
+			local g = GetInventoryEntryGuid(entry)
+			if g and IsExactAutoLootBook(g) then
+				if keep == nil then
+					keep = g
+				else
+					table.insert(extras, g)
+				end
+			end
+		end
+	end)
+
+	for _, g in ipairs(extras) do
+		local ok, err = pcall(Osi.ItemRemove, g)
+		if ok then
+			Log("[AutoLoot] removed duplicate settings book " .. Short(g))
+		else
+			Log("[AutoLoot] failed to remove duplicate settings book " .. Short(g) .. ": " .. tostring(err))
+		end
+	end
+end
+
+-- The settings book must be handed out even before the world-ready player
+-- cache has been populated. Try the cache first, then the project party helper
+-- (which queries the Osiris party DBs and origin fallbacks) and finally the
+-- host character. The old code retried only the cache 20 times and spammed the
+-- log while every party member already had the book.
+local function GetBookRecipients()
+	local list, seen = {}, {}
+	local function add(g)
+		if not g or g == "" or tostring(g):lower() == "s_player" then
+			return
+		end
+		local norm = NormalizeGuid(g) or g
+		if norm and #norm == 36 and not seen[norm] then
+			seen[norm] = true
+			table.insert(list, norm)
+		end
+	end
+
+	for _, g in ipairs(GetCachedPlayers() or {}) do
+		add(g)
+	end
+
+	local getter = AutoLoot.GetPartyMembers or _G.GetPartyMembers
+	if getter then
+		pcall(function()
+			for _, g in ipairs(getter(nil) or {}) do
+				add(g)
+			end
+		end)
+	end
+
+	if #list == 0 then
+		pcall(function()
+			local members = Osi.GetPartyMembers()
+			if type(members) == "table" then
+				for _, g in ipairs(members) do
+					add(g)
+				end
+			end
+		end)
+	end
+
+	if #list == 0 then
+		pcall(function()
+			add(Osi.CharacterGetHostCharacter())
+		end)
+	end
+
+	return list
+end
+
+GiveBookToParty = function()
+	pcall(RefreshPlayerCache)
+	local players = GetBookRecipients()
+
+	if #players == 0 then
+		AutoLoot.GiveAttempts = (AutoLoot.GiveAttempts or 0) + 1
+		if AutoLoot.GiveAttempts <= 3 then
+			DebugLog("give_book_wait", "GiveBookToParty: party not ready, attempt " .. AutoLoot.GiveAttempts)
+			ScheduleGiveBookToParty(2000)
+		else
+			DebugLog("give_book_wait", "GiveBookToParty: party not available; stopping retries")
+			AutoLoot.GiveAttempts = 0
+		end
+		return
+	end
+
+	AutoLoot.GiveAttempts = 0
+
+	local missing = {}
+	for _, p in ipairs(players) do
+		if CharacterHasBook(p) then
+			RemoveExtraBooks(p)
+		else
+			table.insert(missing, p)
+		end
+	end
+	if #missing == 0 then
+		if not GiveBookSettled then
+			GiveBookSettled = true
+			DebugLog("give_book_done", "GiveBookToParty: settings book already present for every party member")
+		end
+		return
+	end
+	GiveBookSettled = false
+
+	for _, p in ipairs(missing) do
+		Log("GiveBookToParty: выдаём книгу персонажу " .. Short(p))
+		local ok, err = pcall(function()
+			Osi.ItemTemplateAddTo(AutoLoot.AUTO_LOOT_FULL, p, 1, 0)
+		end)
+		if not ok then
+			Log(
+				"GiveBookToParty: не удалось выдать книгу персонажу "
+					.. Short(p)
+					.. ": "
+					.. tostring(err)
+			)
+		end
+	end
+end
+
+local giveBookCheckPending = false
+ScheduleGiveBookToParty = function(delayMs)
+	if giveBookCheckPending then
+		return
+	end
+	giveBookCheckPending = true
+	ScheduleCheck(delayMs, function()
+		giveBookCheckPending = false
+		GiveBookToParty()
+	end)
+end
+
+Ext.Events.SessionLoaded:Subscribe(function()
+	pcall(function()
+		local updateWeight = AutoLoot.UpdatePartyCarryWeight or _G.UpdatePartyCarryWeight
+		if updateWeight then
+			updateWeight()
+		elseif Ext.ExtraData then
+			Ext.ExtraData["CarryWeightBase"] = 1000000
+			if (Ext.ExtraData["CarryWeightPerStr"] or 0) < 10000 then
+				Ext.ExtraData["CarryWeightPerStr"] = 10000
+			end
+		end
+		if Ext.Stats and Ext.Stats.Get then
+			local sN = Ext.Stats.Get("Shout_AutoLoot_Normal")
+			if sN then
+				sN.ActionPoints = 0
+				sN.Requirements = ""
+				sN.DisplayNameRef = "Auto Loot"
+				sN.DescriptionRef =
+					"Toggle auto-loot on/off. Automatically picks up unowned items around you. Radius and behaviour are configurable in the AutoLoot settings book."
+			end
+
+			local sS = Ext.Stats.Get("Shout_AutoLoot_Steal")
+			if sS then
+				sS.ActionPoints = 0
+				sS.Requirements = ""
+				sS.DisplayNameRef = "Auto Steal"
+				sS.DescriptionRef =
+					"Toggle auto-steal on/off. Picks up ALL items around you, including owned property. Radius and behaviour are configurable in the AutoLoot settings book."
+			end
+
+			-- ИСПРАВЛЕНИЕ: Синхронизация статов с клиентом
+			if Ext.Stats.Sync then
+				pcall(function()
+					Ext.Stats.Sync()
+				end)
+			end
+		end
+	end)
+	RequestClientLanguages()
+	ScheduleCheck(6000, RequestClientLanguages)
+	ScheduleCheck(5000, AdoptPendingLegacyLanguage)
+	ScheduleCheck(3000, function()
+		if AutoLoot.SyncInGameSettings then
+			pcall(AutoLoot.SyncInGameSettings)
+		end
+	end)
+end)
+
+-- Prevent / remove encumbrance status for characters who have individual weight boost enabled
+Ext.Osiris.RegisterListener("CharacterStatusAttempt", 5, "before", function(target, status, _, _, _)
+	if status == "ENCUMBERED" or status == "OVERENCUMBERED" then
+		local cfg = GetPlayerConfig(target)
+		if cfg and (cfg.CARRY_WEIGHT_BOOST or 0) > 0 then
+			pcall(function()
+				Osi.CharacterRemoveStatus(target, status)
+			end)
+		end
+	end
+end)
+
+Ext.Osiris.RegisterListener("CharacterStatusApplied", 4, "after", function(target, status, _, _)
+	if status == "ENCUMBERED" or status == "OVERENCUMBERED" then
+		local cfg = GetPlayerConfig(target)
+		if cfg and (cfg.CARRY_WEIGHT_BOOST or 0) > 0 then
+			pcall(function()
+				Osi.CharacterRemoveStatus(target, status)
+			end)
+		end
+	end
+end)
+
+Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
+	AutoLoot.GiveAttempts = 0
+	ScheduleGiveBookToParty(2000)
+	-- Hidden NPC natural weapons are invisible, undroppable and still count
+	-- toward carry weight; remove any that older builds collected.
+	ScheduleCheck(2500, function()
+		local cleanup = AutoLoot.RemoveHiddenNpcTemplateItemsFromParty or _G.RemoveHiddenNpcTemplateItemsFromParty
+		if cleanup then
+			pcall(cleanup)
+		end
+	end)
+
+	ScheduleCheck(3000, function()
+		if CONFIG and CONFIG.REMOVE_STUCK_NPC_LOOT and AutoLoot.RemoveStuckNpcLootFromParty then
+			pcall(AutoLoot.RemoveStuckNpcLootFromParty)
+		end
+	end)
+end)
+
+Ext.Osiris.RegisterListener("GameStarted", 2, "after", function()
+	AutoLoot.GiveAttempts = 0
+	ScheduleGiveBookToParty(2000)
+	ScheduleCheck(2500, function()
+		local cleanup = AutoLoot.RemoveHiddenNpcTemplateItemsFromParty or _G.RemoveHiddenNpcTemplateItemsFromParty
+		if cleanup then
+			pcall(cleanup)
+		end
+	end)
+	ScheduleCheck(1000, RequestClientLanguages)
+	ScheduleCheck(5000, AdoptPendingLegacyLanguage)
+end)
+
+Ext.Events.GameStateChanged:Subscribe(function(e)
+	if e.ToState == "Running" or e.ToState == "Game" then
+		AutoLoot.GiveAttempts = 0
+		-- Returning from pause/menu/dialog must restore the readiness flag. The
+		-- old handler only cleared it on the way out and nothing set it back.
+		ScheduleCheck(1000, function()
+			if AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel() then
+				SetWorldReady(true)
+				if not AutoLoot.CachedPlayers or #AutoLoot.CachedPlayers == 0 then
+					pcall(RefreshPlayerCache)
+				end
+			end
+		end)
+	else
+		SetWorldReady(false)
+		AutoLoot.CachedPlayers = nil
+	end
+end)
+
+if Ext.Events and Ext.Events.SessionLoading then
+	Ext.Events.SessionLoading:Subscribe(function()
+		SetWorldReady(false)
+		AutoLoot.CachedPlayers = nil
+	end)
+end
+if Ext.Events and Ext.Events.ResetCompleted then
+	Ext.Events.ResetCompleted:Subscribe(function()
+		SetWorldReady(false)
+		AutoLoot.CachedPlayers = nil
+	end)
+end
+
+Ext.Osiris.RegisterListener("CharacterJoinedParty", 1, "after", function(char)
+	ScheduleGiveBookToParty(2000)
+	ScheduleCheck(1500, RequestClientLanguages)
+end)
+
+AutoLoot.LastBookUse = {}
+
+local function IsAutoLootTemplate(tmpl, itemGuid)
+	if not tmpl and not itemGuid then
+		return false
+	end
+	local t = tostring(tmpl or ""):lower()
+	if t == AutoLoot.AUTO_LOOT_FULL:lower() then
+		return true
+	end
+	if t == AutoLoot.AUTO_LOOT_BOOK_NAME:lower() then
+		return true
+	end
+	if t == AutoLoot.AUTO_LOOT_BOOK_GUID:lower() then
+		return true
+	end
+	if t:find(AutoLoot.AUTO_LOOT_BOOK_NAME:lower(), 1, true) then
+		return true
+	end
+	if t:find(AutoLoot.AUTO_LOOT_BOOK_GUID:lower(), 1, true) then
+		return true
+	end
+	if t:find("a3f8e7d2", 1, true) or t:find("a7e1c2d3", 1, true) or t:find("autoloot_settings", 1, true) then
+		return true
+	end
+	if itemGuid and itemGuid ~= "" then
+		local it = SafeGetItemEntity(itemGuid)
+		if it then
+			local sId = it.StatsId and tostring(it.StatsId):lower() or ""
+			if sId:find("autoloot_settings", 1, true) or sId:find("a3f8e7d2", 1, true) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local lastBookReadTime = {}
+
+local function HandleBookRead(char, itemGuid)
+	if not itemGuid or itemGuid == "" or not char or char == "" then
+		return
+	end
+	if not IsPlayerOrPartyMember(char) then
+		return
+	end
+
+	local tmpl = ""
+	pcall(function()
+		tmpl = Osi.GetTemplate(itemGuid) or ""
+	end)
+	if IsAutoLootTemplate(tmpl, itemGuid) then
+		return
+	end
+	if
+		(IsModSettingsBook and IsModSettingsBook(itemGuid, nil, tmpl))
+		or (AutoLoot.IsModSettingsBook and AutoLoot.IsModSettingsBook(itemGuid, nil, tmpl))
+	then
+		return
+	end
+
+	-- Verify this is a readable book, letter, note, recipe and NOT a skillbook
+	local isReadable = false
+	if AutoLoot.IsReadableBookOrNote then
+		isReadable = AutoLoot.IsReadableBookOrNote(itemGuid)
+	elseif _G.IsReadableBookOrNote then
+		isReadable = _G.IsReadableBookOrNote(itemGuid)
+	end
+	if not isReadable then
+		return
+	end
+
+	local now = Ext.Utils.MonotonicTime()
+	if lastBookReadTime[itemGuid] and (now - lastBookReadTime[itemGuid]) < 1200 then
+		return
+	end
+	lastBookReadTime[itemGuid] = now
+
+	-- Quest books, story items, equipment and containers must never be sent
+	-- to the wares trader by the read-book hook. This also clears a stale
+	-- wares mark from an older build.
+	local protectFn = AutoLoot.IsProtectedFromWaresTransfer or _G.IsProtectedFromWaresTransfer
+	if protectFn then
+		local protected, reason = protectFn(itemGuid)
+		if protected then
+			local marked = false
+			if AutoLoot.IsItemMarkedAsWares then
+				marked = AutoLoot.IsItemMarkedAsWares(itemGuid) == true
+			elseif _G.IsItemMarkedAsWares then
+				marked = _G.IsItemMarkedAsWares(itemGuid) == true
+			end
+			local clearFn = AutoLoot.ClearItemWaresState or _G.ClearItemWaresState
+			if marked and clearFn then
+				pcall(clearFn, itemGuid, reason)
+			end
+			Log(string.format("[AutoLoot] Book read protected (%s): %s", tostring(reason), Short(itemGuid)))
+			return
+		end
+	end
+
+	local cfg = GetPlayerConfig(char)
+	local markWares = (cfg == nil) or (cfg.MARK_JUNK_AS_WARES ~= false)
+	local shareParty = (cfg == nil) or (cfg.SMART_PARTY_DISTRIBUTION ~= false)
+
+	-- 1. Mark as wares for sale, only when the player enabled automatic junk
+	-- marking. "Share with party" off keeps the book on the reader.
+	if markWares then
+		if AutoLoot.MarkItemAsWares then
+			AutoLoot.MarkItemAsWares(itemGuid, char)
+		elseif _G.MarkItemAsWares then
+			_G.MarkItemAsWares(itemGuid, char)
+		end
+
+		if shareParty then
+			-- 2. Immediately transfer to party trader (and their junk/wares bag if present)
+			local xfer = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
+			if xfer then
+				pcall(xfer, itemGuid)
+			end
+		end
+	end
+
+	-- 3. Visual feedback
+	local speaker = char
+	if not speaker or tostring(speaker):lower() == "s_player" then
+		speaker = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
+			or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
+	end
+	if speaker and speaker ~= "" and tostring(speaker):lower() ~= "s_player" then
+		pcall(function()
+			local lang = DetectLanguage(char)
+			local msg
+			if not markWares then
+				msg = (lang == "Russian") and "Прочитано" or "Read"
+			elseif not shareParty then
+				msg = (lang == "Russian") and "Прочитано: отмечено как товар"
+					or "Read: marked as wares"
+			else
+				msg = (lang == "Russian") and "Прочитано: в товары для продажи"
+					or "Read: marked as wares for sale"
+			end
+			Osi.CharacterStatusText(speaker, msg)
+		end)
+	end
+	Log(
+		string.format(
+			"[AutoLoot] Book read by %s (markWares=%s shareParty=%s): %s",
+			Short(char),
+			tostring(markWares),
+			tostring(shareParty),
+			Short(itemGuid)
+		)
+	)
+end
+
+local function OnBookUsed(char, tmpl, itemGuid)
+	if not char then
+		return
+	end
+	if not IsAutoLootTemplate(tmpl, itemGuid) then
+		-- Normal books/notes are handled only after the book UI closes.
+		-- Marking them on use transferred the book before it was read.
+		return
+	end
+
+	local now = Ext.Utils.MonotonicTime()
+	if AutoLoot.LastBookUse[char] and (now - AutoLoot.LastBookUse[char]) < 1500 then
+		return
+	end
+	AutoLoot.LastBookUse[char] = now
+
+	AutoLoot.CurrentSettingsSpeaker = char
+	if SyncOsirisFlagsForPlayer then
+		pcall(function()
+			SyncOsirisFlagsForPlayer(char)
+		end)
+	end
+
+	Log(">>> AutoLoot book USED by " .. Short(char))
+	ScheduleCheck(100, function()
+		pcall(function()
+			Osi.Proc_StartDialog(0, SETTINGS_DIALOG, char, char)
+		end)
+	end)
+end
+
+Ext.Osiris.RegisterListener("CharacterUsedItemTemplate", 3, "before", function(char, template, item)
+	OnBookUsed(char, template, item)
+end)
+
+Ext.Osiris.RegisterListener("CharacterUsedItem", 2, "after", function(char, item)
+	local tmpl = ""
+	pcall(function()
+		tmpl = Osi.GetTemplate(item) or ""
+	end)
+	OnBookUsed(char, tmpl, item)
+end)
+
+Ext.Osiris.RegisterListener("GameBookInterfaceClosed", 2, "after", function(item, char)
+	HandleBookRead(char, item)
+end)
+AutoLoot.LoadSettingsFromFile()

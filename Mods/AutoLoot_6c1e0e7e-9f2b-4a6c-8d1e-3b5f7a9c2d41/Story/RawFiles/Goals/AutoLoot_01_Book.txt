@@ -1,0 +1,50 @@
+// AutoLoot - settings book.
+// Gives the settings book to each player character if missing and handles book interaction.
+Version 1
+SubGoalCombiner SGC_AND
+
+INITSECTION
+
+KBSECTION
+
+// 1. Give settings book to each player when game/level starts if that player doesn't have one
+IF
+GameStarted(_, _)
+AND
+DB_IsPlayer(_Player)
+AND
+CharacterGetItemTemplateCount(_Player, "BOOK_AutoLoot_Settings_a3f8e7d2-4c1b-4e9a-8d5f-6b2c9a1e7f3d", _Count1)
+AND
+_Count1 == 0
+THEN
+ItemTemplateAddTo("BOOK_AutoLoot_Settings_a3f8e7d2-4c1b-4e9a-8d5f-6b2c9a1e7f3d", _Player, 1, 0);
+
+// 2. Ensure each player has a book on savegame load if that player doesn't have one
+IF
+SavegameLoaded(_, _, _, _)
+AND
+DB_IsPlayer(_Player)
+AND
+CharacterGetItemTemplateCount(_Player, "BOOK_AutoLoot_Settings_a3f8e7d2-4c1b-4e9a-8d5f-6b2c9a1e7f3d", _Count2)
+AND
+_Count2 == 0
+THEN
+ItemTemplateAddTo("BOOK_AutoLoot_Settings_a3f8e7d2-4c1b-4e9a-8d5f-6b2c9a1e7f3d", _Player, 1, 0);
+
+// 3. Using the AutoLoot settings book opens the settings dialog
+IF
+CharacterUsedItemTemplate(_Char, _Template, _Item)
+AND
+GetTemplate(_Item, _ItemTemplate)
+AND
+_ItemTemplate == "BOOK_AutoLoot_Settings_a3f8e7d2-4c1b-4e9a-8d5f-6b2c9a1e7f3d"
+AND
+CharacterIsPlayer(_Char, _IsPlayer)
+AND
+_IsPlayer == 1
+THEN
+CharacterMoveToAndTalk(_Char, _Char, "AutoLoot_SettingsMenu", 1, "", 0, 0.0);
+
+EXITSECTION
+
+ENDEXITSECTION

@@ -1,0 +1,16 @@
+# Build output (regenerated with Divine/ConverterApp)
+/build/
+
+# Local runtime / debug files
+AutoLoot_Log.txt
+AutoLoot_Settings.json
+AutoLoot_Persistent.json
+*.log
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Unrelated reference document (kept in the TalentsReforged repo)
+TalentsReforged_*.md

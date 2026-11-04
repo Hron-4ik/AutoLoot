@@ -1,0 +1,236 @@
+-- AutoLoot/Lockpicking.lua
+-- Thievery checks, key verification, lockpick consumption, and container unlocking
+
+_G.AutoLoot = _G.AutoLoot or {}
+local AutoLoot = _G.AutoLoot
+local CONFIG = AutoLoot.CONFIG or _G.CONFIG
+local MODE_OFF = _G.MODE_OFF or 0
+local MODE_NORMAL = _G.MODE_NORMAL or 1
+local MODE_STEAL = _G.MODE_STEAL or 2
+local IsContainerLocked = AutoLoot.IsContainerLocked or _G.IsContainerLocked
+local function GetCharacterThievery(g)
+    local lvl = 0
+    local ch = SafeGetCharacterEntity(g)
+    if ch and ch.Stats then
+        local raw = ch.Stats.Thievery
+        if type(raw) == "number" and raw > 0 then lvl = raw end
+    end
+    if lvl == 0 then
+        pcall(function()
+            local v = Osi.CharacterGetAbility(g, "Thievery")
+            if type(v) == "number" and v > lvl then lvl = v end
+        end)
+    end
+    return lvl
+end
+
+local function GetPartyMaxThievery(g)
+    local best = GetCharacterThievery(g)
+    for _, pg in ipairs(GetCachedPlayers()) do
+        if pg ~= g then
+            local l = GetCharacterThievery(pg)
+            if l > best then best = l end
+        end
+    end
+    return best
+end
+
+local function PartyHasKey(partyLeaderGuid, keyName)
+    if not keyName or keyName == "" then return false end
+    local keyLower = keyName:lower()
+
+    local players = GetCachedPlayers()
+    for _, pg in ipairs(players) do
+        local ch = SafeGetCharacterEntity(pg)
+        if ch then
+            local ok, items = pcall(function() return ch:GetInventoryItems() end)
+            if ok and items then
+                for _, iguid in ipairs(items) do
+                    local it = SafeGetItemEntity(iguid)
+                    if it then
+                        local itKey = ""
+                        pcall(function()
+                            if it.Key and it.Key ~= "" then itKey = it.Key end
+                        end)
+                        if itKey ~= "" and itKey:lower() == keyLower then
+                            return true, pg, iguid
+                        end
+                        local tmpl = tostring(it.CurrentTemplate and it.CurrentTemplate.Id or it.RootTemplate and it.RootTemplate.Id or ""):lower()
+                        local stat = tostring(it.StatsId or (it.Stats and it.Stats.Name) or ""):lower()
+                        if tmpl:find(keyLower, 1, true) or stat:find(keyLower, 1, true) then
+                            return true, pg, iguid
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+local function PartyHasLockpick(partyLeaderGuid)
+    local players = GetCachedPlayers()
+    for _, pg in ipairs(players) do
+        local isUndead = false
+        pcall(function()
+            if Osi.IsTagged(pg, "UNDEAD") == 1 then isUndead = true end
+        end)
+        if not isUndead then
+            pcall(function()
+                local ch = SafeGetCharacterEntity(pg)
+                if ch and ch.HasTag and ch:HasTag("UNDEAD") then isUndead = true end
+            end)
+        end
+        if isUndead then
+            return true, pg, true, nil
+        end
+    end
+
+    for _, pg in ipairs(players) do
+        local ch = SafeGetCharacterEntity(pg)
+        if ch then
+            local ok, items = pcall(function() return ch:GetInventoryItems() end)
+            if ok and items then
+                for _, iguid in ipairs(items) do
+                    local it = SafeGetItemEntity(iguid)
+                    if it then
+                        local tmpl = tostring(it.CurrentTemplate and it.CurrentTemplate.Id or it.RootTemplate and it.RootTemplate.Id or ""):lower()
+                        local stat = tostring(it.StatsId or (it.Stats and it.Stats.Name) or ""):lower()
+                        if tmpl:find("lockpick", 1, true) or stat:find("lockpick", 1, true) then
+                            return true, pg, false, iguid
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    return false, nil, false, nil
+end
+
+local function ConsumeLockpick(charGuid, lockpickItemGuid)
+    if not lockpickItemGuid then return end
+    pcall(function()
+        local it = SafeGetItemEntity(lockpickItemGuid)
+        if it and type(it.Amount) == "number" and it.Amount > 1 then
+            it.Amount = it.Amount - 1
+        else
+            Osi.ItemRemove(lockpickItemGuid)
+        end
+    end)
+end
+
+local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
+    cfg = cfg or GetPlayerConfig(charGuid)
+    -- Locked containers must NEVER be unlocked/looted automatically in Normal mode! Only in Steal mode!
+    if mode ~= MODE_STEAL then
+        return false
+    end
+
+    local norm = NormalizeGuid(workGuid)
+    local isLocked = IsContainerLocked(workGuid) or (norm and norm ~= workGuid and IsContainerLocked(norm))
+    if not isLocked then return true end
+
+    local lockLevel = 0
+    local keyName = ""
+    pcall(function()
+        if Ext.CreateItemConstructor then
+            local it = SafeGetItemEntity(workGuid) or (norm and SafeGetItemEntity(norm))
+            if it then
+                local c = Ext.CreateItemConstructor(it)
+                if c and c[1] then
+                    if type(c[1].LockLevel) == "number" then lockLevel = c[1].LockLevel end
+                    if type(c[1].Key) == "string" then keyName = c[1].Key end
+                end
+            end
+        end
+    end)
+    if lockLevel == 0 then
+        pcall(function()
+            local it = SafeGetItemEntity(workGuid)
+            if it and it.Stats and type(it.Stats.LockLevel) == "number" then
+                lockLevel = it.Stats.LockLevel
+            end
+        end)
+    end
+    if lockLevel == 0 then
+        pcall(function()
+            local lvl = Osi.NRD_ItemGetInt(workGuid, "LockLevel")
+            if type(lvl) == "number" and lvl ~= 0 then lockLevel = lvl end
+        end)
+    end
+    if keyName == "" then
+        pcall(function()
+            local k = Osi.NRD_ItemGetString(workGuid, "Key")
+            if type(k) == "string" and k ~= "" then keyName = k end
+        end)
+    end
+
+    -- 1. Key check
+    if keyName ~= "" and PartyHasKey(charGuid, keyName) then
+        Log("[AutoLoot] Unlocking container " .. tostring(workGuid) .. " with matching key: " .. keyName)
+        pcall(function()
+            Osi.ItemUnLock(workGuid)
+            if norm and norm ~= workGuid then Osi.ItemUnLock(norm) end
+            Osi.ItemOpen(workGuid)
+            if norm and norm ~= workGuid then Osi.ItemOpen(norm) end
+        end)
+        AutoLoot.UnlockedContainers[workGuid] = true
+        if norm and norm ~= workGuid then AutoLoot.UnlockedContainers[norm] = true end
+        return true
+    end
+
+    -- 2. Quest / Special lock (LockLevel < 0): cannot be picked with lockpicks!
+    if lockLevel < 0 then
+        Log("[AutoLoot] Container " .. tostring(workGuid) .. " is quest-locked (LockLevel=" .. lockLevel .. "), key required.")
+        return false
+    end
+
+    -- 3. Thievery check
+    local partyThievery = GetPartyMaxThievery(charGuid)
+    if partyThievery < lockLevel then
+        Log("[AutoLoot] Container " .. tostring(workGuid) .. " requires Thievery " .. lockLevel .. ", party has " .. partyThievery .. " - skipped.")
+        return false
+    end
+
+    -- 4. Lockpick check
+    local hasLockpick, pickerGuid, isUndead, pickItemGuid = PartyHasLockpick(charGuid)
+    if not hasLockpick then
+        Log("[AutoLoot] Container " .. tostring(workGuid) .. " lockpick required (LockLevel=" .. lockLevel .. "), but party has no lockpicks or undead fingers.")
+        return false
+    end
+
+    -- 5. Unlock container and consume lockpick if not undead
+    pcall(function()
+        Osi.ItemUnLock(workGuid)
+        local norm = NormalizeGuid(workGuid)
+        if norm and norm ~= workGuid then Osi.ItemUnLock(norm) end
+        Osi.ItemOpen(workGuid)
+        if norm and norm ~= workGuid then Osi.ItemOpen(norm) end
+    end)
+    AutoLoot.UnlockedContainers[workGuid] = true
+    if norm and norm ~= workGuid then AutoLoot.UnlockedContainers[norm] = true end
+    if not isUndead and pickItemGuid then
+        ConsumeLockpick(pickerGuid, pickItemGuid)
+    end
+
+    Log("[AutoLoot] Container " .. tostring(workGuid) .. " lockpicked! LockLevel=" .. lockLevel .. ", party Thievery=" .. partyThievery .. (isUndead and " (Undead finger)" or " (consumed lockpick)"))
+    return true
+end
+
+
+
+-- Export lockpicking to _G
+_G.GetCharacterThievery = GetCharacterThievery
+_G.GetPartyMaxThievery = GetPartyMaxThievery
+_G.PartyHasKey = PartyHasKey
+_G.PartyHasLockpick = PartyHasLockpick
+_G.ConsumeLockpick = ConsumeLockpick
+_G.CanUnlockContainer = CanUnlockContainer
+
+AutoLoot.GetCharacterThievery = GetCharacterThievery
+AutoLoot.GetPartyMaxThievery = GetPartyMaxThievery
+AutoLoot.PartyHasKey = PartyHasKey
+AutoLoot.PartyHasLockpick = PartyHasLockpick
+AutoLoot.ConsumeLockpick = ConsumeLockpick
+AutoLoot.CanUnlockContainer = CanUnlockContainer

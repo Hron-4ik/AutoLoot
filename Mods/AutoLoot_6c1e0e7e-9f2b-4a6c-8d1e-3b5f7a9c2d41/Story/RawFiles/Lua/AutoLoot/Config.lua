@@ -1,0 +1,778 @@
+-- AutoLoot/Config.lua
+-- Configuration settings, party preferences, JSON persistence, and Osiris flag sync
+
+_G.AutoLoot = _G.AutoLoot or {}
+local AutoLoot = _G.AutoLoot
+
+local CONFIG = {
+	DEBUG = true,
+	RADIUS = 10.0,
+	PICKUP_USEFUL_BARRELS = false,
+	PICKUP_PORTABLE_CONTAINERS = false,
+	PROCESS_CORPSES = true,
+	GROUND_ONLY = false,
+	UNLOCK_IN_NORMAL_MODE = false,
+	ALLOW_OWNED_CONTAINERS_IN_NORMAL = false,
+	MIN_RARITY_TO_PICKUP = "Common",
+	NOTIFY_VALUABLE_ITEMS = false,
+	MARK_JUNK_AS_WARES = true,
+	-- Targeted post-pickup wares: only plates/forks/bowls/dishes/platters,
+	-- gems except ruby, and basic WPN_Arrow_A arrows. Independent of
+	-- MARK_JUNK_AS_WARES so it also works when generic junk marking is off.
+	AUTO_WARES_SELECTED_JUNK = true,
+	-- Automatic bag sorting is opt-in. It is also used when loot is picked
+	-- up, so a fresh save must not reorganise the party's inventory by itself.
+	-- An explicit AutoLoot_SortNow / autoloot_sort still runs with force=true.
+	SMART_BAG_SORTING = false,
+	SMART_PARTY_DISTRIBUTION = true,
+	-- Never hand an item to a member who cannot carry it (weight + item <=
+	-- CarryWeightBase + CarryWeightPerStr * Strength, all in grams). If nobody
+	-- has room, the item stays in the world and is retried later. nil means
+	-- enabled for old saves; only explicit false restores the blind transfer.
+	OVERLOAD_GUARD = true,
+	-- Hidden NPC natural weapons (`_Animals_*`) are invisible and undroppable
+	-- but still weigh a lot. Never collect them; remove any that already reached
+	-- a party inventory on load / via !autoloot_clean_animals. nil = enabled.
+	REMOVE_ANIMAL_TEMPLATE_ITEMS = true,
+	-- Rings/amulets/belts go to the member who already specializes in the
+	-- stats they boost (+2 Warfare/+1 Intelligence -> warrior, +1 Thievery ->
+	-- thief). Items without an attribute/ability bonus stay with the picker.
+	-- nil means enabled for old saves; only explicit false disables it.
+	SMART_ACCESSORY_ROUTING = true,
+	-- Armor and weapons go to the member who uses their required attribute:
+	-- Strength plate/swords -> warrior, Finesse leather/daggers/bows -> rogue
+	-- or ranger, Intelligence cloth/staves/wands -> mage. nil means enabled for
+	-- old saves; only explicit false disables it (Strength gear still routes).
+	SMART_ATTRIBUTE_ROUTING = true,
+	-- Shields go to the best shield user: Constitution and an already equipped
+	-- shield dominate, SingleHanded is a tie-breaker. nil means enabled; only
+	-- explicit false keeps shields with the picker.
+	SMART_SHIELD_ROUTING = true,
+	-- Grenades go to the party's best thrower, scored only by talents:
+	-- Ambidextrous +20, Slingshot +15, Far Out Man +10. No attribute or lore
+	-- ability contributes. nil means enabled; only explicit false disables it.
+	SMART_GRENADE_ROUTING = true,
+	-- One bounded sweep per session, after the world is ready. Moves
+	-- non-poisoned food off undead party members (including food inside their
+	-- containers) and poisoned food off living members. nil means enabled for
+	-- old saves; only explicit false disables it. Never runs per frame.
+	LEGACY_FOOD_SWEEP = true,
+
+	-- Harvest ripe Herb Gardens crops. Instant mode (the default) moves the
+	-- ripe crop into the picker's inventory and uses it there: the gift bag
+	-- goal then destroys the crop and adds the empty bucket (pot with soil)
+	-- straight to the inventory, so there is no "use_loot" animation and no
+	-- world plot left behind. Unripe crops are never touched. nil means
+	-- enabled for old saves; only explicit false falls back to the vanilla
+	-- world-use harvest.
+	AUTO_HARVEST_GARDEN = true,
+	GARDEN_INSTANT_HARVEST = true,
+
+	-- Per-crop cooldown for the instant path (a retry of the same crop must not
+	-- fire in the same frame).
+	GARDEN_INSTANT_INTERVAL = 60,
+
+	-- Instant harvest has no `use_loot` animation, so a whole bed can be reaped
+	-- in one scan. Processing one plant per scan (SCAN_INTERVAL is 750 ms) felt
+	-- slow. GARDEN_INSTANT_BURST is the maximum number of crops used inside a
+	-- GARDEN_INSTANT_WINDOW slice of time; the cap keeps a single frame from
+	-- queueing an unbounded number of item uses.
+	GARDEN_INSTANT_BURST = 8,
+	GARDEN_INSTANT_WINDOW = 400,
+
+	-- Minimum time to wait for one vanilla world use action (walk + harvest
+	-- animation + crop transform) before another plant is touched. Used only
+	-- by the fallback path when instant harvest is disabled or fails.
+	GARDEN_USE_TIMEOUT = 5000,
+
+	-- An empty Herb Gardens plot (bucket with soil, crop already harvested) is
+	-- collected only after it has been seen empty for this long: a just-planted
+	-- bucket can be visible for a moment before its GROWING status is applied,
+	-- and uprooting it then would silently destroy the garden.
+	GARDEN_EMPTY_PLOT_GRACE = 2000,
+
+	SCAN_INTERVAL = 750,
+	SCAN_INTERVAL_CONTAINER = 750,
+	SCAN_INTERVAL_ITEM = 1500,
+	SCAN_INTERVAL_CORPSE = 1500,
+	USE_SPLIT_SCAN = true,
+	-- A single scan used to empty a whole pile in one synchronous loop. Work is
+	-- now drained in small slices: at most this many entries and this many
+	-- milliseconds per tick, with the rest continuing on the next frame.
+	SCAN_BATCH_ITEMS = 12,
+	SCAN_BATCH_MS = 25,
+
+	STEALTH_WINDOW = 800,
+	TOGGLE_DEBOUNCE = 400,
+	CRIME_SUPPRESS_INTERVAL = 5000,
+	LUCK_CACHE_TTL = 2000,
+	OPENED_CONTAINER_TTL = 300000,
+	DEAD_GUID_TTL = 20000,
+
+	HOOK_DEBOUNCE = 150,
+	HOOK_RETRY_DELAYS = { 0, 100, 300, 750, 1500, 3000, 5000, 8000, 12000, 18000 },
+	OPEN_RECHECK_DELAY = 250,
+
+	UNCOLLECTABLE_TTL = 300000,
+	LEVEL_CONTAINER_REFRESH_INTERVAL = 30000,
+	USE_DROP_POLLING = true,
+	-- An item that just left a player's inventory stays excluded from
+	-- auto-collection only for this long. Previously the exclusion was
+	-- permanent, so one mass inventory removal (wares transfer, sold or
+	-- confiscated bag) blacklisted every nearby item for the rest of the
+	-- Lua session and RunScan reported accepted=0.
+	DROPPED_ITEM_GRACE = 15000,
+
+	VALIDATE_LUCK_TABLES = true,
+	SKIP_DURING_ANIMATION = true,
+	MIN_RARITY_FOR_NOTIFY = "Rare",
+	RARITY_RANK = { Common = 0, Uncommon = 1, Rare = 2, Epic = 3, Legendary = 4, Divine = 5, Unique = 6 },
+
+	WHITELIST_KEYWORDS = {
+		"potion",
+		"painting",
+		"torn_painting",
+		"flask",
+		"bottle",
+		"egg",
+		"pillow",
+		"soap",
+		"feather",
+		"rcp",
+		"recipe",
+	},
+
+	USEFUL_BARREL_KEYWORDS = {
+		"water",
+		"oil",
+		"poison",
+		"beer",
+		"deathfog",
+		"death_fog",
+		"death",
+		"fog",
+		"ooze",
+		"slime",
+		"mud",
+		"sap",
+		"acid",
+		"venom",
+		"toxic",
+	},
+	USEFUL_BARREL_IGNORE_STORY = true,
+
+	PORTABLE_PICKUP_WHITELIST = { "crate", "chest", "basket", "barrel", "pouch", "backpack", "purse", "bag", "cont_" },
+	PORTABLE_PICKUP_BLACKLIST = {
+		"sack",
+		"grain",
+		"burlap",
+		"hay",
+		"straw",
+		"woodpile",
+		"wood_pile",
+		"haybale",
+		"hay_bale",
+		"tinder",
+		"firewood",
+		"donotuse",
+		"ftj_cont",
+	},
+
+	NEARBY_CONTAINER_RADIUS = 4.0,
+	EMPTY_RECHECK_ATTEMPTS = 8,
+	EMPTY_RECHECK_TTL = 300000,
+
+	PERSISTENT_EMPTY_TEMPLATES = {
+		"CONT_Grain_Sack_A",
+		"CONT_Barrel_A",
+		"CONT_Crate",
+		"CONT_Crate_Metal",
+		"FUR_Wood",
+		"FUR_Woodpile",
+		"CONT_Woodpile",
+		"Woodpile",
+	},
+
+	NEARBY_TEMPLATE_HINTS = {
+		"henhouse",
+		"bookcase",
+		"bookrow",
+		"cupboard",
+		"shelf",
+		"chest",
+		"wardrobe",
+		"cabinet",
+		"bookshelf",
+		"vase",
+		"urn",
+		"amphora",
+		"vas_",
+		"_vas",
+		"cont_vas",
+		"basket",
+		"cont_basket",
+		"fish_rack",
+		"rack",
+		"cart",
+	},
+	BANNED_STAT_PREFIXES = {
+		"Gen_Door",
+		"Gen_Wood",
+		"Gen_Stone",
+		"Gen_LightSource",
+		"Gen_Container",
+		"Gen_Wood_Indestructible",
+		"Chair_",
+		"Stool_",
+		"Bench_",
+		"Furniture_",
+		"Table_",
+		"Shelf_",
+		"Cupboard_",
+		"Wardrobe_",
+		"Sarcophagus",
+		"Grave_",
+		"Tomb_",
+		"Candelab",
+		"Chandelier",
+		"Brazier",
+		"Campfire",
+		"Fireplace",
+		"Anvil",
+		"Forge",
+		"Loom",
+	},
+	BANNED_STAT_KEYWORDS = {
+		"chair",
+		"stool",
+		"bench",
+		"table_",
+		"_table",
+		"bed_",
+		"_bed",
+		"cot",
+		"hammock",
+		"bunk",
+		"candelab",
+		"chandelier",
+		"brazier",
+		"campfire",
+		"fireplace",
+		"anvil",
+		"forge",
+		"loom",
+		"whetstone",
+		"cauldron",
+		"furniture",
+		"shelf",
+		"cupboard",
+		"wardrobe",
+		"cabinet",
+		"bookcase",
+		"dresser",
+		"nightstand",
+		"drawer",
+		"sign",
+		"banner",
+		"lantern_",
+		"torch_",
+		"statue",
+		"monument",
+		"pillar",
+		"column",
+		"fence",
+		"gate",
+		"door",
+		"window",
+		"crate_",
+		"_crate",
+		"barrel_",
+		"_barrel",
+		"sack_",
+		"_sack",
+		"basket",
+		"citz_stool",
+		"citz_bench",
+		"citz_table",
+		"citz_chair",
+		"poor_chair",
+		"poor_stool",
+		"poor_bench",
+		"rich_table",
+		"rich_chair",
+		"camping_tent",
+		"ship_interior_lantern",
+		"lightsource",
+		"light_source",
+		"lts_",
+		"candle",
+		"candlestick",
+		"candelab",
+		"candelabra",
+		"lantern",
+		"torch",
+		"vase",
+		"urn",
+		"amphora",
+		"flower_pot",
+		"plant_pot",
+		"pot_plant",
+		"pot_flower",
+		"clay_pot",
+		"decorative_pot",
+		"pot",
+		"planter",
+		"flowerpot",
+		"plantpot",
+		"teapot",
+		"washtub",
+		"wash_tub",
+		"washingtub",
+		"washing_tub",
+		"washboard",
+		"wash_board",
+		"tubboard",
+		"tub_board",
+		"washing tub",
+		"washing board",
+		"bathtub",
+		"bath_tub",
+		"trough",
+		"stove",
+		"heater",
+		"lizardheater",
+	},
+	UTILITY_KEYWORDS = {
+		"key",
+		"magnifyingglass",
+		"magnifying_glass",
+		"shovel",
+		"bedroll",
+		"sleepingbag",
+		"sleeping_bag",
+		"sleeping bag",
+		"tent",
+		"camping",
+		"lockpick",
+		"trapkit",
+		"trap_kit",
+		-- "Саперный набор" / Trap Disarming Kit: stat TOOL_Trap_DisarmToolkit.
+		-- Its id contains "trap", so it must be recognised as a tool before the
+		-- terrain-trap guard; it is also a quest-relevant tool in Act 3.
+		"disarmtoolkit",
+		"disarm_toolkit",
+		"disarm toolkit",
+		"tool_trap",
+		"repair",
+		"shaft",
+		"craft_",
+		"hammer",
+		"pickaxe",
+		"fishing",
+		"bucket",
+		"rope",
+		"shell",
+		"clam",
+		"oyster",
+		"mussel",
+		"cockle",
+		"scallop",
+		"crab_shell",
+		"cookingpot",
+		"cooking_pot",
+		"kitchen_pot",
+		"pot_cooking",
+		"pillow",
+		"cushion",
+		"soap",
+		"feather",
+		"plate",
+		"dish",
+		"bowl",
+		"platter",
+		"saucer",
+		"tray",
+		"fork",
+		"spoon",
+		"knife",
+		"cutlery",
+		"tableware",
+		"cup",
+		"mug",
+		"goblet",
+		"chalice",
+		"glass",
+		"relic",
+		"ingot",
+		"bone",
+		"skull",
+		"brush",
+		"comb",
+		"quill",
+		"inkpot",
+		"bottle",
+		"flask",
+	},
+
+	PROTECTED_CONTAINER_KEYWORDS = {
+		"playerchest",
+		"player_chest",
+		"playerstash",
+		"player_stash",
+		"personal_stash",
+		"personalstash",
+		"personal_chest",
+		"personalchest",
+		"companion_chest",
+		"companionchest",
+		"companion_storage",
+		"companionstorage",
+		"lady_vengeance",
+		"ladyvengeance",
+		"vengeance_storage",
+		"vengeancestorage",
+	},
+
+	PERSIST_OPENED_CONTAINERS = true,
+	PERSIST_INTERVAL = 30000,
+	PERSIST_FILE = "AutoLoot_Persistent.json",
+
+	-- Destructive cleanup for NPC loot stuck in party inventories. A prefix match
+	-- alone is not enough: the item must also have CanBePickedUp == false AND
+	-- CanBeMoved == false. Story items, keys, containers, equipped items and
+	-- all equipable weapons/armor (including normal skeleton weapons) are always
+	-- kept. Disabled by default; enable only after checking the cleanup log.
+	REMOVE_STUCK_NPC_LOOT = false,
+	-- Safety valve: when cleanup is enabled, only log what would be removed.
+	-- Set to false only after checking the dry-run log.
+	STUCK_NPC_LOOT_DRY_RUN = true,
+
+	LOG_TO_FILE = true,
+	LOG_FILE = "AutoLoot_Log.txt",
+	LOG_FLUSH_INTERVAL = 1000,
+	LOG_FILE_MAX_LINES = 1000,
+	LOG_FILE_BUFFER_LINES = 5000,
+}
+
+AutoLoot.CONFIG = CONFIG
+_G.CONFIG = CONFIG
+
+local DEFAULT_PLAYER_CONFIG = {
+	DEBUG = true,
+	RADIUS = 10.0,
+	PICKUP_USEFUL_BARRELS = false,
+	PICKUP_PORTABLE_CONTAINERS = false,
+	PROCESS_CORPSES = true,
+	GROUND_ONLY = false,
+	UNLOCK_IN_NORMAL_MODE = false,
+	ALLOW_OWNED_CONTAINERS_IN_NORMAL = false,
+	MIN_RARITY_TO_PICKUP = "Common",
+	NOTIFY_VALUABLE_ITEMS = false,
+	MARK_JUNK_AS_WARES = true,
+	AUTO_WARES_SELECTED_JUNK = true,
+	-- Automatic bag sorting is opt-in; manual sort still runs with force=true.
+	SMART_BAG_SORTING = false,
+	SMART_PARTY_DISTRIBUTION = true,
+	OVERLOAD_GUARD = true,
+	REMOVE_ANIMAL_TEMPLATE_ITEMS = true,
+	SMART_ACCESSORY_ROUTING = true,
+	SMART_ATTRIBUTE_ROUTING = true,
+	-- Shields go to the best shield user: Constitution and an already equipped
+	-- shield dominate, SingleHanded is a tie-breaker. nil means enabled; only
+	-- explicit false keeps shields with the picker.
+	SMART_SHIELD_ROUTING = true,
+	SMART_GRENADE_ROUTING = true,
+	LEGACY_FOOD_SWEEP = true,
+	AUTO_HARVEST_GARDEN = true,
+	GARDEN_INSTANT_HARVEST = true,
+	-- Base capacity in grams. The effective limit is this value plus
+	-- CarryWeightPerStr (10000 g) per point of Strength: 1 t + 10 kg * Str.
+	CARRY_WEIGHT_BOOST = 1000000,
+	AURA_MODE = 0,
+}
+AutoLoot.DEFAULT_PLAYER_CONFIG = DEFAULT_PLAYER_CONFIG
+_G.DEFAULT_PLAYER_CONFIG = DEFAULT_PLAYER_CONFIG
+
+local function ResolvePlayerGuid(charGuid)
+	if not charGuid or charGuid == "" then
+		return nil
+	end
+	local s = tostring(charGuid)
+	if s == "S_Player" then
+		local leader = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
+			or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
+		if leader and leader ~= "S_Player" then
+			return ResolvePlayerGuid(leader)
+		end
+		return "s_player"
+	end
+	local raw = s:match(
+		"[a-f0-9]%x%x%x%x%x%x%x%-[a-f0-9]%x%x%x%-[a-f0-9]%x%x%x%-[a-f0-9]%x%x%x%-[a-f0-9]%x%x%x%x%x%x%x%x%x%x%x"
+	)
+	if raw then
+		return raw:lower()
+	end
+	return s:lower()
+end
+
+local function CreateDefaultPlayerConfig()
+	local cfg = {}
+	for k, v in pairs(DEFAULT_PLAYER_CONFIG) do
+		cfg[k] = v
+	end
+	return cfg
+end
+
+AutoLoot.PlayerConfigs = AutoLoot.PlayerConfigs or {}
+_G.PlayerConfigs = AutoLoot.PlayerConfigs
+
+AutoLoot.GetPlayerConfig = function(charGuid)
+	local key = ResolvePlayerGuid(charGuid)
+	if not key or key == "" then
+		local leader = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
+			or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
+		key = ResolvePlayerGuid(leader) or "default"
+	end
+	if not AutoLoot.PlayerConfigs[key] then
+		local base = AutoLoot.PlayerConfigs["default"] or DEFAULT_PLAYER_CONFIG
+		local cfg = {}
+		for k, v in pairs(base) do
+			cfg[k] = v
+		end
+		if CONFIG and CONFIG.DEBUG ~= nil then
+			cfg.DEBUG = CONFIG.DEBUG
+		end
+		AutoLoot.PlayerConfigs[key] = cfg
+	else
+		if CONFIG and CONFIG.DEBUG ~= nil then
+			AutoLoot.PlayerConfigs[key].DEBUG = CONFIG.DEBUG
+		end
+	end
+	return AutoLoot.PlayerConfigs[key]
+end
+
+AutoLoot.Config = setmetatable({}, {
+	__index = function(_, k)
+		local cfg = AutoLoot.GetPlayerConfig()
+		return cfg[k]
+	end,
+	__newindex = function(_, k, v)
+		local cfg = AutoLoot.GetPlayerConfig()
+		cfg[k] = v
+	end,
+})
+
+AutoLoot.SETTINGS_FILE = "AutoLoot_Settings.json"
+
+AutoLoot.SaveSettingsToFile = function()
+	local payload = {}
+	for k, v in pairs(AutoLoot.PlayerConfigs) do
+		if type(v) == "table" then
+			if AutoLoot.State then
+				local st = AutoLoot.State[k] or AutoLoot.State[k:lower()]
+				if st ~= nil then
+					v.AURA_MODE = st
+				end
+			end
+			payload[k] = v
+		end
+	end
+	local ok, json = pcall(function()
+		return Ext.Json.Stringify(payload)
+	end)
+	if ok and json then
+		pcall(function()
+			Ext.IO.SaveFile(AutoLoot.SETTINGS_FILE, json)
+		end)
+		if AutoLoot.Log and CONFIG and CONFIG.DEBUG then
+			AutoLoot.Log("[AutoLoot] Saved individual player settings to " .. AutoLoot.SETTINGS_FILE)
+		end
+	end
+end
+
+AutoLoot.LoadSettingsFromFile = function()
+	local ok, content = pcall(function()
+		return Ext.IO.LoadFile(AutoLoot.SETTINGS_FILE)
+	end)
+	if ok and content and content ~= "" then
+		local okP, data = pcall(function()
+			return Ext.Json.Parse(content)
+		end)
+		if okP and type(data) == "table" then
+			-- 1. Check if legacy flat format
+			if data.RADIUS ~= nil then
+				local def = CreateDefaultPlayerConfig()
+				for k, v in pairs(data) do
+					if k ~= "_AURA_MODE" then
+						def[k] = v
+					end
+				end
+				AutoLoot.PlayerConfigs["default"] = def
+				if AutoLoot.Log and CONFIG and CONFIG.DEBUG then
+					AutoLoot.Log("[AutoLoot] Loaded legacy flat settings as default from " .. AutoLoot.SETTINGS_FILE)
+				end
+				return true
+			end
+
+			-- 2. Per-player format: { [charKey] = { RADIUS = ..., ... } }
+			local count = 0
+			for charKey, pCfg in pairs(data) do
+				if charKey ~= "_AURA_MODE" and type(pCfg) == "table" then
+					local k = tostring(charKey):lower()
+					-- "default" is only a template for characters without an
+					-- entry of their own. Rebuild it from the code defaults so
+					-- a release that changes the defaults is not masked by an
+					-- old saved copy; real per-GUID entries are untouched.
+					if k ~= "default" then
+						local cfg = CreateDefaultPlayerConfig()
+						for fK, fV in pairs(pCfg) do
+							cfg[fK] = fV
+						end
+						cfg.AURA_MODE = tonumber(pCfg.AURA_MODE) or 0
+						AutoLoot.PlayerConfigs[k] = cfg
+						count = count + 1
+					end
+				end
+			end
+			AutoLoot.PlayerConfigs["default"] = CreateDefaultPlayerConfig()
+			if AutoLoot.Log and CONFIG and CONFIG.DEBUG then
+				AutoLoot.Log(
+					string.format("[AutoLoot] Loaded settings for %d player(s) from %s", count, AutoLoot.SETTINGS_FILE)
+				)
+			end
+			return true
+		end
+	end
+	return false
+end
+
+AutoLoot.RADIUS_FLAGS = {
+	{ "AutoLoot_Radius_5", 5.0 },
+	{ "AutoLoot_Radius_10", 10.0 },
+	{ "AutoLoot_Radius_15", 15.0 },
+	{ "AutoLoot_Radius_20", 20.0 },
+	{ "AutoLoot_Radius_30", 30.0 },
+}
+
+AutoLoot.RARITY_FLAGS = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Divine", "Unique" }
+
+AutoLoot.SyncOsirisFlagsForPlayer = function(charGuid)
+	if not charGuid or charGuid == "" then
+		return
+	end
+	local cfg = AutoLoot.GetPlayerConfig(charGuid)
+	AutoLoot.InFlagSync = true
+
+	local targets = { charGuid }
+	local raw = ResolvePlayerGuid(charGuid)
+	if raw and raw ~= charGuid then
+		table.insert(targets, raw)
+		table.insert(targets, "CHARACTERGUID_" .. raw)
+	end
+	if tostring(charGuid) == "S_Player" or raw == "s_player" then
+		table.insert(targets, "S_Player")
+	end
+
+	-- Вспомогательная функция: меняет флаг только если он отличается
+	local function applyFlag(t, name, state)
+		local current = 0
+		pcall(function()
+			current = Osi.ObjectGetFlag(t, name)
+		end)
+		if state then
+			if current ~= 1 then
+				pcall(function()
+					Osi.ObjectSetFlag(t, name, 1)
+				end)
+			end
+		else
+			if current ~= 0 then
+				pcall(function()
+					Osi.ObjectClearFlag(t, name)
+				end)
+			end
+		end
+	end
+
+	for _, t in ipairs(targets) do
+		-- 1. Радиус
+		local curR = math.floor(cfg.RADIUS or 10)
+		for _, rf in ipairs(AutoLoot.RADIUS_FLAGS) do
+			local rVal = math.floor(rf[2])
+			applyFlag(t, rf[1], rVal == curR)
+		end
+
+		-- 2. Переключатели (Toggles)
+		applyFlag(t, "AutoLoot_On_UsefulBarrels", cfg.PICKUP_USEFUL_BARRELS)
+		applyFlag(t, "AutoLoot_Off_UsefulBarrels", not cfg.PICKUP_USEFUL_BARRELS)
+
+		applyFlag(t, "AutoLoot_On_Corpses", cfg.PROCESS_CORPSES)
+		applyFlag(t, "AutoLoot_Off_Corpses", not cfg.PROCESS_CORPSES)
+
+		applyFlag(t, "AutoLoot_On_GroundOnly", cfg.GROUND_ONLY)
+		applyFlag(t, "AutoLoot_Off_GroundOnly", not cfg.GROUND_ONLY)
+
+		applyFlag(t, "AutoLoot_On_PortableContainers", cfg.PICKUP_PORTABLE_CONTAINERS)
+		applyFlag(t, "AutoLoot_Off_PortableContainers", not cfg.PICKUP_PORTABLE_CONTAINERS)
+
+		applyFlag(t, "AutoLoot_On_UnlockNormal", cfg.UNLOCK_IN_NORMAL_MODE)
+		applyFlag(t, "AutoLoot_Off_UnlockNormal", not cfg.UNLOCK_IN_NORMAL_MODE)
+
+		applyFlag(t, "AutoLoot_On_Notify", cfg.NOTIFY_VALUABLE_ITEMS)
+		applyFlag(t, "AutoLoot_Off_Notify", not cfg.NOTIFY_VALUABLE_ITEMS)
+
+		applyFlag(t, "AutoLoot_On_MarkWares", cfg.MARK_JUNK_AS_WARES)
+		applyFlag(t, "AutoLoot_Off_MarkWares", not cfg.MARK_JUNK_AS_WARES)
+
+		applyFlag(t, "AutoLoot_On_BagSorting", cfg.SMART_BAG_SORTING)
+		applyFlag(t, "AutoLoot_Off_BagSorting", not cfg.SMART_BAG_SORTING)
+
+		applyFlag(t, "AutoLoot_On_PartyDistribution", cfg.SMART_PARTY_DISTRIBUTION)
+		applyFlag(t, "AutoLoot_Off_PartyDistribution", not cfg.SMART_PARTY_DISTRIBUTION)
+
+		-- 3. Редкость
+		local curRar = tostring(cfg.MIN_RARITY_TO_PICKUP or "Common")
+		for _, rf in ipairs(AutoLoot.RARITY_FLAGS) do
+			local fName = "AutoLoot_Rarity_" .. rf
+			applyFlag(t, fName, rf == curRar)
+		end
+	end
+
+	local applyWeight = AutoLoot.ApplyIndividualWeightBoost or _G.ApplyIndividualWeightBoost
+	if applyWeight then
+		pcall(function()
+			applyWeight(charGuid, cfg.CARRY_WEIGHT_BOOST or 0)
+		end)
+	end
+	if AutoLoot.UpdatePartyCarryWeight then
+		pcall(AutoLoot.UpdatePartyCarryWeight)
+	end
+
+	AutoLoot.InFlagSync = false
+end
+
+AutoLoot.SyncInGameSettings = function(char)
+	local targets = {}
+	if char and char ~= "" then
+		table.insert(targets, char)
+	elseif AutoLoot.GetCachedPlayers then
+		targets = AutoLoot.GetCachedPlayers()
+	end
+
+	for _, g in ipairs(targets) do
+		if AutoLoot.SyncOsirisFlagsForPlayer then
+			pcall(function()
+				AutoLoot.SyncOsirisFlagsForPlayer(g)
+			end)
+		end
+	end
+end
+
+-- Export to environment
+_G.GetPlayerConfig = AutoLoot.GetPlayerConfig
+_G.SyncOsirisFlagsForPlayer = AutoLoot.SyncOsirisFlagsForPlayer
+_G.SyncInGameSettings = AutoLoot.SyncInGameSettings
+_G.ResolvePlayerGuid = ResolvePlayerGuid
+AutoLoot.ResolvePlayerGuid = ResolvePlayerGuid
+_G.RADIUS_FLAGS = AutoLoot.RADIUS_FLAGS
+_G.RARITY_FLAGS = AutoLoot.RARITY_FLAGS

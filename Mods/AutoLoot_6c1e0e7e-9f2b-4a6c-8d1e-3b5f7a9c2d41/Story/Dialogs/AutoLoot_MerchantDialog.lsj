@@ -1,0 +1,708 @@
+{
+  "save": {
+    "header": {
+      "time": 0,
+      "version": "2.0.8.2"
+    },
+    "regions": {
+      "dialog": {
+        "UUID": {
+          "type": 22,
+          "value": "e4b6d9f2-3a5c-4e8b-a2d8-9b4e7c1d3f5a"
+        },
+        "automated": {
+          "type": 19,
+          "value": false
+        },
+        "category": {
+          "type": 23,
+          "value": "Generic NPC Dialog"
+        },
+        "nodes": [
+          {
+            "RootNodes": [
+              {
+                "RootNodes": {
+                  "type": 22,
+                  "value": "c7ddec45-f2bf-4302-b10f-8e6d46a22b2e"
+                }
+              }
+            ],
+            "node": [
+              {
+                "UUID": {
+                  "type": 22,
+                  "value": "c7ddec45-f2bf-4302-b10f-8e6d46a22b2e"
+                },
+                "constructor": {
+                  "type": 22,
+                  "value": "TagGreeting"
+                },
+                "speaker": {
+                  "type": 4,
+                  "value": 0
+                },
+                "stub": {
+                  "type": 19,
+                  "value": true
+                },
+                "endnode": {
+                  "type": 19,
+                  "value": false
+                },
+                "addressedspeaker": {
+                  "type": 4,
+                  "value": -1
+                },
+                "children": [
+                  {
+                    "child": [
+                      {
+                        "UUID": {
+                          "type": 22,
+                          "value": "01dfb5ba-8f08-435f-b422-12ba526a3cff"
+                        }
+                      },
+                      {
+                        "UUID": {
+                          "type": 22,
+                          "value": "ef04706d-51ce-4873-906b-8c47b6ea0832"
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "TaggedTexts": [
+                  {
+                    "TaggedText": [
+                      {
+                        "HasTagRule": {
+                          "type": 19,
+                          "value": true
+                        },
+                        "RuleGroup": [
+                          {
+                            "TagCombineOp": {
+                              "type": 1,
+                              "value": 0
+                            },
+                            "Rules": [
+                              {}
+                            ]
+                          }
+                        ],
+                        "TagTexts": [
+                          {
+                            "TagText": [
+                              {
+                                "TagText": {
+                                  "type": 28,
+                                  "value": "*\u0413\u043b\u0443\u0445\u043e \u0440\u0430\u0437\u0434\u0430\u0451\u0442\u0441\u044f \u0438\u0437-\u043f\u043e\u0434 \u043a\u0430\u043f\u044e\u0448\u043e\u043d\u0430.* \u041f\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u044e, \u0438\u0441\u043a\u0430\u0442\u0435\u043b\u044c \u043f\u0440\u0438\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u0439! \u0418\u0449\u0435\u0448\u044c, \u043a\u0443\u0434\u0430 \u0441\u0431\u044b\u0442\u044c \u0434\u043e\u0431\u044b\u0442\u044b\u0439 \u0445\u043b\u0430\u043c? \u042f \u0441\u043a\u0443\u043f\u0430\u044e \u0432\u0441\u0451 \u0431\u0435\u0437 \u043b\u0438\u0448\u043d\u0438\u0445 \u0432\u043e\u043f\u0440\u043e\u0441\u043e\u0432: \u0440\u0436\u0430\u0432\u044b\u0435 \u0432\u0438\u043b\u043a\u0438, \u0441\u0442\u0430\u0440\u044b\u0435 \u0442\u0430\u0440\u0435\u043b\u043a\u0438, \u043e\u0431\u043b\u043e\u043c\u043a\u0438 \u043e\u0440\u0443\u0436\u0438\u044f, \u043b\u043e\u0445\u043c\u043e\u0442\u044c\u044f... \u0417\u0430 \u0447\u0438\u0441\u0442\u043e\u0435 \u0437\u043e\u043b\u043e\u0442\u043e, \u0440\u0430\u0437\u0443\u043c\u0435\u0435\u0442\u0441\u044f!",
+                                  "handle": "hAutoLootMerchant_Greeting"
+                                },
+                                "stub": {
+                                  "type": 19,
+                                  "value": true
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "GameData": [
+                  {
+                    "CameraTarget": {
+                      "type": 4,
+                      "value": -1
+                    },
+                    "CustomMovie": {
+                      "type": 23,
+                      "value": ""
+                    },
+                    "Emotion": {
+                      "type": 23,
+                      "value": "Default"
+                    },
+                    "ExtraWaitTime": {
+                      "type": 4,
+                      "value": 0
+                    },
+                    "SoundEvent": {
+                      "type": 23,
+                      "value": ""
+                    },
+                    "AiPersonalities": [
+                      {}
+                    ],
+                    "MusicInstrumentSounds": [
+                      {}
+                    ],
+                    "OriginSound": [
+                      {}
+                    ]
+                  }
+                ],
+                "ShowOnce": {
+                  "type": 19,
+                  "value": false
+                },
+                "Tags": [
+                  {}
+                ],
+                "exclusive": {
+                  "type": 19,
+                  "value": false
+                },
+                "optional": {
+                  "type": 19,
+                  "value": false
+                },
+                "transitionmode": {
+                  "type": 1,
+                  "value": 0
+                },
+                "waittime": {
+                  "type": 6,
+                  "value": -1.0
+                },
+                "checkflags": [
+                  {}
+                ],
+                "setflags": [
+                  {}
+                ]
+              },
+              {
+                "UUID": {
+                  "type": 22,
+                  "value": "ff2709a9-c168-483c-a3b4-4e79cbda8560"
+                },
+                "constructor": {
+                  "type": 22,
+                  "value": "Jump"
+                },
+                "endnode": {
+                  "type": 19,
+                  "value": false
+                },
+                "exclusive": {
+                  "type": 19,
+                  "value": false
+                },
+                "jumptarget": {
+                  "type": 22,
+                  "value": "c7ddec45-f2bf-4302-b10f-8e6d46a22b2e"
+                },
+                "jumptargetpoint": {
+                  "type": 1,
+                  "value": 1
+                },
+                "optional": {
+                  "type": 19,
+                  "value": false
+                },
+                "ShowOnce": {
+                  "type": 19,
+                  "value": false
+                },
+                "Tags": [
+                  {}
+                ],
+                "transitionmode": {
+                  "type": 1,
+                  "value": 0
+                },
+                "waittime": {
+                  "type": 6,
+                  "value": -1.0
+                },
+                "children": [
+                  {}
+                ]
+              },
+              {
+                "UUID": {
+                  "type": 22,
+                  "value": "3d4ab436-b615-4880-ba1b-e3d3c41c5a20"
+                },
+                "constructor": {
+                  "type": 22,
+                  "value": "TagAnswer"
+                },
+                "speaker": {
+                  "type": 4,
+                  "value": 0
+                },
+                "stub": {
+                  "type": 19,
+                  "value": true
+                },
+                "endnode": {
+                  "type": 19,
+                  "value": false
+                },
+                "addressedspeaker": {
+                  "type": 4,
+                  "value": -1
+                },
+                "children": [
+                  {
+                    "child": [
+                      {
+                        "UUID": {
+                          "type": 22,
+                          "value": "ff2709a9-c168-483c-a3b4-4e79cbda8560"
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "TaggedTexts": [
+                  {
+                    "TaggedText": [
+                      {
+                        "HasTagRule": {
+                          "type": 19,
+                          "value": true
+                        },
+                        "RuleGroup": [
+                          {
+                            "TagCombineOp": {
+                              "type": 1,
+                              "value": 0
+                            },
+                            "Rules": [
+                              {}
+                            ]
+                          }
+                        ],
+                        "TagTexts": [
+                          {
+                            "TagText": [
+                              {
+                                "TagText": {
+                                  "type": 28,
+                                  "value": "*\u041f\u043e\u043f\u0440\u0430\u0432\u043b\u044f\u0435\u0442 \u043a\u0430\u043f\u044e\u0448\u043e\u043d.* \u041f\u0440\u0438\u044f\u0442\u043d\u043e \u0438\u043c\u0435\u0442\u044c \u0434\u0435\u043b\u043e! \u0427\u0442\u043e-\u0442\u043e \u0435\u0449\u0435 \u043d\u0443\u0436\u043d\u043e, \u043f\u0443\u0442\u043d\u0438\u043a?",
+                                  "handle": "hAutoLootMerchant_AnsAfterTrade"
+                                },
+                                "stub": {
+                                  "type": 19,
+                                  "value": true
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "GameData": [
+                  {
+                    "CameraTarget": {
+                      "type": 4,
+                      "value": -1
+                    },
+                    "CustomMovie": {
+                      "type": 23,
+                      "value": ""
+                    },
+                    "Emotion": {
+                      "type": 23,
+                      "value": "Default"
+                    },
+                    "ExtraWaitTime": {
+                      "type": 4,
+                      "value": 0
+                    },
+                    "SoundEvent": {
+                      "type": 23,
+                      "value": ""
+                    },
+                    "AiPersonalities": [
+                      {}
+                    ],
+                    "MusicInstrumentSounds": [
+                      {}
+                    ],
+                    "OriginSound": [
+                      {}
+                    ]
+                  }
+                ],
+                "ShowOnce": {
+                  "type": 19,
+                  "value": false
+                },
+                "Tags": [
+                  {}
+                ],
+                "exclusive": {
+                  "type": 19,
+                  "value": false
+                },
+                "optional": {
+                  "type": 19,
+                  "value": false
+                },
+                "transitionmode": {
+                  "type": 1,
+                  "value": 0
+                },
+                "waittime": {
+                  "type": 6,
+                  "value": -1.0
+                },
+                "checkflags": [
+                  {}
+                ],
+                "setflags": [
+                  {}
+                ]
+              },
+              {
+                "UUID": {
+                  "type": 22,
+                  "value": "01dfb5ba-8f08-435f-b422-12ba526a3cff"
+                },
+                "constructor": {
+                  "type": 22,
+                  "value": "TagQuestion"
+                },
+                "speaker": {
+                  "type": 4,
+                  "value": 1
+                },
+                "stub": {
+                  "type": 19,
+                  "value": true
+                },
+                "endnode": {
+                  "type": 19,
+                  "value": false
+                },
+                "addressedspeaker": {
+                  "type": 4,
+                  "value": -1
+                },
+                "children": [
+                  {
+                    "child": [
+                      {
+                        "UUID": {
+                          "type": 22,
+                          "value": "3d4ab436-b615-4880-ba1b-e3d3c41c5a20"
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "TaggedTexts": [
+                  {
+                    "TaggedText": [
+                      {
+                        "HasTagRule": {
+                          "type": 19,
+                          "value": true
+                        },
+                        "RuleGroup": [
+                          {
+                            "TagCombineOp": {
+                              "type": 1,
+                              "value": 0
+                            },
+                            "Rules": [
+                              {}
+                            ]
+                          }
+                        ],
+                        "TagTexts": [
+                          {
+                            "TagText": [
+                              {
+                                "TagText": {
+                                  "type": 28,
+                                  "value": "\u0414\u0430\u0432\u0430\u0439 \u043f\u043e\u0442\u043e\u0440\u0433\u0443\u0435\u043c.",
+                                  "handle": "hAutoLootMerchant_OptTrade"
+                                },
+                                "stub": {
+                                  "type": 19,
+                                  "value": true
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "GameData": [
+                  {
+                    "CameraTarget": {
+                      "type": 4,
+                      "value": -1
+                    },
+                    "CustomMovie": {
+                      "type": 23,
+                      "value": ""
+                    },
+                    "Emotion": {
+                      "type": 23,
+                      "value": "Default"
+                    },
+                    "ExtraWaitTime": {
+                      "type": 4,
+                      "value": 0
+                    },
+                    "SoundEvent": {
+                      "type": 23,
+                      "value": ""
+                    },
+                    "AiPersonalities": [
+                      {}
+                    ],
+                    "MusicInstrumentSounds": [
+                      {}
+                    ],
+                    "OriginSound": [
+                      {}
+                    ]
+                  }
+                ],
+                "ShowOnce": {
+                  "type": 19,
+                  "value": false
+                },
+                "Tags": [
+                  {}
+                ],
+                "exclusive": {
+                  "type": 19,
+                  "value": false
+                },
+                "optional": {
+                  "type": 19,
+                  "value": false
+                },
+                "transitionmode": {
+                  "type": 1,
+                  "value": 0
+                },
+                "waittime": {
+                  "type": 6,
+                  "value": -1.0
+                },
+                "checkflags": [
+                  {}
+                ],
+                "setflags": [
+                  {
+                    "flaggroup": [
+                      {
+                        "type": {
+                          "type": 22,
+                          "value": "Character"
+                        },
+                        "flag": [
+                          {
+                            "name": {
+                              "type": 22,
+                              "value": "StartTrade"
+                            },
+                            "paramval": {
+                              "type": 4,
+                              "value": 1
+                            },
+                            "value": {
+                              "type": 19,
+                              "value": true
+                            }
+                          },
+                          {
+                            "name": {
+                              "type": 22,
+                              "value": "AutoLoot_Merchant_Trade"
+                            },
+                            "paramval": {
+                              "type": 4,
+                              "value": 1
+                            },
+                            "value": {
+                              "type": 19,
+                              "value": true
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "UUID": {
+                  "type": 22,
+                  "value": "ef04706d-51ce-4873-906b-8c47b6ea0832"
+                },
+                "constructor": {
+                  "type": 22,
+                  "value": "TagQuestion"
+                },
+                "speaker": {
+                  "type": 4,
+                  "value": 1
+                },
+                "stub": {
+                  "type": 19,
+                  "value": true
+                },
+                "endnode": {
+                  "type": 19,
+                  "value": true
+                },
+                "addressedspeaker": {
+                  "type": 4,
+                  "value": -1
+                },
+                "children": [
+                  {}
+                ],
+                "TaggedTexts": [
+                  {
+                    "TaggedText": [
+                      {
+                        "HasTagRule": {
+                          "type": 19,
+                          "value": true
+                        },
+                        "RuleGroup": [
+                          {
+                            "TagCombineOp": {
+                              "type": 1,
+                              "value": 0
+                            },
+                            "Rules": [
+                              {}
+                            ]
+                          }
+                        ],
+                        "TagTexts": [
+                          {
+                            "TagText": [
+                              {
+                                "TagText": {
+                                  "type": 28,
+                                  "value": "\u0411\u044b\u0432\u0430\u0439.",
+                                  "handle": "hAutoLootMerchant_OptFarewell"
+                                },
+                                "stub": {
+                                  "type": 19,
+                                  "value": true
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "GameData": [
+                  {
+                    "CameraTarget": {
+                      "type": 4,
+                      "value": -1
+                    },
+                    "CustomMovie": {
+                      "type": 23,
+                      "value": ""
+                    },
+                    "Emotion": {
+                      "type": 23,
+                      "value": "Default"
+                    },
+                    "ExtraWaitTime": {
+                      "type": 4,
+                      "value": 0
+                    },
+                    "SoundEvent": {
+                      "type": 23,
+                      "value": ""
+                    },
+                    "AiPersonalities": [
+                      {}
+                    ],
+                    "MusicInstrumentSounds": [
+                      {}
+                    ],
+                    "OriginSound": [
+                      {}
+                    ]
+                  }
+                ],
+                "ShowOnce": {
+                  "type": 19,
+                  "value": false
+                },
+                "Tags": [
+                  {}
+                ],
+                "exclusive": {
+                  "type": 19,
+                  "value": false
+                },
+                "optional": {
+                  "type": 19,
+                  "value": false
+                },
+                "transitionmode": {
+                  "type": 1,
+                  "value": 0
+                },
+                "waittime": {
+                  "type": 6,
+                  "value": -1.0
+                },
+                "checkflags": [
+                  {}
+                ],
+                "setflags": [
+                  {}
+                ]
+              }
+            ]
+          }
+        ],
+        "speakerlist": [
+          {
+            "speaker": [
+              {
+                "index": {
+                  "type": 22,
+                  "value": "0"
+                },
+                "list": {
+                  "type": 23,
+                  "value": "e0d1ff71-04a8-4340-ae64-9684d846eb83"
+                }
+              },
+              {
+                "index": {
+                  "type": 22,
+                  "value": "1"
+                },
+                "list": {
+                  "type": 23,
+                  "value": "e0d1ff71-04a8-4340-ae64-9684d846eb83"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

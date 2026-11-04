@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<save>
+    <header version="2" time="1535046771" />
+    <version major="3" minor="6" revision="0" build="3" />
+    <region id="DialogVariables">
+        <node id="root">
+            <children>
+                <node id="DialogVariable">
+                    <attribute id="DefaultValue" value="15 m" type="23" />
+                    <attribute id="Description" value="Current collection radius" type="23" />
+                    <attribute id="UUID" value="5a100001-4b2c-4d3e-9f01-000000000001" type="31" />
+                    <attribute id="name" value="AutoLoot_Radius_Current" type="22" />
+                    <attribute id="type" value="String" type="23" />
+                </node>
+                <node id="DialogVariable">
+                    <attribute id="DefaultValue" value="Вкл" type="23" />
+                    <attribute id="Description" value="Useful barrels setting" type="23" />
+                    <attribute id="UUID" value="5a100002-4b2c-4d3e-9f01-000000000002" type="31" />
+                    <attribute id="name" value="AutoLoot_Barrels_Current" type="22" />
+                    <attribute id="type" value="String" type="23" />
+                </node>
+                <node id="DialogVariable">
+                    <attribute id="DefaultValue" value="Вкл" type="23" />
+                    <attribute id="Description" value="Loot corpses setting" type="23" />
+                    <attribute id="UUID" value="5a100003-4b2c-4d3e-9f01-000000000003" type="31" />
+                    <attribute id="name" value="AutoLoot_Corpses_Current" type="22" />
+                    <attribute id="type" value="String" type="23" />
+                </node>
+                <node id="DialogVariable">
+                    <attribute id="DefaultValue" value="Выкл" type="23" />
+                    <attribute id="Description" value="Containers setting" type="23" />
+                    <attribute id="UUID" value="5a100004-4b2c-4d3e-9f01-000000000004" type="31" />
+                    <attribute id="name" value="AutoLoot_Containers_Current" type="22" />
+                    <attribute id="type" value="String" type="23" />
+                </node>
+                <node id="DialogVariable">
+                    <attribute id="DefaultValue" value="Выкл" type="23" />
+                    <attribute id="Description" value="Unlock in normal mode setting" type="23" />
+                    <attribute id="UUID" value="5a100005-4b2c-4d3e-9f01-000000000005" type="31" />
+                    <attribute id="name" value="AutoLoot_Unlock_Current" type="22" />
+                    <attribute id="type" value="String" type="23" />
+                </node>
+                <node id="DialogVariable">
+                    <attribute id="DefaultValue" value="Выкл" type="23" />
+                    <attribute id="Description" value="Valuable notifications setting" type="23" />
+                    <attribute id="UUID" value="5a100006-4b2c-4d3e-9f01-000000000006" type="31" />
+                    <attribute id="name" value="AutoLoot_Notify_Current" type="22" />
+                    <attribute id="type" value="String" type="23" />
+                </node>
+                <node id="DialogVariable">
+                    <attribute id="DefaultValue" value="" type="23" />
+                    <attribute id="Description" value="Minimum rarity setting" type="23" />
+                    <attribute id="UUID" value="5a100007-4b2c-4d3e-9f01-000000000007" type="31" />
+                    <attribute id="name" value="AutoLoot_Rarity_Current" type="22" />
+                    <attribute id="type" value="String" type="23" />
+                </node>
+                <node id="DialogVariable">
+                    <attribute id="DefaultValue" value="" type="23" />
+                    <attribute id="Description" value="Weight capacity setting" type="23" />
+                    <attribute id="UUID" value="5a100008-4b2c-4d3e-9f01-000000000008" type="31" />
+                    <attribute id="name" value="AutoLoot_Weight_Current" type="22" />
+                    <attribute id="type" value="String" type="23" />
+                </node>
+            </children>
+        </node>
+    </region>
+</save>

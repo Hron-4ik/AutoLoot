@@ -1,0 +1,1547 @@
+-- AutoLoot/Utils.lua
+-- General utilities, logging, GUID normalization, player cache, entity access, status & crime helpers
+
+_G.AutoLoot = _G.AutoLoot or {}
+local AutoLoot = _G.AutoLoot
+local CONFIG = AutoLoot.CONFIG or _G.CONFIG
+
+AutoLoot.DeadGuids = AutoLoot.DeadGuids or {}
+AutoLoot.LuckCache = AutoLoot.LuckCache or {}
+AutoLoot.LuckTableCache = AutoLoot.LuckTableCache or {}
+AutoLoot.LastCrimeSuppress = AutoLoot.LastCrimeSuppress or {}
+AutoLoot.AffectedNpcs = AutoLoot.AffectedNpcs or {}
+AutoLoot.LastSkillUse = AutoLoot.LastSkillUse or {}
+AutoLoot.LastToggleUse = AutoLoot.LastToggleUse or {}
+AutoLoot.ContainerAttempts = AutoLoot.ContainerAttempts or {}
+AutoLoot.EmptyContainers = AutoLoot.EmptyContainers or {}
+AutoLoot.LastHookProcess = AutoLoot.LastHookProcess or {}
+AutoLoot.LuckyCharmRolled = AutoLoot.LuckyCharmRolled or {}
+AutoLoot.UncollectableItems = AutoLoot.UncollectableItems or {}
+AutoLoot.DroppedItems = AutoLoot.DroppedItems or {}
+AutoLoot.InventorySnapshot = AutoLoot.InventorySnapshot or {}
+AutoLoot.LevelContainers = AutoLoot.LevelContainers or {}
+AutoLoot.LevelContainersReady = AutoLoot.LevelContainersReady or false
+AutoLoot.ShovelDirtMounds = AutoLoot.ShovelDirtMounds or {}
+AutoLoot.ShovelRewardObjects = AutoLoot.ShovelRewardObjects or {}
+AutoLoot.ShovelMoundToReward = AutoLoot.ShovelMoundToReward or {}
+AutoLoot.ShovelRewardToObjects = AutoLoot.ShovelRewardToObjects or {}
+AutoLoot.ShovelObjectToReward = AutoLoot.ShovelObjectToReward or {}
+AutoLoot.DugUpTreasures = AutoLoot.DugUpTreasures or {}
+AutoLoot.lastShovelDbRefresh = AutoLoot.lastShovelDbRefresh or 0
+AutoLoot.NormalizeCache = AutoLoot.NormalizeCache or {}
+AutoLoot.RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer or {}
+AutoLoot.WorldReady = false
+
+local function HasActiveLevel()
+	local ok, lvl = pcall(function()
+		if Ext.Entity and Ext.Entity.GetCurrentLevel then
+			return Ext.Entity.GetCurrentLevel()
+		end
+		return nil
+	end)
+	return (ok and lvl ~= nil)
+end
+AutoLoot.HasActiveLevel = HasActiveLevel
+_G.HasActiveLevel = HasActiveLevel
+
+_G.DeadGuids = AutoLoot.DeadGuids
+_G.LuckCache = AutoLoot.LuckCache
+_G.LuckTableCache = AutoLoot.LuckTableCache
+_G.LastCrimeSuppress = AutoLoot.LastCrimeSuppress
+_G.AffectedNpcs = AutoLoot.AffectedNpcs
+_G.LastSkillUse = AutoLoot.LastSkillUse
+_G.LastToggleUse = AutoLoot.LastToggleUse
+_G.ContainerAttempts = AutoLoot.ContainerAttempts
+_G.EmptyContainers = AutoLoot.EmptyContainers
+_G.LastHookProcess = AutoLoot.LastHookProcess
+_G.LuckyCharmRolled = AutoLoot.LuckyCharmRolled
+_G.UncollectableItems = AutoLoot.UncollectableItems
+_G.DroppedItems = AutoLoot.DroppedItems
+_G.InventorySnapshot = AutoLoot.InventorySnapshot
+_G.LevelContainers = AutoLoot.LevelContainers
+_G.LevelContainersReady = AutoLoot.LevelContainersReady
+_G.ShovelDirtMounds = AutoLoot.ShovelDirtMounds
+_G.ShovelRewardObjects = AutoLoot.ShovelRewardObjects
+_G.ShovelMoundToReward = AutoLoot.ShovelMoundToReward
+_G.ShovelRewardToObjects = AutoLoot.ShovelRewardToObjects
+_G.ShovelObjectToReward = AutoLoot.ShovelObjectToReward
+_G.DugUpTreasures = AutoLoot.DugUpTreasures
+_G.lastShovelDbRefresh = AutoLoot.lastShovelDbRefresh
+_G.NormalizeCache = AutoLoot.NormalizeCache
+_G.RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer
+_G.WorldReady = false
+
+_G.SKILL_NORMAL = "Shout_AutoLoot_Normal"
+_G.SKILL_STEAL = "Shout_AutoLoot_Steal"
+_G.STATUS_NORMAL = "AUTOLOOT_NORMAL"
+_G.STATUS_STEAL = "AUTOLOOT_STEAL"
+_G.STATUS_SNEAK = "SNEAKING"
+_G.MODE_OFF = 0
+_G.MODE_NORMAL = 1
+_G.MODE_STEAL = 2
+_G.NULL_GUID = "NULL_00000000-0000-0000-0000-000000000000"
+
+local SKILL_NORMAL = _G.SKILL_NORMAL
+local SKILL_STEAL = _G.SKILL_STEAL
+local STATUS_NORMAL = _G.STATUS_NORMAL
+local STATUS_STEAL = _G.STATUS_STEAL
+local STATUS_SNEAK = _G.STATUS_SNEAK
+local MODE_OFF = _G.MODE_OFF
+local MODE_NORMAL = _G.MODE_NORMAL
+local MODE_STEAL = _G.MODE_STEAL
+local NULL_GUID = _G.NULL_GUID
+
+AutoLoot.lastLevelContainerRefresh = 0
+AutoLoot.lastCrimesEnable = 0
+local LogBuffer = {}
+local lastLogFlushTime = 0
+local function FlushLogToFile()
+	if not CONFIG.LOG_TO_FILE or #LogBuffer == 0 then
+		return
+	end
+	if #LogBuffer > CONFIG.LOG_FILE_MAX_LINES then
+		local s = #LogBuffer - CONFIG.LOG_FILE_MAX_LINES + 1
+		local t = {}
+		for i = s, #LogBuffer do
+			table.insert(t, LogBuffer[i])
+		end
+		LogBuffer = t
+	end
+	lastLogFlushTime = Ext.Utils.MonotonicTime()
+	pcall(function()
+		Ext.IO.SaveFile(CONFIG.LOG_FILE, table.concat(LogBuffer, "\n"))
+	end)
+end
+
+local function PushBuffer(line)
+	if not CONFIG.LOG_TO_FILE then
+		return
+	end
+	local timedLine = line
+	pcall(function()
+		local mtime = Ext.Utils.MonotonicTime()
+		local secs = math.floor(mtime / 1000)
+		local mins = math.floor(secs / 60)
+		local hrs = math.floor(mins / 60)
+		local s = secs % 60
+		local m = mins % 60
+		local h = hrs % 24
+		timedLine = string.format("[%02d:%02d:%02d] %s", h, m, s, line)
+	end)
+	table.insert(LogBuffer, timedLine)
+	if #LogBuffer > CONFIG.LOG_FILE_BUFFER_LINES then
+		table.remove(LogBuffer, 1)
+	end
+end
+
+local function Log(msg, forcePrint)
+	local l = "[AutoLoot] " .. tostring(msg)
+	local cfg = AutoLoot.CONFIG or _G.CONFIG or CONFIG
+	if forcePrint or (cfg and cfg.DEBUG) then
+		Ext.Utils.Print(l)
+	end
+	PushBuffer(l)
+	local now = Ext.Utils.MonotonicTime()
+	if (now - lastLogFlushTime) > 500 then
+		FlushLogToFile()
+	end
+end
+local LastDebugLogs = {}
+local function DebugLog(key, msg)
+	local cfg = AutoLoot.CONFIG or _G.CONFIG or CONFIG
+	if not (cfg and cfg.DEBUG) then
+		return
+	end
+	local now = Ext.Utils.MonotonicTime()
+	if key then
+		local last = LastDebugLogs[key]
+		if last and (now - last) < 4000 then
+			return
+		end
+		LastDebugLogs[key] = now
+	end
+	local l = "[AutoLoot][DEBUG] " .. tostring(msg)
+	Ext.Utils.Print(l)
+	PushBuffer(l)
+	if (now - lastLogFlushTime) > 1000 then
+		FlushLogToFile()
+	end
+end
+_G.DebugLog = DebugLog
+AutoLoot.DebugLog = DebugLog
+
+local LogOnceSeen = {}
+local function LogOnce(key, msg, forcePrint)
+	if LogOnceSeen[key] then
+		return
+	end
+	LogOnceSeen[key] = true
+	Log(msg, forcePrint)
+end
+
+local LogThrottleAt = {}
+local function LogThrottled(key, seconds, msg, forcePrint)
+	local now = Ext.Utils.MonotonicTime()
+	local last = LogThrottleAt[key]
+	if last and (now - last) < ((seconds or 60) * 1000) then
+		return
+	end
+	LogThrottleAt[key] = now
+	Log(msg, forcePrint)
+end
+
+_G.LogOnce = LogOnce
+AutoLoot.LogOnce = LogOnce
+_G.LogThrottled = LogThrottled
+AutoLoot.LogThrottled = LogThrottled
+
+local function Short(g)
+	if g == nil then
+		return "?"
+	end
+	local ok, s = pcall(tostring, g)
+	if not ok or type(s) ~= "string" then
+		return "?"
+	end
+	return string.sub(s, 1, 8)
+end
+
+local function DumpPartyBagDiagnostics(charGuid)
+	local cfg = AutoLoot.CONFIG or _G.CONFIG or CONFIG
+	if not (cfg and cfg.DEBUG) then
+		return
+	end
+	Log("=== AUTOLOOT BAG DIAGNOSTICS ===", false)
+	local party = {}
+	if AutoLoot.GetPartyMembers then
+		party = AutoLoot.GetPartyMembers(charGuid)
+	elseif _G.GetPartyMembers then
+		party = _G.GetPartyMembers(charGuid)
+	end
+	if not party or #party == 0 then
+		party = { charGuid }
+	end
+
+	Log(string.format("Diagnostics found %d party member(s):", #party))
+	for idx, pg in ipairs(party) do
+		local ch = SafeGetCharacterEntity(pg)
+		local name = (ch and (ch.CustomDisplayName or ch.DisplayName)) or pg
+		local str, fin, int = 10, 10, 10
+		local warfare, huntsman, scoundrel, barter, thievery, loremaster = 0, 0, 0, 0, 0, 0
+		pcall(function()
+			str = Osi.CharacterGetBaseAttribute(pg, "Strength") or 10
+		end)
+		pcall(function()
+			fin = Osi.CharacterGetBaseAttribute(pg, "Finesse") or 10
+		end)
+		pcall(function()
+			int = Osi.CharacterGetBaseAttribute(pg, "Intelligence") or 10
+		end)
+		pcall(function()
+			warfare = Osi.CharacterGetAbility(pg, "WarriorLore") or 0
+		end)
+		pcall(function()
+			huntsman = Osi.CharacterGetAbility(pg, "RangerLore") or 0
+		end)
+		pcall(function()
+			scoundrel = Osi.CharacterGetAbility(pg, "RogueLore") or 0
+		end)
+		pcall(function()
+			barter = Osi.CharacterGetAbility(pg, "Barter") or 0
+		end)
+		pcall(function()
+			thievery = Osi.CharacterGetAbility(pg, "Thievery") or 0
+		end)
+		pcall(function()
+			local l = Osi.CharacterGetAbility(pg, "Loremaster") or 0
+			if not l or l == 0 then
+				l = Osi.CharacterGetAbility(pg, "Reason") or 0
+			end
+			if not l or l == 0 then
+				if ch and ch.Stats and type(ch.Stats.Loremaster) == "number" then
+					l = ch.Stats.Loremaster
+				end
+			end
+			loremaster = l or 0
+		end)
+
+		local invItems = {}
+		local ok, items = pcall(function()
+			local fn = AutoLoot.GetContainerContents or _G.GetContainerContents
+			if fn then
+				return fn(pg, true)
+			end
+			if ch then
+				return ch:GetInventoryItems()
+			end
+			return {}
+		end)
+		if ok and type(items) == "table" then
+			invItems = items
+		end
+
+		Log(
+			string.format(
+				"Party member #%d: %s (%s) | Str:%d Fin:%d Int:%d | War:%d Hunt:%d Scn:%d Barter:%d Thief:%d Lore:%d | Total items: %d",
+				idx,
+				tostring(name),
+				Short(pg),
+				str,
+				fin,
+				int,
+				warfare,
+				huntsman,
+				scoundrel,
+				barter,
+				thievery,
+				loremaster,
+				#invItems
+			)
+		)
+
+		local bagCount = 0
+		for _, ig in ipairs(invItems) do
+			local tmpl = tostring(Osi.GetTemplate(ig) or ""):lower()
+			local it = SafeGetItemEntity(ig)
+			local sId = it and it.StatsId and tostring(it.StatsId):lower() or ""
+			local isCont = (Osi.ItemIsContainer(ig) == 1)
+			if not isCont then
+				if
+					sId:find("cont_")
+					or tmpl:find("cont_")
+					or tmpl:find("bag")
+					or tmpl:find("pouch")
+					or tmpl:find("backpack")
+				then
+					isCont = true
+				end
+			end
+			if isCont then
+				bagCount = bagCount + 1
+				local dName = ""
+				if it then
+					pcall(function()
+						if it.CustomDisplayName and it.CustomDisplayName ~= "" then
+							dName = it.CustomDisplayName
+						elseif it.DisplayName and it.DisplayName ~= "" then
+							dName = it.DisplayName
+						end
+					end)
+				end
+				if dName == "" then
+					dName = (sId ~= "" and sId) or tmpl
+				end
+				Log(
+					string.format(
+						"  -> Bag #%d: %s | Stats: %s | Tmpl: %s | Name: %s",
+						bagCount,
+						Short(ig),
+						sId,
+						tmpl,
+						tostring(dName)
+					)
+				)
+			end
+		end
+		if bagCount == 0 then
+			Log("  -> NO CONTAINERS/BAGS FOUND in inventory!")
+		end
+	end
+	Log("=== END DIAGNOSTICS ===")
+	FlushLogToFile()
+end
+_G.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
+AutoLoot.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
+
+Log("=== v9.72-defaults58 SCRIPT LOADED ===")
+FlushLogToFile()
+
+local WorldReady = false
+local function IsWorldReady()
+	local isReady = (WorldReady == true or _G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
+	local hasLvl = (AutoLoot and AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
+		or (_G.HasActiveLevel and _G.HasActiveLevel())
+		or (type(HasActiveLevel) == "function" and HasActiveLevel())
+	return (isReady == true and hasLvl == true)
+end
+AutoLoot.IsWorldReady = IsWorldReady
+_G.IsWorldReady = IsWorldReady
+
+local PendingChecks = {}
+local function ScheduleCheck(delayMs, cb)
+	table.insert(PendingChecks, { at = Ext.Utils.MonotonicTime() + delayMs, fn = cb })
+end
+Ext.Events.Tick:Subscribe(function()
+	if #PendingChecks == 0 then
+		return
+	end
+	local now = Ext.Utils.MonotonicTime()
+	local i = 1
+	while i <= #PendingChecks do
+		local e = PendingChecks[i]
+		if now >= e.at then
+			table.remove(PendingChecks, i)
+			local ok, err = pcall(e.fn)
+			if not ok then
+				Log("Scheduled check failed: " .. tostring(err))
+			end
+		else
+			i = i + 1
+		end
+	end
+end)
+
+local UUID_PATTERN = "([0-9a-fA-F]+%-[0-9a-fA-F]+%-[0-9a-fA-F]+%-[0-9a-fA-F]+%-[0-9a-fA-F]+)$"
+local NormalizeCache = AutoLoot.NormalizeCache
+local function NormalizeGuid(cg)
+	if not cg or cg == "" then
+		return cg
+	end
+	local cached = NormalizeCache[cg]
+	if cached then
+		return cached
+	end
+	local g = tostring(cg)
+	if #g == 36 and g:match("^[0-9a-fA-F]+%-") then
+		NormalizeCache[cg] = g
+		return g
+	end
+	local uuid = g:match(UUID_PATTERN)
+	if uuid then
+		NormalizeCache[cg] = uuid
+		return uuid
+	end
+	NormalizeCache[cg] = g
+	return g
+end
+
+local function IsUncollectable(g)
+	local t = UncollectableItems[g]
+	if not t then
+		return false
+	end
+	if (Ext.Utils.MonotonicTime() - t) > CONFIG.UNCOLLECTABLE_TTL then
+		UncollectableItems[g] = nil
+		return false
+	end
+	return true
+end
+local function MarkUncollectable(g)
+	UncollectableItems[g] = Ext.Utils.MonotonicTime()
+end
+
+local function IsDroppedItem(g)
+	if not g or g == "" then
+		return false
+	end
+	local tbl = AutoLoot.DroppedItems or _G.DroppedItems or DroppedItems or {}
+	local t = tbl[g]
+	if not t then
+		return false
+	end
+	-- Grace period, not a permanent blacklist: a mass inventory removal used to
+	-- blacklist every nearby item until the Lua state reloaded.
+	local grace = (CONFIG and CONFIG.DROPPED_ITEM_GRACE) or 15000
+	if (Ext.Utils.MonotonicTime() - t) > grace then
+		tbl[g] = nil
+		return false
+	end
+	return true
+end
+
+local function ClearDroppedItems()
+	local tables = {
+		AutoLoot.DroppedItems,
+		_G.DroppedItems,
+		DroppedItems,
+		AutoLoot.RecentlyRemovedFromPlayer,
+		_G.RecentlyRemovedFromPlayer,
+		RecentlyRemovedFromPlayer,
+	}
+	for _, t in ipairs(tables) do
+		if type(t) == "table" then
+			for k in pairs(t) do
+				t[k] = nil
+			end
+		end
+	end
+end
+_G.ClearDroppedItems = ClearDroppedItems
+AutoLoot.ClearDroppedItems = ClearDroppedItems
+
+local function IsPersistentEmptyTemplate(guid)
+	local tmpl = tostring(Osi.GetTemplate(guid) or "")
+	if tmpl == "" then
+		return false
+	end
+	for _, t in ipairs(CONFIG.PERSISTENT_EMPTY_TEMPLATES) do
+		if tmpl == t then
+			return true
+		end
+	end
+	return false
+end
+
+local function SaveOpenedContainers()
+	if not CONFIG.PERSIST_OPENED_CONTAINERS then
+		return
+	end
+	local list = {}
+	for g, _ in pairs(AutoLoot.OpenedContainers) do
+		table.insert(list, g)
+	end
+	local ok, json = pcall(function()
+		return Ext.Json.Stringify({ version = 1, guids = list })
+	end)
+	if not ok or not json then
+		return
+	end
+	pcall(function()
+		Ext.IO.SaveFile(CONFIG.PERSIST_FILE, json)
+	end)
+end
+local function LoadOpenedContainers()
+	if not CONFIG.PERSIST_OPENED_CONTAINERS then
+		return
+	end
+	local ok, content = pcall(function()
+		return Ext.IO.LoadFile(CONFIG.PERSIST_FILE)
+	end)
+	if not ok or not content or content == "" then
+		return
+	end
+	local okP, data = pcall(function()
+		return Ext.Json.Parse(content)
+	end)
+	if not okP or type(data) ~= "table" or type(data.guids) ~= "table" then
+		return
+	end
+	local now = Ext.Utils.MonotonicTime()
+	for _, g in ipairs(data.guids) do
+		if type(g) == "string" and g ~= "" then
+			AutoLoot.OpenedContainers[g] = now
+		end
+	end
+end
+
+local function IsNullGuid(g)
+	if not g or g == "" then
+		return true
+	end
+	local s = tostring(g)
+	if
+		s == NULL_GUID
+		or s == "00000000-0000-0000-0000-000000000000"
+		or s:find("00000000%-0000%-0000%-0000%-000000000000")
+	then
+		return true
+	end
+	return false
+end
+local function IsDeadGuid(g)
+	local t = DeadGuids[g]
+	if not t then
+		return false
+	end
+	if (Ext.Utils.MonotonicTime() - t) > CONFIG.DEAD_GUID_TTL then
+		DeadGuids[g] = nil
+		return false
+	end
+	return true
+end
+local function MarkDeadGuid(g)
+	DeadGuids[g] = Ext.Utils.MonotonicTime()
+end
+
+local function RefreshPlayerCache()
+	local isReady = IsWorldReady and IsWorldReady()
+	if not isReady then
+		return false
+	end
+
+	local list = {}
+	local seen = {}
+	local function add(g)
+		if not g or g == "" or IsNullGuid(g) then
+			return
+		end
+		if tostring(g):lower() == "s_player" then
+			return
+		end
+		local norm = NormalizeGuid(g) or g
+		if norm and #norm == 36 and not seen[norm] and not seen[g] then
+			seen[norm] = true
+			seen[g] = true
+			table.insert(list, norm)
+		end
+	end
+
+	-- 1. Query Osiris DB_PartyMembers (all recruited party members)
+	pcall(function()
+		if Osi.DB_PartyMembers and Osi.DB_PartyMembers.Get then
+			local rows = Osi.DB_PartyMembers:Get(nil)
+			if rows then
+				for _, r in ipairs(rows) do
+					if r and r[1] then
+						add(r[1])
+					end
+				end
+			end
+		end
+	end)
+
+	-- 2. Query Osiris DB_PartOfParty (character and leader pairs)
+	pcall(function()
+		if Osi.DB_PartOfParty and Osi.DB_PartOfParty.Get then
+			local rows = Osi.DB_PartOfParty:Get(nil, nil)
+			if rows then
+				for _, r in ipairs(rows) do
+					if r and r[1] then
+						add(r[1])
+					end
+				end
+			end
+		end
+	end)
+
+	-- 3. Query Osiris DB_Avatars (player avatars)
+	pcall(function()
+		if Osi.DB_Avatars and Osi.DB_Avatars.Get then
+			local rows = Osi.DB_Avatars:Get(nil)
+			if rows then
+				for _, r in ipairs(rows) do
+					if r and r[1] then
+						add(r[1])
+					end
+				end
+			end
+		end
+	end)
+
+	-- 4. Fallback: check Origin characters (Fane, Ifan, Lohse, Red Prince, Sebille, Beast)
+	local origins = {
+		"S_Player_Fane_02a77f1f-872b-49ca-91ab-32098c443beb",
+		"S_Player_Ifan_ad9a3327-4456-42a7-9bf4-7ad60cc9e54f",
+		"S_Player_Lohse_bb932b13-8ebf-4ab4-aac0-83e6924e4295",
+		"S_Player_RedPrince_a26a1efb-cdc8-4cf3-a7b2-b2f9544a4755",
+		"S_Player_Sebille_c8d55eaf-e4eb-466a-8f0d-6a9447b5b2c9",
+		"S_Player_Beast_f25ca124-a4d2-427b-af62-df66df41a978",
+	}
+	for _, og in ipairs(origins) do
+		pcall(function()
+			if Osi.CharacterIsPartyMember(og) == 1 or Osi.CharacterIsPlayer(og) == 1 then
+				add(og)
+			end
+		end)
+	end
+
+	-- 5. Include the host character even when the party databases are unavailable.
+	pcall(function()
+		local host = Osi.CharacterGetHostCharacter()
+		if host and host ~= "" then
+			add(host)
+		end
+	end)
+
+	-- 6. Any active players in AutoLoot.State
+	for g, _ in pairs(AutoLoot.State or {}) do
+		add(g)
+	end
+
+	-- 7. Last resort fallback: scan all character entities when the databases are empty.
+	if #list == 0 then
+		pcall(function()
+			local ok, allChars = pcall(Ext.Entity.GetAllCharacters)
+			if ok and allChars then
+				for _, character in pairs(allChars) do
+					local g = character and (character.MyGuid or character.Guid)
+					if g and g ~= "" then
+						local isPlayer = false
+						pcall(function()
+							isPlayer = (Osi.CharacterIsPlayer(g) == 1)
+						end)
+						if not isPlayer then
+							pcall(function()
+								isPlayer = (Osi.CharacterIsPartyMember(g) == 1)
+							end)
+						end
+						if isPlayer then
+							add(g)
+						end
+					end
+				end
+			end
+		end)
+	end
+
+	AutoLoot.CachedPlayers = list
+	return #list > 0
+end
+
+local function GetCachedPlayers()
+	return AutoLoot.CachedPlayers or {}
+end
+local function GetAnyActivePlayerGuid()
+	pcall(RefreshPlayerCache)
+	local players = GetCachedPlayers()
+	for _, g in ipairs(players) do
+		if g and g ~= "" and tostring(g):lower() ~= "s_player" then
+			local m = AutoLoot.State[g]
+			if m and m ~= MODE_OFF then
+				return g
+			end
+		end
+	end
+	for g, m in pairs(AutoLoot.State or {}) do
+		if m and m ~= MODE_OFF and tostring(g):lower() ~= "s_player" then
+			return g
+		end
+	end
+	if players and players[1] and tostring(players[1]):lower() ~= "s_player" then
+		return players[1]
+	end
+	return nil
+end
+
+local function GetPartyLeaderGuid()
+	local g = GetAnyActivePlayerGuid()
+	if g and tostring(g):lower() ~= "s_player" then
+		return g
+	end
+	local players = GetCachedPlayers()
+	for _, p in ipairs(players) do
+		if p and p ~= "" and tostring(p):lower() ~= "s_player" then
+			return p
+		end
+	end
+	return nil
+end
+
+local function IsPlayerOrPartyMember(g)
+	if IsNullGuid(g) then
+		return false
+	end
+	local norm = NormalizeGuid(g)
+	if AutoLoot.State[g] or (norm and AutoLoot.State[norm]) then
+		return true
+	end
+	if AutoLoot.CachedPlayers then
+		for _, pg in ipairs(AutoLoot.CachedPlayers) do
+			if pg == g or (norm and pg == norm) then
+				return true
+			end
+		end
+	end
+	local v = 0
+	pcall(function()
+		v = Osi.CharacterIsPlayer(g)
+	end)
+	if v == 1 then
+		return true
+	end
+	if norm and norm ~= g then
+		pcall(function()
+			v = Osi.CharacterIsPlayer(norm)
+		end)
+		if v == 1 then
+			return true
+		end
+	end
+	pcall(function()
+		v = Osi.CharacterIsPartyMember(g)
+	end)
+	if v == 1 then
+		return true
+	end
+	if norm and norm ~= g then
+		pcall(function()
+			v = Osi.CharacterIsPartyMember(norm)
+		end)
+		if v == 1 then
+			return true
+		end
+	end
+	local leader = nil
+	if type(GetPartyLeaderGuid) == "function" then
+		pcall(function()
+			leader = GetPartyLeaderGuid()
+		end)
+	end
+	if leader and leader ~= g then
+		pcall(function()
+			v = Osi.CharacterIsInPartyWith(leader, g)
+		end)
+		if v == 1 then
+			return true
+		end
+	end
+	return false
+end
+
+local NOT_GOLD_CURRENCY_KEYWORDS = {
+	"ring",
+	"necklace",
+	"amulet",
+	"belt",
+	"key",
+	"arm_",
+	"wep_",
+	"armor",
+	"armour",
+	"shield",
+	"helmet",
+	"boots",
+	"gloves",
+	"sword",
+	"axe",
+	"mace",
+	"dagger",
+	"bow",
+	"crossbow",
+	"wand",
+	"staff",
+	"spear",
+	"ore",
+	"ingot",
+	"bar",
+	"cup",
+	"chalice",
+	"plate",
+	"dish",
+	"vase",
+	"statue",
+	"goblet",
+	"pitcher",
+	"pot",
+	"chest",
+	"barrel",
+	"crate",
+	"box",
+}
+
+local UUID_EXACT = "^[0-9a-fA-F]+%-[0-9a-fA-F]+%-[0-9a-fA-F]+%-[0-9a-fA-F]+%-[0-9a-fA-F]+$"
+
+local function SafeGetItemEntity(g)
+	if not g or g == "" then
+		return nil
+	end
+	if type(g) == "userdata" then
+		if g.Stats or g.ItemType or g.MyGuid then
+			return g
+		end
+		return nil
+	end
+	if type(g) ~= "string" and type(g) ~= "number" then
+		return nil
+	end
+	if IsDeadGuid(g) then
+		return nil
+	end
+	if not HasActiveLevel() then
+		return nil
+	end
+
+	local ok, e = pcall(Ext.Entity.GetItem, g)
+	if ok and e and e.MyGuid then
+		return e
+	end
+
+	local norm = NormalizeGuid(g)
+	if norm and norm ~= g then
+		local ok2, e2 = pcall(Ext.Entity.GetItem, norm)
+		if ok2 and e2 and e2.MyGuid then
+			return e2
+		end
+	end
+	return nil
+end
+
+local function SafeGetCharacterEntity(g)
+	if not g or g == "" then
+		return nil
+	end
+	if type(g) == "userdata" then
+		if g.Character or g.Stats or g.MyGuid then
+			return g
+		end
+		return nil
+	end
+	if type(g) ~= "string" and type(g) ~= "number" then
+		return nil
+	end
+	if IsDeadGuid(g) then
+		return nil
+	end
+	if not HasActiveLevel() then
+		return nil
+	end
+
+	if g == "S_Player" or tostring(g):lower() == "s_player" then
+		if AutoLoot.CachedPlayers and AutoLoot.CachedPlayers[1] then
+			g = AutoLoot.CachedPlayers[1]
+		else
+			return nil
+		end
+	end
+
+	local ok, e = pcall(Ext.Entity.GetCharacter, g)
+	if ok and e and e.MyGuid then
+		return e
+	end
+
+	local norm = NormalizeGuid(g)
+	if norm and norm ~= g then
+		local ok2, e2 = pcall(Ext.Entity.GetCharacter, norm)
+		if ok2 and e2 and e2.MyGuid then
+			return e2
+		end
+	end
+	return nil
+end
+
+local function SafeGetGameObjectEntity(g)
+	if not g or g == "" then
+		return nil
+	end
+	if type(g) == "userdata" then
+		return g
+	end
+	if type(g) ~= "string" then
+		return nil
+	end
+	if not HasActiveLevel() then
+		return nil
+	end
+	local norm = NormalizeGuid(g)
+	local target = (norm and #norm == 36 and norm:match(UUID_EXACT)) and norm or nil
+	if not target then
+		return nil
+	end
+	local ok, e = pcall(Ext.Entity.GetGameObject, target)
+	if ok and e then
+		return e
+	end
+	return nil
+end
+
+-- Native item/wares helpers. These use only Script Extender (Ext.*) and native
+-- Osiris (Osi.*) APIs, so wares marking and book/read handling work without
+-- EpipEncounters. Epip's _G.Item helpers are used only as an optional fallback
+-- when they are already loaded by another mod.
+local function NativeItemGet(guidOrNetID)
+	if guidOrNetID == nil or guidOrNetID == "" then
+		return nil
+	end
+	if type(guidOrNetID) == "userdata" then
+		if guidOrNetID.MyGuid or guidOrNetID.Stats or guidOrNetID.ItemType then
+			return guidOrNetID
+		end
+		return nil
+	end
+	if type(guidOrNetID) ~= "string" and type(guidOrNetID) ~= "number" then
+		return nil
+	end
+
+	local ok, ent = pcall(Ext.Entity.GetItem, guidOrNetID)
+	if ok and ent then
+		return ent
+	end
+
+	local norm = NormalizeGuid(guidOrNetID)
+	if norm and norm ~= guidOrNetID then
+		local ok2, ent2 = pcall(Ext.Entity.GetItem, norm)
+		if ok2 and ent2 then
+			return ent2
+		end
+	end
+
+	local ok3, ent3 = pcall(Ext.Entity.Get, guidOrNetID)
+	if ok3 and ent3 then
+		return ent3
+	end
+
+	if norm and norm ~= guidOrNetID then
+		local ok4, ent4 = pcall(Ext.Entity.Get, norm)
+		if ok4 and ent4 then
+			return ent4
+		end
+	end
+	return nil
+end
+
+local function NativeItemOwner(ent, guid)
+	local owner = nil
+	if ent then
+		pcall(function()
+			owner = Osi.ItemGetOwner(ent)
+		end)
+		if not owner or owner == "" then
+			pcall(function()
+				owner = Osi.GetInventoryOwner(ent)
+			end)
+		end
+	end
+	if (not owner or owner == "") and guid then
+		pcall(function()
+			owner = Osi.ItemGetOwner(guid)
+		end)
+		if not owner or owner == "" then
+			pcall(function()
+				owner = Osi.GetInventoryOwner(guid)
+			end)
+		end
+	end
+	return owner
+end
+
+-- Mirrors Epip's native wares implementation:
+--   item.DontAddToHotbar = isWares
+--   Osi.ItemToInventory(item, owner, item.Amount, 0, 0) to refresh the entry
+--   item.ForceClientSync = true
+--   item.InPartyInventory = false (needed for the UI wares category)
+local function NativeItemSetMarkedAsWares(itemOrGuid, isWares)
+	local mark = (isWares ~= false)
+	local ent = NativeItemGet(itemOrGuid)
+	local guid = nil
+	if type(itemOrGuid) == "string" then
+		guid = itemOrGuid
+	end
+	if ent and ent.MyGuid then
+		guid = ent.MyGuid
+	end
+
+	local applied = false
+	if ent then
+		local flagOk = pcall(function()
+			ent.DontAddToHotbar = mark
+			ent.ForceClientSync = true
+			-- InPartyInventory=false is the "newly received" border suppression
+			-- required for the wares category. Restore it when clearing.
+			ent.InPartyInventory = not mark
+		end)
+		applied = flagOk and true or applied
+
+		local owner = NativeItemOwner(ent, guid)
+		if owner and owner ~= "" then
+			local amount = 1
+			pcall(function()
+				amount = ent.Amount or 1
+			end)
+			if type(amount) ~= "number" or amount < 1 then
+				amount = 1
+			end
+			local readded = pcall(function()
+				Osi.ItemToInventory(ent, owner, amount, 0, 0)
+			end)
+			if not readded and guid then
+				-- Some Script Extender builds reject entity arguments here;
+				-- retry with the item GUID.
+				pcall(function()
+					Osi.ItemToInventory(guid, owner, amount, 0, 0)
+				end)
+			end
+			-- This refresh removes/re-adds the item and fires ItemDropped.
+			-- Remember that the mod caused the move so drop tracking does not
+			-- blacklist the item as if the player had thrown it away.
+			AutoLoot.IsAutoLootMoving = AutoLoot.IsAutoLootMoving or {}
+			local movedAt = Ext.Utils.MonotonicTime()
+			if guid then
+				AutoLoot.IsAutoLootMoving[guid] = movedAt
+			end
+		end
+	end
+
+	if guid then
+		pcall(function()
+			Osi.ItemSetWares(guid, mark and 1 or 0)
+		end)
+		if mark then
+			pcall(function()
+				Osi.SetTag(guid, "PIP_ITEMTAGGING_WARES")
+			end)
+		end
+	end
+
+	if not applied and type(_G.Item) == "table" and type(_G.Item.SetMarkedAsWares) == "function" then
+		local target = ent or guid
+		if target then
+			pcall(_G.Item.SetMarkedAsWares, target, mark)
+		end
+	end
+	return applied
+end
+
+local function NativeItemIsMarkedAsWares(itemOrGuid)
+	local ent = NativeItemGet(itemOrGuid)
+	if ent then
+		local marked = false
+		pcall(function()
+			-- This is the authoritative wares flag used by EpipEncounters and
+			-- the vanilla inventory UI. DontAddToHotbar is only a side effect
+			-- and is also set on ordinary items (quest objects, wands), so
+			-- treating it as "wares" made the client scan report equipment.
+			if ent.Flags then
+				local bottom = ent.Flags["DontAddToBottomBar"]
+				if bottom == true or bottom == 1 then
+					marked = true
+				end
+			end
+		end)
+		if marked then
+			return true
+		end
+	end
+
+	if type(_G.Item) == "table" and type(_G.Item.IsMarkedAsWares) == "function" then
+		local ok, res = pcall(_G.Item.IsMarkedAsWares, ent or itemOrGuid)
+		if ok and res == true then
+			return true
+		end
+	end
+	return false
+end
+
+AutoLoot.NativeItem = AutoLoot.NativeItem
+	or {
+		Get = NativeItemGet,
+		SetMarkedAsWares = NativeItemSetMarkedAsWares,
+		IsMarkedAsWares = NativeItemIsMarkedAsWares,
+		Owner = NativeItemOwner,
+	}
+
+local function UpdatePartyCarryWeight()
+	if not Ext.ExtraData then
+		return
+	end
+	local maxBoost = 0
+	local hasAny = false
+	local GetCfg = AutoLoot.GetPlayerConfig or _G.GetPlayerConfig
+	local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
+		or (_G.GetCachedPlayers and _G.GetCachedPlayers())
+		or AutoLoot.CachedPlayers
+		or {}
+	if GetCfg and type(players) == "table" and #players > 0 then
+		for _, p in ipairs(players) do
+			local cfg = GetCfg(p)
+			if cfg and cfg.CARRY_WEIGHT_BOOST ~= nil then
+				hasAny = true
+				if cfg.CARRY_WEIGHT_BOOST > maxBoost then
+					maxBoost = cfg.CARRY_WEIGHT_BOOST
+				end
+			end
+		end
+	end
+	if not hasAny then
+		local defCfg = AutoLoot.DEFAULT_PLAYER_CONFIG or _G.DEFAULT_PLAYER_CONFIG
+		if defCfg and defCfg.CARRY_WEIGHT_BOOST ~= nil then
+			maxBoost = defCfg.CARRY_WEIGHT_BOOST
+		end
+	end
+	local targetBase = math.max(0, maxBoost)
+	Ext.ExtraData["CarryWeightBase"] = targetBase
+	if (Ext.ExtraData["CarryWeightPerStr"] or 0) < 10000 then
+		Ext.ExtraData["CarryWeightPerStr"] = 10000
+	end
+end
+AutoLoot.UpdatePartyCarryWeight = UpdatePartyCarryWeight
+_G.UpdatePartyCarryWeight = UpdatePartyCarryWeight
+
+local function ApplyIndividualWeightBoost(charGuid, boostAmount)
+	local boost = tonumber(boostAmount) or 0
+	if Ext.ExtraData then
+		local currentBase = 0
+		pcall(function()
+			currentBase = tonumber(Ext.ExtraData["CarryWeightBase"]) or 0
+		end)
+		local targetBase = math.max(math.max(0, boost), currentBase)
+		Ext.ExtraData["CarryWeightBase"] = targetBase
+		if (Ext.ExtraData["CarryWeightPerStr"] or 0) < 10000 then
+			Ext.ExtraData["CarryWeightPerStr"] = 10000
+		end
+	end
+
+	if boost > 0 and charGuid and charGuid ~= "" then
+		pcall(function()
+			Osi.CharacterRemoveStatus(charGuid, "ENCUMBERED")
+			Osi.CharacterRemoveStatus(charGuid, "OVERENCUMBERED")
+		end)
+		local norm = NormalizeGuid(charGuid)
+		if norm and norm ~= charGuid then
+			pcall(function()
+				Osi.CharacterRemoveStatus(norm, "ENCUMBERED")
+				Osi.CharacterRemoveStatus(norm, "OVERENCUMBERED")
+			end)
+		end
+	end
+end
+AutoLoot.ApplyIndividualWeightBoost = ApplyIndividualWeightBoost
+_G.ApplyIndividualWeightBoost = ApplyIndividualWeightBoost
+
+local function GetAnyTemplate(guid)
+	local e = SafeGetItemEntity(guid)
+	if e then
+		local tmpl = nil
+		pcall(function()
+			tmpl = e.CurrentTemplate
+		end)
+		if tmpl then
+			return tmpl, "item.CurrentTemplate"
+		end
+		pcall(function()
+			tmpl = e.RootTemplate
+		end)
+		if tmpl then
+			return tmpl, "item.RootTemplate"
+		end
+	end
+	local name = tostring(Osi.GetTemplate(guid) or "")
+	if name ~= "" then
+		local tmpl = nil
+		pcall(function()
+			tmpl = Ext.Template.GetRootTemplate(name)
+		end)
+		if tmpl then
+			return tmpl, "Ext.Template.GetRootTemplate"
+		end
+	end
+	return nil, "nil"
+end
+
+local function HasUseAction(guid, actionType)
+	local tmpl = GetAnyTemplate(guid)
+	if not tmpl then
+		return false
+	end
+	local actions = nil
+	pcall(function()
+		actions = tmpl.OnUsePeaceActions
+	end)
+	if type(actions) ~= "table" then
+		return false
+	end
+	for _, action in ipairs(actions) do
+		if action.Type == actionType then
+			return true
+		end
+	end
+	return false
+end
+
+local UnlockedContainers = AutoLoot.UnlockedContainers or {}
+_G.UnlockedContainers = UnlockedContainers
+AutoLoot.UnlockedContainers = UnlockedContainers
+
+local function IsContainerLocked(g)
+	if not g or g == "" then
+		return false
+	end
+	local norm = NormalizeGuid(g)
+	if UnlockedContainers[g] or (norm and UnlockedContainers[norm]) then
+		return false
+	end
+
+	-- 1. Check Osiris ItemIsLocked (definitive state: 1 = locked, 0 = unlocked)
+	local osiResult = nil
+	pcall(function()
+		local r = Osi.ItemIsLocked(g)
+		if r ~= nil then
+			osiResult = r
+		end
+	end)
+	if osiResult == nil and norm and norm ~= g then
+		pcall(function()
+			local r = Osi.ItemIsLocked(norm)
+			if r ~= nil then
+				osiResult = r
+			end
+		end)
+	end
+
+	if osiResult ~= nil then
+		if osiResult == 1 or osiResult == true then
+			return true
+		else
+			return false
+		end
+	end
+
+	-- Fallback ONLY if Osiris has no record of this entity at all
+	local isLocked = false
+	local it = SafeGetItemEntity(g) or (norm and SafeGetItemEntity(norm))
+	if it then
+		pcall(function()
+			if type(it.LockLevel) == "number" and it.LockLevel ~= 0 then
+				isLocked = true
+			end
+			if it.Stats and type(it.Stats.LockLevel) == "number" and it.Stats.LockLevel ~= 0 then
+				isLocked = true
+			end
+		end)
+	end
+	return isLocked
+end
+
+local function MatchesKeywordSet(guid, keywords)
+	if not keywords or #keywords == 0 then
+		return false
+	end
+	local sId = ""
+	local e = SafeGetItemEntity(guid)
+	if e then
+		pcall(function()
+			sId = tostring(e.StatsId or ""):lower()
+		end)
+	end
+	local tmpl = tostring(Osi.GetTemplate(guid) or ""):lower()
+	local combined = sId .. " " .. tmpl
+	for _, kw in ipairs(keywords) do
+		local kwLower = tostring(kw):lower()
+		if kwLower ~= "" and combined:find(kwLower, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local ShovelDirtMounds = AutoLoot.ShovelDirtMounds
+local ShovelRewardObjects = AutoLoot.ShovelRewardObjects
+local ShovelMoundToReward = AutoLoot.ShovelMoundToReward
+local ShovelRewardToObjects = AutoLoot.ShovelRewardToObjects
+local ShovelObjectToReward = AutoLoot.ShovelObjectToReward
+local DugUpTreasures = AutoLoot.DugUpTreasures
+local lastShovelDbRefresh = AutoLoot.lastShovelDbRefresh
+
+local function ApplyStatusSafe(t, s, d, f)
+	if not t or not s then
+		return
+	end
+	pcall(function()
+		Osi.ApplyStatus(t, s, d, f)
+	end)
+end
+local function RemoveStatusSafe(t, s)
+	if not t or not s then
+		return
+	end
+	pcall(function()
+		Osi.RemoveStatus(t, s)
+	end)
+end
+local function IsSneaking(g)
+	return Osi.HasActiveStatus(g, STATUS_SNEAK) == 1
+end
+local function RestoreSneaking(g)
+	pcall(function()
+		Osi.ApplyStatus(g, STATUS_SNEAK, -1.0, 0)
+	end)
+end
+local function TryRestoreSneakOnce(g)
+	LastSkillUse[g] = nil
+	if IsSneaking(g) then
+		return
+	end
+	RestoreSneaking(g)
+end
+
+local THEFT_CRIMES = { "Steal", "EmptyPocketNoticed", "PickPocketFailed" }
+local function SetTheftCrimesEnabled(g, en)
+	for _, c in ipairs(THEFT_CRIMES) do
+		pcall(function()
+			if en then
+				Osi.CharacterEnableCrime(g, c)
+			else
+				Osi.CharacterDisableCrime(g, c)
+			end
+		end)
+	end
+end
+local function CrimeSuppress(g)
+	SetTheftCrimesEnabled(g, false)
+	local px, py, pz = Osi.GetPosition(g)
+	if not px then
+		return
+	end
+	local ok, chars = pcall(Ext.Entity.GetCharacterGuidsAroundPosition, px, py, pz, 25.0)
+	if not ok or not chars then
+		return
+	end
+	for _, guid in pairs(chars) do
+		if guid and guid ~= g and not AffectedNpcs[guid] then
+			SetTheftCrimesEnabled(guid, false)
+			AffectedNpcs[guid] = true
+		end
+	end
+end
+local function CrimeSuppressThrottled(g)
+	local now = Ext.Utils.MonotonicTime()
+	local last = LastCrimeSuppress[g] or 0
+	if (now - last) < CONFIG.CRIME_SUPPRESS_INTERVAL then
+		return
+	end
+	LastCrimeSuppress[g] = now
+	CrimeSuppress(g)
+end
+local function CrimeRestoreAll()
+	for g, _ in pairs(AffectedNpcs) do
+		SetTheftCrimesEnabled(g, true)
+	end
+	AffectedNpcs = {}
+end
+
+local function GetLuckyCharmLevel(g)
+	local now = Ext.Utils.MonotonicTime()
+	local c = LuckCache[g]
+	if c and (now - c.at) < CONFIG.LUCK_CACHE_TTL then
+		return c.value
+	end
+	local lvl = 0
+	local ch = SafeGetCharacterEntity(g)
+	if ch and ch.Stats then
+		local raw = ch.Stats.Luck
+		if type(raw) == "number" and raw > 0 then
+			lvl = raw
+		end
+	end
+	LuckCache[g] = { value = lvl, at = now }
+	return lvl
+end
+
+local function DoesLuckTableExist(t)
+	if not CONFIG.VALIDATE_LUCK_TABLES then
+		return true
+	end
+	local cached = LuckTableCache[t]
+	if cached ~= nil then
+		return cached
+	end
+	local ok, e = pcall(function()
+		return Ext.Stats.TreasureTable.GetLegacy(t)
+	end)
+	local exists = ok and e ~= nil
+	LuckTableCache[t] = exists
+	return exists
+end
+local function GetPartyLuckTable(g)
+	local best = 0
+	local lvl = GetLuckyCharmLevel(g)
+	if lvl > best then
+		best = lvl
+	end
+	for _, pg in ipairs(GetCachedPlayers()) do
+		if pg ~= g then
+			local l = GetLuckyCharmLevel(pg)
+			if l > best then
+				best = l
+			end
+		end
+	end
+	if best <= 0 then
+		return nil
+	end
+	for i = best, 1, -1 do
+		local t = "Luck" .. i
+		if DoesLuckTableExist(t) then
+			return t
+		end
+	end
+	return nil
+end
+
+local function IsCharacterInCombat(g)
+	return false
+end
+
+local function EnableAllCrimesEverywhere()
+	local now = Ext.Utils.MonotonicTime()
+	if (now - AutoLoot.lastCrimesEnable) < 5000 then
+		return
+	end
+	AutoLoot.lastCrimesEnable = now
+	if not HasActiveLevel() then
+		return
+	end
+	local ok, guids = pcall(Ext.Entity.GetAllCharacterGuids)
+	if not ok or not guids then
+		return
+	end
+	for _, g in pairs(guids) do
+		pcall(function()
+			Osi.CharacterEnableAllCrimes(g)
+		end)
+	end
+end
+
+-- Export helpers to _G
+_G.Log = Log
+_G.Short = Short
+_G.FlushLogToFile = FlushLogToFile
+_G.ScheduleCheck = ScheduleCheck
+_G.NormalizeGuid = NormalizeGuid
+_G.IsNullGuid = IsNullGuid
+_G.IsDeadGuid = IsDeadGuid
+_G.MarkDeadGuid = MarkDeadGuid
+_G.RefreshPlayerCache = RefreshPlayerCache
+_G.GetCachedPlayers = GetCachedPlayers
+_G.GetAnyActivePlayerGuid = GetAnyActivePlayerGuid
+_G.GetPartyLeaderGuid = GetPartyLeaderGuid
+_G.IsPlayerOrPartyMember = IsPlayerOrPartyMember
+_G.SafeGetItemEntity = SafeGetItemEntity
+_G.SafeGetCharacterEntity = SafeGetCharacterEntity
+_G.SafeGetGameObjectEntity = SafeGetGameObjectEntity
+_G.GetAnyTemplate = GetAnyTemplate
+_G.ApplyStatusSafe = ApplyStatusSafe
+_G.RemoveStatusSafe = RemoveStatusSafe
+_G.IsSneaking = IsSneaking
+_G.RestoreSneaking = RestoreSneaking
+_G.TryRestoreSneakOnce = TryRestoreSneakOnce
+_G.SetTheftCrimesEnabled = SetTheftCrimesEnabled
+_G.CrimeSuppress = CrimeSuppress
+_G.CrimeSuppressThrottled = CrimeSuppressThrottled
+_G.CrimeRestoreAll = CrimeRestoreAll
+_G.EnableAllCrimesEverywhere = EnableAllCrimesEverywhere
+_G.IsCharacterInCombat = IsCharacterInCombat
+_G.GetPartyLuckTable = GetPartyLuckTable
+_G.GetLuckyCharmLevel = GetLuckyCharmLevel
+_G.DoesLuckTableExist = DoesLuckTableExist
+_G.MatchesKeywordSet = MatchesKeywordSet
+_G.HasUseAction = HasUseAction
+_G.IsContainerLocked = IsContainerLocked
+_G.AutoLootNativeItem = AutoLoot.NativeItem
+_G.NOT_GOLD_CURRENCY_KEYWORDS = NOT_GOLD_CURRENCY_KEYWORDS
+
+AutoLoot.Log = Log
+AutoLoot.Short = Short
+AutoLoot.FlushLogToFile = FlushLogToFile
+AutoLoot.ScheduleCheck = ScheduleCheck
+AutoLoot.NormalizeGuid = NormalizeGuid
+AutoLoot.IsNullGuid = IsNullGuid
+AutoLoot.IsDeadGuid = IsDeadGuid
+AutoLoot.MarkDeadGuid = MarkDeadGuid
+AutoLoot.RefreshPlayerCache = RefreshPlayerCache
+AutoLoot.GetCachedPlayers = GetCachedPlayers
+AutoLoot.GetAnyActivePlayerGuid = GetAnyActivePlayerGuid
+AutoLoot.GetPartyLeaderGuid = GetPartyLeaderGuid
+AutoLoot.IsPlayerOrPartyMember = IsPlayerOrPartyMember
+AutoLoot.SafeGetItemEntity = SafeGetItemEntity
+AutoLoot.SafeGetCharacterEntity = SafeGetCharacterEntity
+AutoLoot.SafeGetGameObjectEntity = SafeGetGameObjectEntity
+AutoLoot.GetAnyTemplate = GetAnyTemplate
+AutoLoot.ApplyStatusSafe = ApplyStatusSafe
+AutoLoot.RemoveStatusSafe = RemoveStatusSafe
+AutoLoot.IsSneaking = IsSneaking
+AutoLoot.RestoreSneaking = RestoreSneaking
+AutoLoot.TryRestoreSneakOnce = TryRestoreSneakOnce
+AutoLoot.SetTheftCrimesEnabled = SetTheftCrimesEnabled
+AutoLoot.CrimeSuppress = CrimeSuppress
+AutoLoot.CrimeSuppressThrottled = CrimeSuppressThrottled
+AutoLoot.CrimeRestoreAll = CrimeRestoreAll
+AutoLoot.EnableAllCrimesEverywhere = EnableAllCrimesEverywhere
+AutoLoot.HasActiveLevel = HasActiveLevel
+AutoLoot.IsCharacterInCombat = IsCharacterInCombat
+AutoLoot.GetPartyLuckTable = GetPartyLuckTable
+AutoLoot.GetLuckyCharmLevel = GetLuckyCharmLevel
+AutoLoot.DoesLuckTableExist = DoesLuckTableExist
+AutoLoot.MatchesKeywordSet = MatchesKeywordSet
+AutoLoot.HasUseAction = HasUseAction
+AutoLoot.IsContainerLocked = IsContainerLocked
+AutoLoot.NOT_GOLD_CURRENCY_KEYWORDS = NOT_GOLD_CURRENCY_KEYWORDS
