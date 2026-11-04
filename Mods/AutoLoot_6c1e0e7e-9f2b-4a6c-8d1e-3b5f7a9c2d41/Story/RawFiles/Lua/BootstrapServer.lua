@@ -994,6 +994,41 @@ if Ext.RegisterConsoleCommand then
 		pcall(RunWaresAudit, true)
 	end)
 
+	-- Spawn a known readable book for testing the read/wares flow. The raw
+	-- server console has its own Lua state, so Osi.* calls typed there often
+	-- resolve against nil character globals; this runs inside the mod state and
+	-- resolves the party leader explicitly.
+	Ext.RegisterConsoleCommand("autoloot_givebook", function()
+		local target = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
+			or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
+		if not target or target == "" then
+			local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
+				or (_G.GetCachedPlayers and _G.GetCachedPlayers())
+				or {}
+			target = players[1]
+		end
+		if (not target or target == "") and Osi.CharacterGetHostCharacter then
+			target = Osi.CharacterGetHostCharacter()
+		end
+		local ok, result = pcall(function()
+			return Osi.ItemTemplateAddTo("BOOK_Book_A", target, 1, 0)
+		end)
+		local log = AutoLoot.Log or _G.Log or Ext.Utils.Print
+		log(
+			string.format(
+				"[AutoLoot][GIVEBOOK] template=BOOK_Book_A target=%s ok=%s result=%s",
+				tostring(target),
+				tostring(ok),
+				tostring(result)
+			)
+		)
+		if ok and target and target ~= "" then
+			pcall(function()
+				Osi.CharacterStatusText(target, "AutoLoot: test book added")
+			end)
+		end
+	end)
+
 	-- Test/support toggles. They change every cached party member, not just
 	-- the leader, so the share-party and mark-wares paths can be exercised
 	-- without raw Lua in the console.
