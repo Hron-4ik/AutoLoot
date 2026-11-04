@@ -377,7 +377,7 @@ end
 _G.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 AutoLoot.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 
-Log("=== v9.81-fixes67 SCRIPT LOADED ===")
+Log("=== v9.82-fixes68 SCRIPT LOADED ===")
 FlushLogToFile()
 
 local WorldReady = false
