@@ -353,7 +353,7 @@ end
 _G.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 AutoLoot.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 
-Log("=== v9.75-fixes61 SCRIPT LOADED ===")
+Log("=== v9.76-fixes62 SCRIPT LOADED ===")
 FlushLogToFile()
 
 local WorldReady = false
@@ -970,24 +970,27 @@ local function NativeItemGet(guidOrNetID)
 end
 
 local function NativeItemOwner(ent, guid)
+	-- Prefer the current container/holder. ItemGetOwner is the last character
+	-- owner and becomes stale when a bag is traded; the refresh must re-add the
+	-- item to the inventory that actually holds it now.
 	local owner = nil
 	if ent then
 		pcall(function()
-			owner = Osi.ItemGetOwner(ent)
+			owner = Osi.GetInventoryOwner(ent)
 		end)
 		if not owner or owner == "" then
 			pcall(function()
-				owner = Osi.GetInventoryOwner(ent)
+				owner = Osi.ItemGetOwner(ent)
 			end)
 		end
 	end
 	if (not owner or owner == "") and guid then
 		pcall(function()
-			owner = Osi.ItemGetOwner(guid)
+			owner = Osi.GetInventoryOwner(guid)
 		end)
 		if not owner or owner == "" then
 			pcall(function()
-				owner = Osi.GetInventoryOwner(guid)
+				owner = Osi.ItemGetOwner(guid)
 			end)
 		end
 	end

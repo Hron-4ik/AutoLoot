@@ -155,6 +155,41 @@ local function PartyHasLockpick(partyLeaderGuid)
 		end
 	end
 
+	local visited = {}
+	local function CheckLockpick(iguid, ownerGuid, depth)
+		if not iguid or iguid == "" or visited[iguid] then
+			return false
+		end
+		visited[iguid] = true
+		local it = SafeGetItemEntity(iguid)
+		if not it then
+			return false
+		end
+		local tmpl = tostring(
+			it.CurrentTemplate and it.CurrentTemplate.Id or it.RootTemplate and it.RootTemplate.Id or ""
+		):lower()
+		local stat = tostring(it.StatsId or (it.Stats and it.Stats.Name) or ""):lower()
+		if tmpl:find("lockpick", 1, true) or stat:find("lockpick", 1, true) then
+			return true, ownerGuid, false, iguid
+		end
+		if depth < 2 then
+			local isContainer = false
+			pcall(function()
+				isContainer = (Osi.ItemIsContainer(iguid) == 1)
+			end)
+			if isContainer then
+				local contents = GetContainerContents and GetContainerContents(iguid, false) or {}
+				for _, child in ipairs(contents) do
+					local found, fpg, fundead, fguid = CheckLockpick(child, ownerGuid, depth + 1)
+					if found then
+						return true, fpg, fundead, fguid
+					end
+				end
+			end
+		end
+		return false
+	end
+
 	for _, pg in ipairs(players) do
 		local ch = SafeGetCharacterEntity(pg)
 		if ch then
@@ -163,15 +198,9 @@ local function PartyHasLockpick(partyLeaderGuid)
 			end)
 			if ok and items then
 				for _, iguid in ipairs(items) do
-					local it = SafeGetItemEntity(iguid)
-					if it then
-						local tmpl = tostring(
-							it.CurrentTemplate and it.CurrentTemplate.Id or it.RootTemplate and it.RootTemplate.Id or ""
-						):lower()
-						local stat = tostring(it.StatsId or (it.Stats and it.Stats.Name) or ""):lower()
-						if tmpl:find("lockpick", 1, true) or stat:find("lockpick", 1, true) then
-							return true, pg, false, iguid
-						end
+					local found, fpg, fundead, fguid = CheckLockpick(iguid, pg, 1)
+					if found then
+						return true, fpg, fundead, fguid
 					end
 				end
 			end
@@ -197,8 +226,9 @@ end
 
 local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 	cfg = cfg or GetPlayerConfig(charGuid)
-	-- Locked containers must NEVER be unlocked/looted automatically in Normal mode! Only in Steal mode!
-	if mode ~= MODE_STEAL then
+	-- Locked containers are only opened automatically in Steal mode, unless
+	-- the player explicitly enabled UNLOCK_IN_NORMAL_MODE in the settings book.
+	if mode ~= MODE_STEAL and not (cfg and cfg.UNLOCK_IN_NORMAL_MODE == true) then
 		return false
 	end
 
@@ -251,6 +281,17 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 		end)
 	end
 
+	local function VerifyUnlocked(g)
+		local locked = nil
+		pcall(function()
+			locked = Osi.ItemIsLocked(g)
+		end)
+		if locked ~= nil then
+			return locked == 0
+		end
+		return not IsContainerLocked(g)
+	end
+
 	-- 1. Key check
 	if keyName ~= "" and PartyHasKey(charGuid, keyName) then
 		Log("[AutoLoot] Unlocking container " .. tostring(workGuid) .. " with matching key: " .. keyName)
@@ -264,6 +305,10 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 				Osi.ItemOpen(norm)
 			end
 		end)
+		if not VerifyUnlocked(workGuid) then
+			Log("[AutoLoot] Key unlock did not take effect for " .. tostring(workGuid))
+			return false
+		end
 		AutoLoot.UnlockedContainers[workGuid] = true
 		if norm and norm ~= workGuid then
 			AutoLoot.UnlockedContainers[norm] = true
@@ -323,6 +368,12 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 			Osi.ItemOpen(norm)
 		end
 	end)
+	if not VerifyUnlocked(workGuid) then
+		-- The engine refused the unlock. Keep the lockpick: destroying it here
+		-- was a silent item loss on quest/oddly-locked containers.
+		Log("[AutoLoot] Lockpick attempt did not unlock " .. tostring(workGuid) .. "; pick kept.")
+		return false
+	end
 	AutoLoot.UnlockedContainers[workGuid] = true
 	if norm and norm ~= workGuid then
 		AutoLoot.UnlockedContainers[norm] = true

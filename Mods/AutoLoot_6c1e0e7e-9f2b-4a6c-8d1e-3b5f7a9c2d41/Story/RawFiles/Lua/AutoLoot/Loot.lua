@@ -3,7 +3,7 @@
 
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
-AutoLoot.LootBuild = "2026-11-04-fixes61"
+AutoLoot.LootBuild = "2026-11-04-fixes62"
 if Ext and Ext.Utils and Ext.Utils.Print then
 	Ext.Utils.Print("[AutoLoot] Loot module build: " .. AutoLoot.LootBuild)
 end
@@ -6252,6 +6252,14 @@ local function AddGoldToCharacter(charGuid, amount)
 		return false
 	end
 	local targetChar = GetBestTreasurer(charGuid) or charGuid
+	local function GetGold(g)
+		local v = 0
+		pcall(function()
+			v = Osi.CharacterGetGold(g) or 0
+		end)
+		return v
+	end
+	local before = GetGold(targetChar)
 	local ok = pcall(function()
 		Osi.CharacterAddGold(targetChar, amount)
 	end)
@@ -6264,11 +6272,14 @@ local function AddGoldToCharacter(charGuid, amount)
 		end
 	end
 	if not ok then
-		pcall(function()
+		ok = pcall(function()
 			Osi.PartyAddGold(targetChar, amount)
 		end)
 	end
-	return true
+	-- A successful pcall is not proof that gold was credited. Verify the
+	-- character's purse actually increased so the caller never deletes a pile
+	-- it did not pay for.
+	return ok and (GetGold(targetChar) > before)
 end
 
 local function MarkItemPickedUp(itemGuid)
@@ -6565,13 +6576,26 @@ local function ClearItemWaresState(itemGuid, reason)
 
 	local ent = SafeGetItemEntity(norm)
 	local native = AutoLoot.NativeItem or _G.AutoLootNativeItem
-	if native and type(native.SetMarkedAsWares) == "function" then
+	-- The native refresh removes/re-adds the item through ItemToInventory. For
+	-- a bag that detaches the container and spills its whole contents, so never
+	-- run it on a container. Clearing only the flags/tag is safe.
+	local isContainer = false
+	pcall(function()
+		isContainer = (Osi.ItemIsContainer(norm) == 1)
+			or (Osi.ItemIsContainer(itemGuid) == 1)
+			or (IsContainerLike and IsContainerLike(norm) == true)
+			or (IsValidBagContainer and IsValidBagContainer(norm) == true)
+	end)
+	if not isContainer and native and type(native.SetMarkedAsWares) == "function" then
 		pcall(native.SetMarkedAsWares, ent or norm, false)
 	else
 		if ent then
 			pcall(function()
 				ent.DontAddToHotbar = false
 				ent.ForceClientSync = true
+				if isContainer then
+					ent.InPartyInventory = true
+				end
 			end)
 		end
 		pcall(function()
@@ -6597,10 +6621,19 @@ end
 -- settings (party sharing) are read from the actual character rather than a
 -- container GUID that would fall back to default settings.
 local function ResolveWaresOwner(itemGuid)
+	-- Current containment must win over ItemGetOwner: the latter is only the
+	-- last character that owned the item and is stale for items inside a bag
+	-- traded to another player. Using it for authorization lets one player pull
+	-- items out of another player's bag.
 	local owner = nil
 	pcall(function()
-		owner = Osi.ItemGetOwner(itemGuid) or Osi.GetInventoryOwner(itemGuid)
+		owner = Osi.GetInventoryOwner(itemGuid)
 	end)
+	if not owner or owner == "" then
+		pcall(function()
+			owner = Osi.ItemGetOwner(itemGuid)
+		end)
+	end
 	local norm = NormalizeGuid(owner)
 	if not norm or norm == "" then
 		return owner
@@ -6618,8 +6651,13 @@ local function ResolveWaresOwner(itemGuid)
 		end
 		local parent = nil
 		pcall(function()
-			parent = Osi.GetInventoryOwner(current) or Osi.ItemGetOwner(current)
+			parent = Osi.GetInventoryOwner(current)
 		end)
+		if not parent or parent == "" then
+			pcall(function()
+				parent = Osi.ItemGetOwner(current)
+			end)
+		end
 		local normParent = NormalizeGuid(parent)
 		if not normParent or normParent == "" or normParent == current then
 			break
@@ -6829,11 +6867,30 @@ local function TransferAllWaresToTreasurer()
 		return
 	end
 
+	-- Disarmed means disarmed. The background wares pass must not mark or move
+	-- anything before the player explicitly toggles a mode after loading.
+	if AutoLoot.CollectionArmed ~= true then
+		return
+	end
+
 	local players = (GetCachedPlayers and GetCachedPlayers())
 		or (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
 		or (_G.GetCachedPlayers and _G.GetCachedPlayers())
 		or {}
 	if not players or #players <= 1 then
+		return
+	end
+
+	local anyActiveMode = false
+	for _, p in ipairs(players) do
+		local nP = NormalizeGuid(p) or p
+		local mode = AutoLoot.State[p] or AutoLoot.State[nP] or 0
+		if mode ~= 0 then
+			anyActiveMode = true
+			break
+		end
+	end
+	if not anyActiveMode then
 		return
 	end
 
@@ -7127,6 +7184,12 @@ local function AutoMarkSelectedJunkAsWares(itemGuid, charGuid, sIdLower, tmplLow
 		return false, nil
 	end
 
+	-- Basic arrows are ammunition, not vendor junk. Auto-selling an archer's
+	-- only stack left ranged characters unable to attack.
+	if kind == "arrow" then
+		return false, nil
+	end
+
 	-- Quest/story wall art must never be force-marked as wares. The Passion of
 	-- Lucian is protected by name as well as by the story flag because some
 	-- placements do not set Osi.ItemIsStoryItem.
@@ -7298,12 +7361,43 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 			amount = goldAfter - goldBefore
 			Log(string.format("Gold collected via ItemToInventory: %d coins for %s", amount, Short(treasurer)))
 		else
-			if AddGoldToCharacter(treasurer, amount) then
-				pcall(function()
+			-- If a previous pass credited this pile but failed to remove it, do
+			-- not credit it a second time: only retry the removal.
+			AutoLoot.CreditedGold = AutoLoot.CreditedGold or {}
+			local alreadyCredited = AutoLoot.CreditedGold[itemGuid]
+			if alreadyCredited then
+				local removed = pcall(function()
 					Osi.ItemRemove(itemGuid)
 				end)
-				collected = true
-				Log(string.format("Gold collected via AddGoldToCharacter: %d coins for %s", amount, Short(treasurer)))
+				if removed then
+					AutoLoot.CreditedGold[itemGuid] = nil
+					collected = true
+				end
+			elseif AddGoldToCharacter(treasurer, amount) then
+				local goldAfterAdd = goldBefore
+				pcall(function()
+					goldAfterAdd = Osi.CharacterGetGold(treasurer) or goldBefore
+				end)
+				if goldAfterAdd > goldBefore then
+					amount = goldAfterAdd - goldBefore
+					local removed = pcall(function()
+						Osi.ItemRemove(itemGuid)
+					end)
+					if removed then
+						collected = true
+						Log(
+							string.format(
+								"Gold collected via AddGoldToCharacter: %d coins for %s",
+								amount,
+								Short(treasurer)
+							)
+						)
+					else
+						-- The money is already in the purse. Remember it so the
+						-- next scan retries only the removal.
+						AutoLoot.CreditedGold[itemGuid] = amount
+					end
+				end
 			end
 		end
 
@@ -8444,9 +8538,15 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid)
 			local reason = GetHiddenNpcReason(sid, tmpl, g)
 			if reason then
 				matched = matched + 1
-				local story, key, container, destroyed = false, false, false, false
+				local story, key, container, destroyed, equipped = false, false, false, false, false
 				pcall(function()
 					story = (Osi.ItemIsStoryItem(g) == 1)
+				end)
+				pcall(function()
+					if Osi.ItemIsEquipable and Osi.ItemIsEquipable(g) == 1 then
+						local slot = Osi.ItemGetEquippedSlot(g)
+						equipped = (slot ~= nil and slot >= 0 and slot <= 14)
+					end
 				end)
 				pcall(function()
 					key = (Osi.ItemIsKey(g) == 1)
@@ -8457,7 +8557,7 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid)
 				pcall(function()
 					destroyed = (Osi.ItemIsDestroyed(g) == 1)
 				end)
-				if story or key or container or destroyed then
+				if story or key or container or destroyed or equipped then
 					kept = kept + 1
 					Log(
 						"[AutoLoot][HIDDEN] kept "
@@ -8567,11 +8667,36 @@ local function IsStoryContainer(itemGuid)
 	return story
 end
 
+-- A container inside another party member's inventory belongs to that player.
+-- Do not silently empty a co-op partner's bag just because someone else opened
+-- the same container or because the event lost its opener.
+local function IsContainerOwnedByOtherPartyMember(cg, g)
+	if not cg or cg == "" or not g or g == "" then
+		return false
+	end
+	local owner = nil
+	pcall(function()
+		owner = Osi.GetInventoryOwner(cg)
+	end)
+	local normOwner = NormalizeGuid(owner)
+	local normG = NormalizeGuid(g)
+	if not normOwner or normOwner == "" then
+		return false
+	end
+	if normG and normOwner == normG then
+		return false
+	end
+	return (IsPlayerOrPartyMember and IsPlayerOrPartyMember(normOwner)) == true
+end
+
 local function ExtractFromContainer(cg, g, mode, cfg)
 	if IsProtectedContainer(cg) then
 		return 0
 	end
 	if IsStoryContainer(cg) then
+		return 0
+	end
+	if IsContainerOwnedByOtherPartyMember(cg, g) then
 		return 0
 	end
 	local normCg = NormalizeGuid(cg)
@@ -9002,6 +9127,9 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 	if IsStoryContainer(guid) or (workGuid and workGuid ~= guid and IsStoryContainer(workGuid)) then
 		return 0
 	end
+	if IsContainerOwnedByOtherPartyMember(workGuid or guid, charGuid) then
+		return 0
+	end
 
 	if mode ~= MODE_STEAL and IsItemForbiddenInNormalMode(workGuid, charGuid) then
 		DebugLog(
@@ -9066,9 +9194,8 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 	local isLocked = IsContainerLocked(guid) or (workGuid and IsContainerLocked(workGuid))
 	local justUnlocked = false
 	if isLocked then
-		if mode ~= MODE_STEAL then
-			return 0 -- Locked containers must ONLY be unlocked and looted in STEAL mode!
-		end
+		-- CanUnlockContainer enforces STEAL mode or the explicit
+		-- UNLOCK_IN_NORMAL_MODE setting; do not duplicate that policy here.
 		local unlocked = CanUnlockContainer(workGuid or guid, charGuid, mode, cfg)
 		if not unlocked then
 			return 0 -- Container is locked and cannot be unlocked; DO NOT LOOT!
@@ -9161,7 +9288,7 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 	return extracted
 end
 
-local function OnContainerOpenedDelayed(cg)
+local function OnContainerOpenedDelayed(cg, opener)
 	if AutoLoot.CollectionArmed ~= true then
 		return 0
 	end
@@ -9171,8 +9298,14 @@ local function OnContainerOpenedDelayed(cg)
 	if IsStoryContainer(cg) then
 		return 0
 	end
-	local g = GetAnyActivePlayerGuid()
-	if not g then
+	local g = opener
+	if not g or g == "" or tostring(g):lower() == "s_player" then
+		g = GetAnyActivePlayerGuid()
+	end
+	if not g or not (IsPlayerOrPartyMember and IsPlayerOrPartyMember(g)) then
+		return 0
+	end
+	if IsContainerOwnedByOtherPartyMember(cg, g) then
 		return 0
 	end
 	local mode = AutoLoot.State[g] or MODE_OFF
@@ -9236,8 +9369,26 @@ local function OnContainerOpenedDelayed(cg)
 	return extracted
 end
 
-local function OnContainerOpened(cg)
+local function IsMultiplayerSession()
+	local mp = false
+	pcall(function()
+		if type(Ext.IsMultiplayer) == "function" then
+			mp = Ext.IsMultiplayer() == true
+		end
+	end)
+	return mp
+end
+
+local function OnContainerOpened(cg, opener)
 	if not cg or cg == "" then
+		return
+	end
+	if AutoLoot.CollectionArmed ~= true then
+		return
+	end
+	if (not opener or opener == "") and IsMultiplayerSession() then
+		-- ItemOpened carries no opener. In co-op we cannot know whose container
+		-- this is; let the player loot it manually instead of guessing.
 		return
 	end
 	if IsProtectedContainer(cg) then
@@ -9278,20 +9429,21 @@ local function OnContainerOpened(cg)
 			if IsProtectedContainer(cg) then
 				return
 			end
-			OnContainerOpenedDelayed(cg)
+			OnContainerOpenedDelayed(cg, opener)
 		end)
 	end
 end
 
 Ext.Osiris.RegisterListener("ItemOpened", 1, "after", function(g)
-	OnContainerOpened(g)
+	-- No opener in this event. OnContainerOpened ignores it in multiplayer.
+	OnContainerOpened(g, nil)
 end)
 Ext.Osiris.RegisterListener("ItemTemplateOpening", 3, "after", function(tmpl, item, char)
-	OnContainerOpened(item)
+	OnContainerOpened(item, char)
 end)
 Ext.Osiris.RegisterListener("CharacterUsedItem", 2, "after", function(char, item)
 	if IsContainerLike(item) then
-		OnContainerOpened(item)
+		OnContainerOpened(item, char)
 	end
 end)
 -- ItemUnLock is an Osiris call, not an event; handled via CanUnlockContainer / ItemOpened

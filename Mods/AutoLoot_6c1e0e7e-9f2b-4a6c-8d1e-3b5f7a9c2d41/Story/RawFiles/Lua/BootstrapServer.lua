@@ -351,6 +351,24 @@ local function ResetCollectionArm()
 			AutoLoot.OpenedContainers[g] = nil
 		end
 	end
+	-- Wares marks and character modes are also save-scoped. Clear them here so
+	-- a GUID reused by another save cannot keep an item in the For Sale tab or
+	-- make the first toggle behave as if the aura were still active.
+	if AutoLoot.State then
+		for g in pairs(AutoLoot.State) do
+			AutoLoot.State[g] = 0
+		end
+	end
+	if AutoLoot.MarkedWares then
+		for g in pairs(AutoLoot.MarkedWares) do
+			AutoLoot.MarkedWares[g] = nil
+		end
+	end
+	if AutoLoot.CreditedGold then
+		for g in pairs(AutoLoot.CreditedGold) do
+			AutoLoot.CreditedGold[g] = nil
+		end
+	end
 end
 
 -- Console commands are server-authoritative. A client-side console must not be
@@ -1470,6 +1488,12 @@ local function UserKey(value)
 	if s == "" or s == "0" or s == "nil" or s == "userdata: NULL" then
 		return nil
 	end
+	local n = tonumber(value)
+	-- -65536 is the engine sentinel for "no user assigned". A missing/unknown
+	-- sender must never be promoted to host.
+	if n ~= nil and (n <= 0 or n == -65536) then
+		return nil
+	end
 	return s
 end
 
@@ -1491,6 +1515,18 @@ local function ReadCharacterUserId(charGuid)
 		end)
 	end
 	return uid
+end
+
+local function IsSinglePlayerSession()
+	local single = false
+	pcall(function()
+		if type(Ext.IsMultiplayer) == "function" then
+			single = not Ext.IsMultiplayer()
+		elseif Osi.GetUserCount then
+			single = (Osi.GetUserCount() <= 1)
+		end
+	end)
+	return single
 end
 
 local function ResolveSenderContext(userId)
@@ -1536,16 +1572,12 @@ local function ResolveSenderContext(userId)
 		end
 	end
 
-	local distinctUsers = 0
-	for _ in pairs(userIds) do
-		distinctUsers = distinctUsers + 1
-	end
-	local localSinglePlayer = (not uidKey) and (not hostKey or distinctUsers <= 1)
 	if uidKey and hostKey and uidKey == hostKey then
 		ctx.isHost = true
 		ctx.primary = ctx.primary or host
-	elseif localSinglePlayer then
-		-- Single-player/local client: the host owns every party character.
+	elseif (not uidKey) and IsSinglePlayerSession() then
+		-- Single-player/local client only. Never infer host merely because a
+		-- sender id is missing in a multiplayer session.
 		ctx.isHost = true
 		ctx.primary = host
 	end
@@ -1562,6 +1594,15 @@ end
 local function IsAuthorizedItemForContext(itemGuid, ctx)
 	if not itemGuid or itemGuid == "" or not ctx then
 		return false, "no_context"
+	end
+	-- Authorization is about the item's CURRENT holder, not its historical
+	-- character owner. A ground item is not eligible for a wares transfer.
+	local current = nil
+	pcall(function()
+		current = Osi.GetInventoryOwner(itemGuid)
+	end)
+	if not current or current == "" then
+		return false, "not_in_inventory"
 	end
 	local owner = nil
 	pcall(function()
@@ -1629,8 +1670,10 @@ local function RegisterAuthNetListener(channel, handler)
 		return
 	end
 	if Ext.RegisterNetListener then
-		Ext.RegisterNetListener(channel, function(_, payload)
-			local ok, err = pcall(handler, tostring(payload or ""), nil)
+		-- Script Extender passes the sender user id as the third argument;
+		-- discarding it would make every fallback request anonymous.
+		Ext.RegisterNetListener(channel, function(_, payload, userId)
+			local ok, err = pcall(handler, tostring(payload or ""), userId)
 			if not ok then
 				Log("[AutoLoot][NET] " .. channel .. " error: " .. tostring(err))
 			end
@@ -1672,13 +1715,13 @@ local function OnClientLanguageReceived(payload, userId)
 		Log("[AutoLoot][NET] rejected oversized language payload")
 		return
 	end
+	if not AllowNetRequest(userId, "language", 20, 5000) then
+		Log("[AutoLoot][NET] language report rate limited")
+		return
+	end
 	local ctx = ResolveSenderContext(userId)
 	if not ctx then
 		Log("[AutoLoot][NET] rejected language report from unknown user")
-		return
-	end
-	if not AllowNetRequest(ctx.userId, "language", 20, 5000) then
-		Log("[AutoLoot][NET] language report rate limited")
 		return
 	end
 
@@ -1690,7 +1733,7 @@ local function OnClientLanguageReceived(payload, userId)
 				return
 			end
 		end
-		Log("[AutoLoot][NET] rejected language spoof for " .. tostring(token))
+		Log("[AutoLoot][NET] rejected language spoof for " .. Short(tostring(token)))
 		return
 	end
 
@@ -2267,8 +2310,18 @@ local function HandleToggleWares(payloadStr, userId)
 		Log("[AutoLoot][NET] rejected oversized ToggleWares payload")
 		return
 	end
+	-- Charge the sender before parsing/auth. This path previously performed
+	-- several Osiris calls per entry before the limiter was touched.
+	if not AllowNetRequest(userId, "toggle_wares", 20, 5000) then
+		Log("[AutoLoot][NET] ToggleWares rate limited")
+		return
+	end
 	local ok, payload = pcall(Ext.Json.Parse, payloadStr)
 	if not ok or type(payload) ~= "table" or type(payload.ItemNetIDs) ~= "table" then
+		return
+	end
+	if #payload.ItemNetIDs > 50 then
+		Log("[AutoLoot][NET] rejected ToggleWares list larger than 50")
 		return
 	end
 	local ctx = ResolveSenderContext(userId)
@@ -2285,47 +2338,57 @@ local function HandleToggleWares(payloadStr, userId)
 			Log("[AutoLoot][NET] ToggleWares list capped at " .. tostring(limit))
 			break
 		end
-		local guid, it = ResolveNetItem({ NetID = netId })
-		if guid then
-			local authorized, owner = IsAuthorizedItemForContext(guid, ctx)
-			if authorized then
-				if not AllowNetRequest(ctx.userId, "toggle_wares", 20, 5000) then
-					Log("[AutoLoot][NET] ToggleWares rate limited")
-					break
-				end
-				if mark then
-					local marked = false
-					if AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(guid) then
-						marked = true
+		if type(netId) ~= "number" and type(netId) ~= "string" then
+			-- ignore malformed entries instead of letting them reach the entity API
+		else
+			local guid, it = ResolveNetItem({ NetID = netId })
+			if guid then
+				local authorized, owner = IsAuthorizedItemForContext(guid, ctx)
+				if authorized then
+					if mark then
+						local marked = false
+						if AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(guid) then
+							marked = true
+						else
+							local markFn = AutoLoot.MarkItemAsWares or _G.MarkItemAsWares
+							if markFn then
+								local okMark, result = pcall(markFn, guid, owner, it)
+								marked = okMark and result == true
+							end
+						end
+						if marked then
+							local fn = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
+							if fn then
+								pcall(fn, guid)
+							end
+						end
 					else
-						local markFn = AutoLoot.MarkItemAsWares or _G.MarkItemAsWares
-						if markFn then
-							local okMark, result = pcall(markFn, guid, owner, it)
-							marked = okMark and result == true
+						-- The unmark path also mutates the item (native wares
+						-- refresh), so it must honour the same protection rules.
+						local protectedUnmark = false
+						local protFn = AutoLoot.IsProtectedFromWaresTransfer or _G.IsProtectedFromWaresTransfer
+						if protFn then
+							local okProt, isProt = pcall(protFn, guid)
+							protectedUnmark = okProt and isProt == true
+						end
+						if not protectedUnmark then
+							local clearFn = AutoLoot.ClearItemWaresState or _G.ClearItemWaresState
+							if clearFn then
+								pcall(clearFn, guid, "net-unmark")
+							end
 						end
 					end
-					if marked then
-						local fn = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
-						if fn then
-							pcall(fn, guid)
-						end
-					end
+					processed = processed + 1
 				else
-					local clearFn = AutoLoot.ClearItemWaresState or _G.ClearItemWaresState
-					if clearFn then
-						pcall(clearFn, guid, "net-unmark")
-					end
-				end
-				processed = processed + 1
-			else
-				Log(
-					string.format(
-						"[AutoLoot][NET] ToggleWares rejected %s for user %s: %s",
-						Short(guid),
-						tostring(ctx.userId),
-						tostring(owner)
+					Log(
+						string.format(
+							"[AutoLoot][NET] ToggleWares rejected %s for user %s: %s",
+							Short(guid),
+							tostring(ctx.userId),
+							tostring(owner)
+						)
 					)
-				)
+				end
 			end
 		end
 	end
@@ -2337,6 +2400,11 @@ local function HandleWaresTransferRequest(payloadStr, userId)
 	payloadStr = tostring(payloadStr or "")
 	if #payloadStr > 4096 then
 		Log("[AutoLoot][NET] rejected oversized wares transfer payload")
+		return
+	end
+	-- Charge before JSON parsing, protection probes and sender resolution.
+	if not AllowNetRequest(userId, "wares_transfer", 10, 5000) then
+		Log("[AutoLoot][NET] wares transfer rate limited")
 		return
 	end
 	local ok, payload = pcall(Ext.Json.Parse, payloadStr)
@@ -2376,11 +2444,6 @@ local function HandleWaresTransferRequest(payloadStr, userId)
 		)
 		return
 	end
-	if not AllowNetRequest(ctx.userId, "wares_transfer", 10, 5000) then
-		Log("[AutoLoot][NET] wares transfer rate limited for user " .. tostring(ctx.userId))
-		return
-	end
-
 	local moved = false
 	local alreadyMarked = (AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(guid)) or false
 	if alreadyMarked then
@@ -2410,7 +2473,7 @@ RegisterAuthNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", Hand
 RegisterAuthNetListener("AutoLoot_RequestWaresTransfer", HandleWaresTransferRequest)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.75-fixes61 INIT COMPLETE ===")
+initLog("=== v9.76-fixes62 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- InventoryMultiSelect net listener. Poll the party inventory so a single
@@ -2972,6 +3035,15 @@ local function HandleBookRead(char, itemGuid)
 		isReadable = _G.IsReadableBookOrNote(itemGuid)
 	end
 	if not isReadable then
+		return
+	end
+
+	-- Reading a book must not mark or move it while collection is paused after
+	-- a load, or while the reader has AutoLoot switched off.
+	local readerNorm = NormalizeGuid(char) or char
+	local readerMode = AutoLoot.State[char] or AutoLoot.State[readerNorm] or 0
+	if AutoLoot.CollectionArmed ~= true or readerMode == 0 then
+		Log("[AutoLoot] Book read ignored: auto-collection is disarmed or off")
 		return
 	end
 
