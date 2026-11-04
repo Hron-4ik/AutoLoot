@@ -1066,20 +1066,57 @@ local function RunWaresAudit(fix)
 end
 
 if Ext.RegisterConsoleCommand then
+	-- Console diagnostics must stay visible in release builds where DEBUG is
+	-- off. Temporarily force debug output for the duration of the command,
+	-- then restore the configured value.
+	local function RunWithDebugOutput(fn)
+		local oldDebug = CONFIG and CONFIG.DEBUG
+		if CONFIG then
+			CONFIG.DEBUG = true
+		end
+		local ok, err = pcall(fn)
+		if CONFIG then
+			CONFIG.DEBUG = oldDebug
+		end
+		if not ok then
+			Log("[AutoLoot] console command failed: " .. tostring(err), true)
+		end
+	end
+
 	RegisterServerConsoleCommand("autoloot_explain", function()
-		pcall(ExplainLastRoute)
+		RunWithDebugOutput(ExplainLastRoute)
 	end)
 	RegisterServerConsoleCommand("autoloot_status", function()
-		pcall(RunAutoLootDiagnostics, false)
+		RunWithDebugOutput(function()
+			RunAutoLootDiagnostics(false)
+		end)
 	end)
 	RegisterServerConsoleCommand("autoloot_selftest", function()
-		pcall(RunAutoLootDiagnostics, true)
+		RunWithDebugOutput(function()
+			RunAutoLootDiagnostics(true)
+		end)
 	end)
 	RegisterServerConsoleCommand("autoloot_wares", function()
-		pcall(RunWaresAudit, false)
+		RunWithDebugOutput(function()
+			RunWaresAudit(false)
+		end)
 	end)
 	RegisterServerConsoleCommand("autoloot_fix_wares", function()
-		pcall(RunWaresAudit, true)
+		RunWithDebugOutput(function()
+			RunWaresAudit(true)
+		end)
+	end)
+	RegisterServerConsoleCommand("autoloot_debug_on", function()
+		if CONFIG then
+			CONFIG.DEBUG = true
+		end
+		Log("[AutoLoot] debug logging enabled", true)
+	end)
+	RegisterServerConsoleCommand("autoloot_debug_off", function()
+		if CONFIG then
+			CONFIG.DEBUG = false
+		end
+		Log("[AutoLoot] debug logging disabled", true)
 	end)
 
 	-- Test/support toggles. They change every cached party member, not just
@@ -2598,7 +2635,7 @@ RegisterAuthNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", Hand
 RegisterAuthNetListener("AutoLoot_RequestWaresTransfer", HandleWaresTransferRequest)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.101-fixes87 INIT COMPLETE ===")
+initLog("=== v9.102-fixes88 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- Pickup-only mode: wares are marked and transferred when the item is picked

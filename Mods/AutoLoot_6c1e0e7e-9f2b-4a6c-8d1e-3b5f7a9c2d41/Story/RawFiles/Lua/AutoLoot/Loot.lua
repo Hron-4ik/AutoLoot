@@ -3,7 +3,7 @@
 
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
-AutoLoot.LootBuild = "2026-11-04-fixes87"
+AutoLoot.LootBuild = "2026-11-04-fixes88"
 if Ext and Ext.Utils and Ext.Utils.Print then
 	Ext.Utils.Print("[AutoLoot] Loot module build: " .. AutoLoot.LootBuild)
 end
@@ -7139,6 +7139,12 @@ local function AutoMarkSelectedJunkAsWares(itemGuid, charGuid, sIdLower, tmplLow
 	end
 	local cfg = GetPlayerConfig(charGuid)
 	if cfg and cfg.AUTO_WARES_SELECTED_JUNK == false then
+		return false, nil
+	end
+	-- MARK_JUNK_AS_WARES is the master switch shown on the main book page.
+	-- Keep the specialized auto-wares pass behind it so turning the main
+	-- toggle off really stops all automatic wares marking.
+	if cfg and cfg.MARK_JUNK_AS_WARES == false then
 		return false, nil
 	end
 	local rules = AutoLoot.ItemRules
