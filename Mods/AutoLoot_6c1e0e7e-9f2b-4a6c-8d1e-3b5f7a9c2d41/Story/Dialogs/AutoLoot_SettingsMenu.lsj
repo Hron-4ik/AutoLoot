@@ -36,7 +36,7 @@
                                 },
                                 "constructor": {
                                     "type": 22,
-                                    "value": "TagQuestion"
+                                    "value": "TagGreeting"
                                 },
                                 "speaker": {
                                     "type": 4,
@@ -60,97 +60,7 @@
                                             {
                                                 "UUID": {
                                                     "type": 22,
-                                                    "value": "a3af81b3-q-rad-main-0000-000000000005"
-                                                }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "6e63e003-6795-4530-987e-d6d794033f09"
-                                                }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "a3af81b3-q-ground-main-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "a3af81b3-q-ground-main-current-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "3beca5de-2c9d-408a-9890-32ee6613ce42"
-                                                }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "a3af81b3-q-merchant-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-adv-BagSorting-main-off-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-adv-BagSorting-main-on-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-adv-menu-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "9d07bd84-c175-495a-8b1b-1afd75b9d57e"
+                                                    "value": "autoloot-main-menu-answer-0000-000000000001"
                                                 }
                                             }
                                         ]
@@ -36668,7 +36578,7 @@
                                 },
                                 "constructor": {
                                     "type": 22,
-                                    "value": "TagQuestion"
+                                    "value": "TagAnswer"
                                 },
                                 "speaker": {
                                     "type": 4,
@@ -37164,6 +37074,230 @@
                                     "type": 6,
                                     "value": -1
                                 }
+                            },
+                            {
+                                "UUID": {
+                                    "type": 22,
+                                    "value": "autoloot-main-menu-answer-0000-000000000001"
+                                },
+                                "constructor": {
+                                    "type": 22,
+                                    "value": "TagAnswer"
+                                },
+                                "speaker": {
+                                    "type": 4,
+                                    "value": 0
+                                },
+                                "stub": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "addressedspeaker": {
+                                    "type": 4,
+                                    "value": -1
+                                },
+                                "children": [
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "a3af81b3-q-rad-main-0000-000000000005"
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "6e63e003-6795-4530-987e-d6d794033f09"
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "a3af81b3-q-ground-main-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "a3af81b3-q-ground-main-current-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "3beca5de-2c9d-408a-9890-32ee6613ce42"
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "a3af81b3-q-merchant-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-adv-BagSorting-main-off-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-adv-BagSorting-main-on-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-adv-menu-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "9d07bd84-c175-495a-8b1b-1afd75b9d57e"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "GameData": [
+                                    {
+                                        "CameraTarget": {
+                                            "type": 4,
+                                            "value": -1
+                                        },
+                                        "CustomMovie": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "Emotion": {
+                                            "type": 23,
+                                            "value": "Default"
+                                        },
+                                        "ExtraWaitTime": {
+                                            "type": 4,
+                                            "value": 0
+                                        },
+                                        "SoundEvent": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "AiPersonalities": [
+                                            {}
+                                        ],
+                                        "MusicInstrumentSounds": [
+                                            {}
+                                        ],
+                                        "OriginSound": [
+                                            {}
+                                        ]
+                                    }
+                                ],
+                                "ShowOnce": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "Tags": [
+                                    {}
+                                ],
+                                "exclusive": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "optional": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "transitionmode": {
+                                    "type": 1,
+                                    "value": 0
+                                },
+                                "waittime": {
+                                    "type": 6,
+                                    "value": -1
+                                },
+                                "TaggedTexts": [
+                                    {
+                                        "TaggedText": [
+                                            {
+                                                "HasTagRule": {
+                                                    "type": 19,
+                                                    "value": true
+                                                },
+                                                "RuleGroup": [
+                                                    {
+                                                        "TagCombineOp": {
+                                                            "type": 1,
+                                                            "value": 0
+                                                        },
+                                                        "Rules": [
+                                                            {}
+                                                        ]
+                                                    }
+                                                ],
+                                                "TagTexts": [
+                                                    {
+                                                        "TagText": [
+                                                            {
+                                                                "TagText": {
+                                                                    "type": 28,
+                                                                    "value": "[AutoLoot] Settings",
+                                                                    "handle": "hAutoLootTitle"
+                                                                },
+                                                                "stub": {
+                                                                    "type": 19,
+                                                                    "value": true
+                                                                }
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
                             }
                         ]
                     }
