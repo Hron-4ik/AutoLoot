@@ -6661,6 +6661,17 @@ local function TransferWaresItemToTreasurer(itemGuid, force)
 		end
 		return false
 	end
+	-- Server-side authority: only items that carry an actual wares mark may be
+	-- moved. The client flag alone is not trusted; callers that accept a client
+	-- request mark the item first via MarkItemAsWares.
+	if not force then
+		local marked = (AutoLoot.MarkedWares and (AutoLoot.MarkedWares[norm] or AutoLoot.MarkedWares[itemGuid]))
+			or (AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(norm))
+		if not marked then
+			Log("[AutoLoot] Wares transfer skipped (not marked): " .. Short(norm))
+			return false
+		end
+	end
 	-- When explicitly transferring wares to trader, clear manual lock
 	if AutoLoot.ManualPlayerItems then
 		AutoLoot.ManualPlayerItems[norm] = nil
