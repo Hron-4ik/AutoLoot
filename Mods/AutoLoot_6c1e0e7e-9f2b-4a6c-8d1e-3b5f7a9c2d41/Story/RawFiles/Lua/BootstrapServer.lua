@@ -353,11 +353,26 @@ local function ResetCollectionArm()
 	end
 end
 
+-- Console commands are server-authoritative. A client-side console must not be
+-- able to delete or move party items, or change every player's settings.
+local function RegisterServerConsoleCommand(name, fn)
+	if type(Ext.IsServer) == "function" then
+		local ok, isServer = pcall(Ext.IsServer)
+		if ok and isServer == false then
+			Log("[AutoLoot] Refusing server-only console command outside server: " .. tostring(name))
+			return
+		end
+	end
+	if Ext.RegisterConsoleCommand then
+		Ext.RegisterConsoleCommand(name, fn)
+	end
+end
+
 -- Inventory sorting is manual only. Do not schedule SortPartyInventories or the
 -- legacy food sweep from load/region events; the player triggers it explicitly
 -- from the settings dialog (AutoLoot_SortNow).
 if Ext.RegisterConsoleCommand then
-	Ext.RegisterConsoleCommand("autoloot_sort", function()
+	RegisterServerConsoleCommand("autoloot_sort", function()
 		local host = nil
 		pcall(function()
 			host = Osi.GetHostCharacter()
@@ -373,7 +388,7 @@ if Ext.RegisterConsoleCommand then
 
 	-- Read-only overload report. Prints the same numbers the capacity guard
 	-- uses, so a silent "it does not work" can be diagnosed without a debugger.
-	Ext.RegisterConsoleCommand("autoloot_capacity", function()
+	RegisterServerConsoleCommand("autoloot_capacity", function()
 		local leader = nil
 		pcall(function()
 			leader = Osi.GetHostCharacter() or Osi.GetPartyLeader()
@@ -476,7 +491,7 @@ if Ext.RegisterConsoleCommand then
 	-- Removes hidden NPC natural weapons (`_Animals_*`) that already reached a
 	-- party inventory. Deletes items, so it is an explicit cleanup command, not
 	-- part of the read-only diagnostics.
-	Ext.RegisterConsoleCommand("autoloot_clean_animals", function()
+	RegisterServerConsoleCommand("autoloot_clean_animals", function()
 		local removed = 0
 		pcall(function()
 			local cleanup = AutoLoot.RemoveHiddenNpcTemplateItemsFromParty or _G.RemoveHiddenNpcTemplateItemsFromParty
@@ -486,7 +501,7 @@ if Ext.RegisterConsoleCommand then
 		end)
 		Log("[AutoLoot][HIDDEN] manual cleanup removed " .. tostring(removed) .. " item(s)")
 	end)
-	Ext.RegisterConsoleCommand("autoloot_clean_hidden", function()
+	RegisterServerConsoleCommand("autoloot_clean_hidden", function()
 		local removed = 0
 		pcall(function()
 			local cleanup = AutoLoot.RemoveHiddenNpcTemplateItemsFromParty or _G.RemoveHiddenNpcTemplateItemsFromParty
@@ -500,7 +515,7 @@ if Ext.RegisterConsoleCommand then
 	-- Read-only classification aid for unknown hidden NPC items. Prints every
 	-- underscore-prefixed item in party inventories with the properties the
 	-- structural detector uses, so a new junk family can be added without guessing.
-	Ext.RegisterConsoleCommand("autoloot_scan_hidden", function()
+	RegisterServerConsoleCommand("autoloot_scan_hidden", function()
 		local leader = nil
 		pcall(function()
 			leader = Osi.CharacterGetHostCharacter() or Osi.GetPartyLeader()
@@ -1005,112 +1020,20 @@ local function RunWaresAudit(fix)
 end
 
 if Ext.RegisterConsoleCommand then
-	Ext.RegisterConsoleCommand("autoloot_explain", function()
+	RegisterServerConsoleCommand("autoloot_explain", function()
 		pcall(ExplainLastRoute)
 	end)
-	Ext.RegisterConsoleCommand("autoloot_status", function()
+	RegisterServerConsoleCommand("autoloot_status", function()
 		pcall(RunAutoLootDiagnostics, false)
 	end)
-	Ext.RegisterConsoleCommand("autoloot_selftest", function()
+	RegisterServerConsoleCommand("autoloot_selftest", function()
 		pcall(RunAutoLootDiagnostics, true)
 	end)
-	Ext.RegisterConsoleCommand("autoloot_wares", function()
+	RegisterServerConsoleCommand("autoloot_wares", function()
 		pcall(RunWaresAudit, false)
 	end)
-	Ext.RegisterConsoleCommand("autoloot_fix_wares", function()
+	RegisterServerConsoleCommand("autoloot_fix_wares", function()
 		pcall(RunWaresAudit, true)
-	end)
-
-	-- Spawn a known readable book for testing the read/wares flow. The raw
-	-- server console has its own Lua state, so Osi.* calls typed there often
-	-- resolve against nil character globals; this runs inside the mod state and
-	-- resolves the party leader explicitly. The 4th argument must be 1:
-	-- __PROC wraps ItemTemplateAddTo(template, target, count) as
-	-- ItemTemplateAddTo(template, target, count, 1); passing 0 silently no-ops.
-	Ext.RegisterConsoleCommand("autoloot_givebook", function()
-		local target = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
-			or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
-		if not target or target == "" then
-			local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
-				or (_G.GetCachedPlayers and _G.GetCachedPlayers())
-				or {}
-			target = players[1]
-		end
-		if (not target or target == "") and Osi.CharacterGetHostCharacter then
-			target = Osi.CharacterGetHostCharacter()
-		end
-
-		local function CountTestBooks()
-			local count = 0
-			pcall(function()
-				local items = (GetContainerContents and GetContainerContents(target, true)) or {}
-				for _, guid in ipairs(items) do
-					local tmpl = ""
-					pcall(function()
-						tmpl = tostring(Osi.GetTemplate(guid) or "")
-					end)
-					if tmpl == "BOOK_Book_A" or tmpl:find("^BOOK_Book_A_") then
-						count = count + 1
-					end
-				end
-			end)
-			return count
-		end
-
-		-- ItemTemplateAddTo expects the full template key, not only the stats
-		-- name. The mod's own settings book is added as
-		-- BOOK_AutoLoot_Settings_<guid>, and shared goals use the same
-		-- Name_GUID convention. Bare "BOOK_Book_A" is only a fallback.
-		local templates = {
-			"BOOK_Book_A_28a23ffa-3a2b-471e-a16c-e1c8abcefc7b",
-			"BOOK_Book_A",
-		}
-		local log = AutoLoot.Log or _G.Log or Ext.Utils.Print
-		local attempt = 1
-
-		local function TryTemplate()
-			local template = templates[attempt]
-			if not template then
-				log("[AutoLoot][GIVEBOOK] all template variants failed")
-				return
-			end
-			local before = CountTestBooks()
-			local ok, result = pcall(function()
-				return Osi.ItemTemplateAddTo(template, target, 1, 1)
-			end)
-			log(
-				string.format(
-					"[AutoLoot][GIVEBOOK] template=%s target=%s before=%d ok=%s result=%s",
-					template,
-					tostring(target),
-					before,
-					tostring(ok),
-					tostring(result)
-				)
-			)
-			ScheduleCheck(150, function()
-				local after = CountTestBooks()
-				log(
-					string.format(
-						"[AutoLoot][GIVEBOOK][CHECK] template=%s target=%s before=%d after=%d",
-						template,
-						tostring(target),
-						before,
-						after
-					)
-				)
-				if after > before then
-					pcall(function()
-						Osi.CharacterStatusText(target, "AutoLoot: test book added")
-					end)
-					return
-				end
-				attempt = attempt + 1
-				TryTemplate()
-			end)
-		end
-
-		TryTemplate()
 	end)
 
 	-- Test/support toggles. They change every cached party member, not just
@@ -1126,7 +1049,7 @@ if Ext.RegisterConsoleCommand then
 	}
 	for _, spec in ipairs(settingCommands) do
 		local command, field, value = spec[1], spec[2], spec[3]
-		Ext.RegisterConsoleCommand(command, function()
+		RegisterServerConsoleCommand(command, function()
 			pcall(ApplySettingToParty, field, value)
 		end)
 	end
@@ -1534,6 +1457,187 @@ local function GetHostCharacterGuid()
 	return host
 end
 
+-- Network requests carry no character identity in Ext.RegisterNetListener.
+-- The sender user id is only exposed by NetMessageReceived, so all client
+-- requests are routed through this helper and checked against the character(s)
+-- that user actually controls. This prevents a client from moving or renaming
+-- another player's items, or from spoofing the host language.
+local function UserKey(value)
+	if value == nil then
+		return nil
+	end
+	local s = tostring(value)
+	if s == "" or s == "0" or s == "nil" or s == "userdata: NULL" then
+		return nil
+	end
+	return s
+end
+
+local function ReadCharacterUserId(charGuid)
+	local uid = nil
+	pcall(function()
+		uid = Osi.CharacterGetReservedUserID(charGuid)
+	end)
+	if UserKey(uid) then
+		return uid
+	end
+	local ch = nil
+	pcall(function()
+		ch = Ext.Entity.GetCharacter(charGuid)
+	end)
+	if ch then
+		pcall(function()
+			uid = ch.ReservedUserID or ch.ReservedForPlayerId
+		end)
+	end
+	return uid
+end
+
+local function ResolveSenderContext(userId)
+	local uidKey = UserKey(userId)
+	local host = NormalizeCharGuid(GetHostCharacterGuid())
+	local hostUid = host and ReadCharacterUserId(host) or nil
+	local hostKey = UserKey(hostUid)
+
+	local ctx = {
+		userId = uidKey,
+		isHost = false,
+		chars = {},
+		primary = nil,
+		host = host,
+	}
+
+	local list = {}
+	pcall(function()
+		list = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
+			or (GetCachedPlayers and GetCachedPlayers())
+			or {}
+	end)
+	if host then
+		table.insert(list, host)
+	end
+
+	local seen = {}
+	local userIds = {}
+	for _, g in ipairs(list) do
+		local norm = NormalizeCharGuid(g)
+		if norm and not seen[norm] then
+			seen[norm] = true
+			local charUid = UserKey(ReadCharacterUserId(norm))
+			if charUid then
+				userIds[charUid] = true
+			end
+			if uidKey and charUid and charUid == uidKey then
+				ctx.chars[norm] = true
+				if not ctx.primary then
+					ctx.primary = norm
+				end
+			end
+		end
+	end
+
+	local distinctUsers = 0
+	for _ in pairs(userIds) do
+		distinctUsers = distinctUsers + 1
+	end
+	local localSinglePlayer = (not uidKey) and (not hostKey or distinctUsers <= 1)
+	if uidKey and hostKey and uidKey == hostKey then
+		ctx.isHost = true
+		ctx.primary = ctx.primary or host
+	elseif localSinglePlayer then
+		-- Single-player/local client: the host owns every party character.
+		ctx.isHost = true
+		ctx.primary = host
+	end
+
+	if ctx.isHost and not ctx.primary then
+		ctx.primary = host or next(ctx.chars)
+	end
+	if not ctx.primary then
+		return nil
+	end
+	return ctx
+end
+
+local function IsAuthorizedItemForContext(itemGuid, ctx)
+	if not itemGuid or itemGuid == "" or not ctx then
+		return false, "no_context"
+	end
+	local owner = nil
+	pcall(function()
+		if AutoLoot.ResolveWaresOwner then
+			owner = AutoLoot.ResolveWaresOwner(itemGuid)
+		elseif _G.ResolveWaresOwner then
+			owner = _G.ResolveWaresOwner(itemGuid)
+		end
+	end)
+	owner = NormalizeCharGuid(owner)
+	if not owner or owner == "" then
+		return false, "no_owner"
+	end
+	if not (IsPlayerOrPartyMember and IsPlayerOrPartyMember(owner)) then
+		return false, "owner_not_in_party"
+	end
+	if ctx.isHost then
+		return true, owner
+	end
+	if ctx.chars[owner] then
+		return true, owner
+	end
+	return false, "owner_not_controlled_by_sender"
+end
+
+local function AllowNetRequest(userId, kind, limit, windowMs)
+	AutoLoot.NetRate = AutoLoot.NetRate or {}
+	local key = tostring(userId or "local")
+	local bucket = AutoLoot.NetRate[key]
+	if not bucket then
+		bucket = {}
+		AutoLoot.NetRate[key] = bucket
+	end
+	local list = bucket[kind]
+	if not list then
+		list = {}
+		bucket[kind] = list
+	end
+	local now = Ext.Utils.MonotonicTime()
+	local kept = {}
+	for _, stamp in ipairs(list) do
+		if (now - stamp) < windowMs then
+			kept[#kept + 1] = stamp
+		end
+	end
+	bucket[kind] = kept
+	if #kept >= limit then
+		return false
+	end
+	kept[#kept + 1] = now
+	return true
+end
+
+local function RegisterAuthNetListener(channel, handler)
+	if Ext.Events and Ext.Events.NetMessageReceived then
+		Ext.Events.NetMessageReceived:Subscribe(function(e)
+			if e.Channel ~= channel then
+				return
+			end
+			local ok, err = pcall(handler, tostring(e.Payload or ""), e.UserID)
+			if not ok then
+				Log("[AutoLoot][NET] " .. channel .. " error: " .. tostring(err))
+			end
+		end)
+		return
+	end
+	if Ext.RegisterNetListener then
+		Ext.RegisterNetListener(channel, function(_, payload)
+			local ok, err = pcall(handler, tostring(payload or ""), nil)
+			if not ok then
+				Log("[AutoLoot][NET] " .. channel .. " error: " .. tostring(err))
+			end
+		end)
+	end
+end
+
 local function SetClientLanguage(charGuid, language)
 	if type(language) ~= "string" or not LOC[language] then
 		return false
@@ -1560,33 +1664,47 @@ end
 
 -- Answers from new clients carry the character GUID they were asked about:
 -- "guid|Language". Older clients send only the language, which cannot identify
--- the player; keep it as a fallback for single-player or an outdated client.
-local function OnClientLanguageReceived(channel, payload)
+-- the player; keep it as a host-only fallback for single-player or an outdated
+-- client. A sender may only report a language for a character it controls.
+local function OnClientLanguageReceived(payload, userId)
 	payload = tostring(payload or "")
+	if #payload > 256 then
+		Log("[AutoLoot][NET] rejected oversized language payload")
+		return
+	end
+	local ctx = ResolveSenderContext(userId)
+	if not ctx then
+		Log("[AutoLoot][NET] rejected language report from unknown user")
+		return
+	end
+	if not AllowNetRequest(ctx.userId, "language", 20, 5000) then
+		Log("[AutoLoot][NET] language report rate limited")
+		return
+	end
+
 	local token, lang = payload:match("^(.-)|(.+)$")
 	if token and token ~= "" and LOC[lang] and #token == 36 then
-		if SetClientLanguage(token, lang) then
-			return
+		local norm = NormalizeCharGuid(token)
+		if norm and (ctx.isHost or ctx.chars[norm]) then
+			if SetClientLanguage(norm, lang) then
+				return
+			end
 		end
+		Log("[AutoLoot][NET] rejected language spoof for " .. tostring(token))
+		return
 	end
 
 	if LOC[payload] then
-		AutoLoot.PendingLegacyLanguage = payload
-		Log("Active language received from client (legacy): " .. payload)
+		if ctx.isHost then
+			AutoLoot.PendingLegacyLanguage = payload
+			Log("Active language received from client (legacy): " .. payload)
+		else
+			Log("[AutoLoot][NET] rejected legacy language from non-host client")
+		end
 	end
 end
 
-pcall(function()
-	if Ext.RegisterNetListener then
-		Ext.RegisterNetListener("AutoLoot_ClientLanguage", OnClientLanguageReceived)
-	elseif Ext.Events and Ext.Events.NetMessageReceived then
-		Ext.Events.NetMessageReceived:Subscribe(function(e)
-			if e.Channel == "AutoLoot_ClientLanguage" then
-				OnClientLanguageReceived(e.Channel, e.Payload)
-			end
-		end)
-	end
-end)
+RegisterAuthNetListener("AutoLoot_ClientLanguage", OnClientLanguageReceived)
 
 -- Ask every character's owning client for its language. The payload is the
 -- character GUID, so replies can be attributed without relying on a network
@@ -1612,6 +1730,21 @@ local function RequestClientLanguages()
 			list[#list + 1] = g
 		end
 	end)
+
+	-- Keep the per-client language table bounded to characters that still
+	-- exist. Otherwise a client could grow it with arbitrary 36-char tokens.
+	local valid = {}
+	for _, g in ipairs(list) do
+		local norm = NormalizeCharGuid(g)
+		if norm then
+			valid[norm] = true
+		end
+	end
+	for known in pairs(AutoLoot.ClientLanguages) do
+		if not valid[known] then
+			AutoLoot.ClientLanguages[known] = nil
+		end
+	end
 
 	local sent = 0
 	for _, g in ipairs(list) do
@@ -2102,90 +2235,182 @@ end)
 
 -- Optional bridge for EpipEncounters' multi-select "Toggle wares" UI. It is
 -- registered unconditionally but does nothing unless another mod broadcasts on
--- this channel, so AutoLoot works without EpipEncounters.
-Ext.RegisterNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", function(channel, payloadStr)
+-- this channel, so AutoLoot works without EpipEncounters. Every request is
+-- checked against the sender's own characters before anything is marked.
+local function ResolveNetItem(payload)
+	local nativeItem = AutoLoot.NativeItem or _G.AutoLootNativeItem
+	local raw = payload and payload.ItemGuid
+	if type(raw) == "string" and raw ~= "" then
+		local norm = NormalizeGuid(raw) or raw
+		if type(norm) == "string" and #norm == 36 and norm:match("^[0-9a-fA-F%-]+$") then
+			return norm, nil
+		end
+	end
+	if payload and payload.NetID and nativeItem and type(nativeItem.Get) == "function" then
+		local it = nil
+		pcall(function()
+			it = nativeItem.Get(payload.NetID)
+		end)
+		if it and it.MyGuid then
+			local norm = NormalizeGuid(it.MyGuid) or it.MyGuid
+			if type(norm) == "string" and #norm == 36 and norm:match("^[0-9a-fA-F%-]+$") then
+				return norm, it
+			end
+		end
+	end
+	return nil, nil
+end
+
+local function HandleToggleWares(payloadStr, userId)
+	payloadStr = tostring(payloadStr or "")
+	if #payloadStr > 8192 then
+		Log("[AutoLoot][NET] rejected oversized ToggleWares payload")
+		return
+	end
 	local ok, payload = pcall(Ext.Json.Parse, payloadStr)
 	if not ok or type(payload) ~= "table" or type(payload.ItemNetIDs) ~= "table" then
 		return
 	end
-	local nativeItem = AutoLoot.NativeItem or _G.AutoLootNativeItem
-	if not nativeItem or type(nativeItem.Get) ~= "function" then
+	local ctx = ResolveSenderContext(userId)
+	if not ctx then
+		Log("[AutoLoot][NET] rejected ToggleWares from unknown user")
 		return
 	end
-	pcall(function()
-		AutoLoot.MarkedWares = AutoLoot.MarkedWares or {}
-		for _, netId in ipairs(payload.ItemNetIDs) do
-			local it = nil
-			pcall(function()
-				it = nativeItem.Get(netId)
-			end)
-			if it and it.MyGuid then
-				local norm = NormalizeGuid(it.MyGuid) or it.MyGuid
-				if payload.MarkAsWares then
-					AutoLoot.MarkedWares[norm] = true
-					AutoLoot.MarkedWares[it.MyGuid] = true
-					local markFn = AutoLoot.MarkItemAsWares or _G.MarkItemAsWares
+
+	local mark = payload.MarkAsWares == true
+	local limit = 50
+	local processed = 0
+	for _, netId in ipairs(payload.ItemNetIDs) do
+		if processed >= limit then
+			Log("[AutoLoot][NET] ToggleWares list capped at " .. tostring(limit))
+			break
+		end
+		local guid, it = ResolveNetItem({ NetID = netId })
+		if guid then
+			local authorized, owner = IsAuthorizedItemForContext(guid, ctx)
+			if authorized then
+				if not AllowNetRequest(ctx.userId, "toggle_wares", 20, 5000) then
+					Log("[AutoLoot][NET] ToggleWares rate limited")
+					break
+				end
+				if mark then
 					local marked = false
-					if markFn then
-						local okMark, result = pcall(markFn, it.MyGuid, nil, it)
-						marked = okMark and result
+					if AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(guid) then
+						marked = true
+					else
+						local markFn = AutoLoot.MarkItemAsWares or _G.MarkItemAsWares
+						if markFn then
+							local okMark, result = pcall(markFn, guid, owner, it)
+							marked = okMark and result == true
+						end
 					end
-					local fn = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
-					if fn then
-						pcall(fn, it.MyGuid)
+					if marked then
+						local fn = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
+						if fn then
+							pcall(fn, guid)
+						end
 					end
 				else
-					AutoLoot.MarkedWares[norm] = nil
-					AutoLoot.MarkedWares[it.MyGuid] = nil
+					local clearFn = AutoLoot.ClearItemWaresState or _G.ClearItemWaresState
+					if clearFn then
+						pcall(clearFn, guid, "net-unmark")
+					end
 				end
+				processed = processed + 1
+			else
+				Log(
+					string.format(
+						"[AutoLoot][NET] ToggleWares rejected %s for user %s: %s",
+						Short(guid),
+						tostring(ctx.userId),
+						tostring(owner)
+					)
+				)
 			end
 		end
-	end)
-end)
+	end
+end
 
 -- Client-side scan bridge for vanilla single-item "Mark as wares" (the flag
 -- exists only on the client, so server polling cannot see it).
-Ext.RegisterNetListener("AutoLoot_RequestWaresTransfer", function(channel, payloadStr)
+local function HandleWaresTransferRequest(payloadStr, userId)
+	payloadStr = tostring(payloadStr or "")
+	if #payloadStr > 4096 then
+		Log("[AutoLoot][NET] rejected oversized wares transfer payload")
+		return
+	end
 	local ok, payload = pcall(Ext.Json.Parse, payloadStr)
 	if not ok or type(payload) ~= "table" then
 		return
 	end
+	local ctx = ResolveSenderContext(userId)
+	if not ctx then
+		Log("[AutoLoot][NET] rejected wares transfer from unknown user")
+		return
+	end
 
-	local guid = payload.ItemGuid
-	if (not guid or guid == "") and payload.NetID then
-		local nativeItem = AutoLoot.NativeItem or _G.AutoLootNativeItem
-		local it = nil
-		if nativeItem and type(nativeItem.Get) == "function" then
+	local guid, itemEntity = ResolveNetItem(payload)
+	if not guid then
+		return
+	end
+	local protected, protectReason = (AutoLoot.IsProtectedFromWaresTransfer or _G.IsProtectedFromWaresTransfer)(guid)
+	if protected then
+		Log(
+			string.format(
+				"[AutoLoot][NET] wares transfer rejected %s: protected (%s)",
+				Short(guid),
+				tostring(protectReason)
+			)
+		)
+		return
+	end
+	local authorized, owner = IsAuthorizedItemForContext(guid, ctx)
+	if not authorized then
+		Log(
+			string.format(
+				"[AutoLoot][NET] wares transfer rejected %s for user %s: %s",
+				Short(guid),
+				tostring(ctx.userId),
+				tostring(owner)
+			)
+		)
+		return
+	end
+	if not AllowNetRequest(ctx.userId, "wares_transfer", 10, 5000) then
+		Log("[AutoLoot][NET] wares transfer rate limited for user " .. tostring(ctx.userId))
+		return
+	end
+
+	local moved = false
+	local alreadyMarked = (AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(guid)) or false
+	if alreadyMarked then
+		local fn = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
+		if fn then
 			pcall(function()
-				it = nativeItem.Get(payload.NetID)
+				moved = fn(guid)
 			end)
 		end
-		if it and it.MyGuid then
-			guid = it.MyGuid
+	else
+		local markFn = AutoLoot.MarkItemAsWares or _G.MarkItemAsWares
+		if markFn then
+			local okMark, result = pcall(markFn, guid, owner, itemEntity)
+			moved = okMark and result == true
 		end
 	end
-	if not guid or guid == "" then
-		return
-	end
 
-	local fn = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
-	if not fn then
-		return
-	end
-	local moved = false
-	pcall(function()
-		moved = fn(guid)
-	end)
 	if moved then
 		local short = AutoLoot.Short or _G.Short
 		local label = short and short(guid) or tostring(guid)
 		local waresLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
 		waresLog("[AutoLoot] Client wares request transferred item " .. label)
 	end
-end)
+end
+
+RegisterAuthNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", HandleToggleWares)
+RegisterAuthNetListener("AutoLoot_RequestWaresTransfer", HandleWaresTransferRequest)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.74-fixes60 INIT COMPLETE ===")
+initLog("=== v9.75-fixes61 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- InventoryMultiSelect net listener. Poll the party inventory so a single

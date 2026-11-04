@@ -3,7 +3,7 @@
 
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
-AutoLoot.LootBuild = "2026-11-04-fixes60"
+AutoLoot.LootBuild = "2026-11-04-fixes61"
 if Ext and Ext.Utils and Ext.Utils.Print then
 	Ext.Utils.Print("[AutoLoot] Loot module build: " .. AutoLoot.LootBuild)
 end
@@ -10459,6 +10459,8 @@ _G.IsProtectedFromWaresTransfer = IsProtectedFromWaresTransfer
 AutoLoot.IsProtectedFromWaresTransfer = IsProtectedFromWaresTransfer
 _G.ClearItemWaresState = ClearItemWaresState
 AutoLoot.ClearItemWaresState = ClearItemWaresState
+_G.ResolveWaresOwner = ResolveWaresOwner
+AutoLoot.ResolveWaresOwner = ResolveWaresOwner
 _G.TransferAllWaresToTreasurer = TransferAllWaresToTreasurer
 AutoLoot.TransferAllWaresToTreasurer = TransferAllWaresToTreasurer
 _G.IsItemMarkedAsWares = IsItemMarkedAsWares
