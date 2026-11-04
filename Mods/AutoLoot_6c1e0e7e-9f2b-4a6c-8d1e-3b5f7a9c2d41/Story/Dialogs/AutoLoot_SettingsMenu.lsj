@@ -36604,371 +36604,223 @@
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-00-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-01-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-02-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-03-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-04-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-05-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-06-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-07-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-08-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-09-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-10-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-11-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-12-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-13-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-14-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-15-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-16-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-17-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-18-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-19-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-20-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-21-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-22-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-23-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-24-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-25-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-26-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-27-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-28-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-29-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-30-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-31-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-32-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-33-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-34-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-35-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-adv-opt-36-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
@@ -37108,91 +36960,55 @@
                                                     "type": 22,
                                                     "value": "autoloot-main-opt-00-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-main-opt-01-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-main-opt-02-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-main-opt-03-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-main-opt-04-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-main-opt-05-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-main-opt-06-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-main-opt-07-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
                                                     "value": "autoloot-main-opt-08-0000-000000000001"
                                                 }
-                                            }
-                                        ]
-                                    },
-                                    {
-                                        "child": [
+                                            },
                                             {
                                                 "UUID": {
                                                     "type": 22,
