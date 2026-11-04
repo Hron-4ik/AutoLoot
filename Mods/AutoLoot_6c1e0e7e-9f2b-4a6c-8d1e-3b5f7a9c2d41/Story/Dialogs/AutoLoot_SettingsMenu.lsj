@@ -60,85 +60,7 @@
                                             {
                                                 "UUID": {
                                                     "type": 22,
-                                                    "value": "autoloot-main-q-00-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-01-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-02-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-03-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-04-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-05-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-06-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-07-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-08-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-09-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-10-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-11-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-12-0000-000000000001"
-                                                }
-                                            },
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-q-13-0000-000000000001"
+                                                    "value": "autoloot-main-menu-answer-0000-000000000001"
                                                 }
                                             }
                                         ]
@@ -37325,6 +37247,34 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "checkflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_Radius_5"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
                                 ]
                             },
                             {
@@ -37593,6 +37543,34 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "checkflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_Off_GroundOnly"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
                                 ]
                             },
                             {
@@ -37722,6 +37700,34 @@
                                                                 }
                                                             }
                                                         ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "checkflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_On_GroundOnly"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
                                                     }
                                                 ]
                                             }
@@ -38129,6 +38135,34 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "checkflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_Off_BagSorting"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
                                 ]
                             },
                             {
@@ -38258,6 +38292,34 @@
                                                                 }
                                                             }
                                                         ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "checkflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_On_BagSorting"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
                                                     }
                                                 ]
                                             }
@@ -43525,6 +43587,34 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "checkflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_Off_PartyDistribution"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
                                 ]
                             },
                             {
@@ -43654,6 +43744,34 @@
                                                                 }
                                                             }
                                                         ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "checkflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_On_PartyDistribution"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
                                                     }
                                                 ]
                                             }
@@ -43793,6 +43911,34 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "checkflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_Off_MarkWares"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
                                 ]
                             },
                             {
@@ -43922,6 +44068,34 @@
                                                                 }
                                                             }
                                                         ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "checkflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_On_MarkWares"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
                                                     }
                                                 ]
                                             }
@@ -44519,2107 +44693,6 @@
                                             }
                                         ]
                                     }
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-00-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-opt-00-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Радиус сбора — сейчас: 5 м",
-                                                                    "handle": "hAutoLootRadius_5"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {
-                                        "flaggroup": [
-                                            {
-                                                "type": {
-                                                    "type": 22,
-                                                    "value": "Character"
-                                                },
-                                                "flag": [
-                                                    {
-                                                        "name": {
-                                                            "type": 22,
-                                                            "value": "AutoLoot_Radius_5"
-                                                        },
-                                                        "paramval": {
-                                                            "type": 4,
-                                                            "value": 1
-                                                        },
-                                                        "value": {
-                                                            "type": 19,
-                                                            "value": true
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-01-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-opt-01-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Minimum Rarity for World Pickup",
-                                                                    "handle": "hAutoLootRarityOpen"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {}
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-02-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-adv-opt-32-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Mark junk as wares: current OFF",
-                                                                    "handle": "hAutoLootMarkWares_CurrentOff"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {
-                                        "flaggroup": [
-                                            {
-                                                "type": {
-                                                    "type": 22,
-                                                    "value": "Character"
-                                                },
-                                                "flag": [
-                                                    {
-                                                        "name": {
-                                                            "type": 22,
-                                                            "value": "AutoLoot_Off_MarkWares"
-                                                        },
-                                                        "paramval": {
-                                                            "type": 4,
-                                                            "value": 1
-                                                        },
-                                                        "value": {
-                                                            "type": 19,
-                                                            "value": true
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-03-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-adv-opt-33-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Mark junk as wares: current ON",
-                                                                    "handle": "hAutoLootMarkWares_CurrentOn"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {
-                                        "flaggroup": [
-                                            {
-                                                "type": {
-                                                    "type": 22,
-                                                    "value": "Character"
-                                                },
-                                                "flag": [
-                                                    {
-                                                        "name": {
-                                                            "type": 22,
-                                                            "value": "AutoLoot_On_MarkWares"
-                                                        },
-                                                        "paramval": {
-                                                            "type": 4,
-                                                            "value": 1
-                                                        },
-                                                        "value": {
-                                                            "type": 19,
-                                                            "value": true
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-04-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-adv-opt-30-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Сортировка добычи между членами группы — сейчас: Выкл",
-                                                                    "handle": "hAutoLootPartyDistribution_CurrentOff"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {
-                                        "flaggroup": [
-                                            {
-                                                "type": {
-                                                    "type": 22,
-                                                    "value": "Character"
-                                                },
-                                                "flag": [
-                                                    {
-                                                        "name": {
-                                                            "type": 22,
-                                                            "value": "AutoLoot_Off_PartyDistribution"
-                                                        },
-                                                        "paramval": {
-                                                            "type": 4,
-                                                            "value": 1
-                                                        },
-                                                        "value": {
-                                                            "type": 19,
-                                                            "value": true
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-05-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-adv-opt-31-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Сортировка добычи между членами группы — сейчас: Вкл",
-                                                                    "handle": "hAutoLootPartyDistribution_CurrentOn"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {
-                                        "flaggroup": [
-                                            {
-                                                "type": {
-                                                    "type": 22,
-                                                    "value": "Character"
-                                                },
-                                                "flag": [
-                                                    {
-                                                        "name": {
-                                                            "type": 22,
-                                                            "value": "AutoLoot_On_PartyDistribution"
-                                                        },
-                                                        "paramval": {
-                                                            "type": 4,
-                                                            "value": 1
-                                                        },
-                                                        "value": {
-                                                            "type": 19,
-                                                            "value": true
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-06-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-opt-02-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Ground items only — current: Off",
-                                                                    "handle": "hAutoLootGroundOnly_CurrentOff"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {
-                                        "flaggroup": [
-                                            {
-                                                "type": {
-                                                    "type": 22,
-                                                    "value": "Character"
-                                                },
-                                                "flag": [
-                                                    {
-                                                        "name": {
-                                                            "type": 22,
-                                                            "value": "AutoLoot_Off_GroundOnly"
-                                                        },
-                                                        "paramval": {
-                                                            "type": 4,
-                                                            "value": 1
-                                                        },
-                                                        "value": {
-                                                            "type": 19,
-                                                            "value": true
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-07-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-opt-03-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Ground items only — current: On",
-                                                                    "handle": "hAutoLootGroundOnly_CurrentOn"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {
-                                        "flaggroup": [
-                                            {
-                                                "type": {
-                                                    "type": 22,
-                                                    "value": "Character"
-                                                },
-                                                "flag": [
-                                                    {
-                                                        "name": {
-                                                            "type": 22,
-                                                            "value": "AutoLoot_On_GroundOnly"
-                                                        },
-                                                        "paramval": {
-                                                            "type": 4,
-                                                            "value": 1
-                                                        },
-                                                        "value": {
-                                                            "type": 19,
-                                                            "value": true
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-08-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-opt-04-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Weight Capacity",
-                                                                    "handle": "hAutoLootWeight"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {}
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-09-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-opt-06-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Sort items into bags: current OFF",
-                                                                    "handle": "hAutoLootBagSorting_CurrentOff"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {
-                                        "flaggroup": [
-                                            {
-                                                "type": {
-                                                    "type": 22,
-                                                    "value": "Character"
-                                                },
-                                                "flag": [
-                                                    {
-                                                        "name": {
-                                                            "type": 22,
-                                                            "value": "AutoLoot_Off_BagSorting"
-                                                        },
-                                                        "paramval": {
-                                                            "type": 4,
-                                                            "value": 1
-                                                        },
-                                                        "value": {
-                                                            "type": 19,
-                                                            "value": true
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-10-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-opt-07-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Sort items into bags: current ON",
-                                                                    "handle": "hAutoLootBagSorting_CurrentOn"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {
-                                        "flaggroup": [
-                                            {
-                                                "type": {
-                                                    "type": 22,
-                                                    "value": "Character"
-                                                },
-                                                "flag": [
-                                                    {
-                                                        "name": {
-                                                            "type": 22,
-                                                            "value": "AutoLoot_On_BagSorting"
-                                                        },
-                                                        "paramval": {
-                                                            "type": 4,
-                                                            "value": 1
-                                                        },
-                                                        "value": {
-                                                            "type": 19,
-                                                            "value": true
-                                                        }
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-11-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-opt-05-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Вызвать скупщика хлама",
-                                                                    "handle": "hAutoLootSummonMerchant"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {}
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-12-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-opt-08-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "Advanced settings",
-                                                                    "handle": "hAutoLootAdvancedMenu"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {}
-                                ],
-                                "setflags": [
-                                    {}
-                                ]
-                            },
-                            {
-                                "UUID": {
-                                    "type": 22,
-                                    "value": "autoloot-main-q-13-0000-000000000001"
-                                },
-                                "constructor": "TagQuestion",
-                                "speaker": 1,
-                                "stub": {
-                                    "type": 19,
-                                    "value": true
-                                },
-                                "endnode": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "addressedspeaker": {
-                                    "type": 4,
-                                    "value": -1
-                                },
-                                "children": [
-                                    {
-                                        "child": [
-                                            {
-                                                "UUID": {
-                                                    "type": 22,
-                                                    "value": "autoloot-main-opt-09-0000-000000000001"
-                                                }
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "GameData": [
-                                    {
-                                        "CameraTarget": {
-                                            "type": 4,
-                                            "value": -1
-                                        },
-                                        "CustomMovie": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "Emotion": {
-                                            "type": 23,
-                                            "value": "Default"
-                                        },
-                                        "ExtraWaitTime": {
-                                            "type": 4,
-                                            "value": 0
-                                        },
-                                        "SoundEvent": {
-                                            "type": 23,
-                                            "value": ""
-                                        },
-                                        "AiPersonalities": [
-                                            {}
-                                        ],
-                                        "MusicInstrumentSounds": [
-                                            {}
-                                        ],
-                                        "OriginSound": [
-                                            {}
-                                        ]
-                                    }
-                                ],
-                                "ShowOnce": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "Tags": [
-                                    {}
-                                ],
-                                "exclusive": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "optional": {
-                                    "type": 19,
-                                    "value": false
-                                },
-                                "transitionmode": {
-                                    "type": 1,
-                                    "value": 0
-                                },
-                                "waittime": {
-                                    "type": 6,
-                                    "value": -1
-                                },
-                                "TaggedTexts": [
-                                    {
-                                        "TaggedText": [
-                                            {
-                                                "HasTagRule": {
-                                                    "type": 19,
-                                                    "value": true
-                                                },
-                                                "RuleGroup": [
-                                                    {
-                                                        "TagCombineOp": {
-                                                            "type": 1,
-                                                            "value": 0
-                                                        },
-                                                        "Rules": [
-                                                            {}
-                                                        ]
-                                                    }
-                                                ],
-                                                "TagTexts": [
-                                                    {
-                                                        "TagText": [
-                                                            {
-                                                                "TagText": {
-                                                                    "type": 28,
-                                                                    "value": "[Exit]",
-                                                                    "handle": "hAutoLootExit"
-                                                                },
-                                                                "stub": {
-                                                                    "type": 19,
-                                                                    "value": true
-                                                                }
-                                                            }
-                                                        ]
-                                                    }
-                                                ]
-                                            }
-                                        ]
-                                    }
-                                ],
-                                "checkflags": [
-                                    {}
-                                ],
-                                "setflags": [
-                                    {}
                                 ]
                             }
                         ]
