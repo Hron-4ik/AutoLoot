@@ -119,7 +119,7 @@ local function DetectClientLanguage()
 			return "Turkish"
 		end
 		if inv:find("Hátizsák") or inv:find("Leltár") then
-			return "Hungarian"
+			return "English" -- no Hungarian localization folder; use English fallback
 		end
 		if inv:find("Túi") or inv:find("Kho đồ") then
 			return "Vietnamese"
@@ -189,13 +189,13 @@ local function DetectClientLanguage()
 			return "Turkish"
 		end
 		if opt:find("Beállítások") then
-			return "Hungarian"
+			return "English" -- no Hungarian localization folder; use English fallback
 		end
 		if opt:find("Cài đặt") then
 			return "Vietnamese"
 		end
 		if opt:find("Setări") then
-			return "Romanian"
+			return "English" -- no Romanian localization folder; use English fallback
 		end
 		if opt:find("ตัวเลือก") or opt:find("การตั้งค่า") then
 			return "Thai"
@@ -261,13 +261,13 @@ local function DetectClientLanguage()
 			return "Turkish"
 		end
 		if title:find("Beállítások") then
-			return "Hungarian"
+			return "English" -- no Hungarian localization folder; use English fallback
 		end
 		if title:find("Cài đặt") then
 			return "Vietnamese"
 		end
 		if title:find("Setări") then
-			return "Romanian"
+			return "English" -- no Romanian localization folder; use English fallback
 		end
 		if title:find("การตั้งค่า") then
 			return "Thai"

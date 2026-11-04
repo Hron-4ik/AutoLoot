@@ -229,7 +229,9 @@ function RunScan(charGuid, parts)
 		if not hasLvl then
 			return
 		end
-		_G.WorldReady = true
+		if _G.WorldReady == nil then
+			_G.WorldReady = true
+		end
 		if AutoLoot then
 			AutoLoot.WorldReady = true
 		end

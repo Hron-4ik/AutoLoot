@@ -14,7 +14,10 @@ AutoLoot.SkillsGranted = AutoLoot.SkillsGranted or {}
 AutoLoot.MarkedWares = AutoLoot.MarkedWares or {}
 AutoLoot.CachedPlayers = nil
 AutoLoot.WorldReady = false
-_G.WorldReady = false
+if _G.WorldReady == nil then
+	_G.WorldReady = false
+end
+AutoLoot.WorldReady = false
 local WorldReady = false
 
 -- Require submodules in dependency order
@@ -320,7 +323,9 @@ end)
 local function SetWorldReady(state)
 	local val = (state == true)
 	WorldReady = val
-	_G.WorldReady = val
+	if _G.WorldReady == nil then
+		_G.WorldReady = val
+	end
 	AutoLoot.WorldReady = val
 end
 SetWorldReady(false)
@@ -1396,20 +1401,6 @@ local LOC = {
 		Unique = "Eşsiz",
 		GroundOnly = "Sadece yerde",
 	},
-	Hungarian = {
-		ON = "Be",
-		OFF = "Ki",
-		METER = "m",
-		KG = "kg",
-		Common = "Gyakori",
-		Uncommon = "Nem gyakori",
-		Rare = "Ritka",
-		Epic = "Epikus",
-		Legendary = "Legendás",
-		Divine = "Isteni",
-		Unique = "Egyedi",
-		GroundOnly = "Csak a földön",
-	},
 	Vietnamese = {
 		ON = "Bật",
 		OFF = "Tắt",
@@ -1423,20 +1414,6 @@ local LOC = {
 		Divine = "Thần thánh",
 		Unique = "Độc nhất",
 		GroundOnly = "Chỉ trên mặt đất",
-	},
-	Romanian = {
-		ON = "Activat",
-		OFF = "Dezactivat",
-		METER = "m",
-		KG = "kg",
-		Common = "Comun",
-		Uncommon = "Neobișnuit",
-		Rare = "Rar",
-		Epic = "Epic",
-		Legendary = "Legendar",
-		Divine = "Divin",
-		Unique = "Unic",
-		GroundOnly = "Doar pe pământ",
 	},
 	Thai = {
 		ON = "เปิด",
@@ -1546,13 +1523,23 @@ end
 
 local function IsSinglePlayerSession()
 	local single = false
+	local detected = false
 	pcall(function()
 		if type(Ext.IsMultiplayer) == "function" then
 			single = not Ext.IsMultiplayer()
+			detected = true
 		elseif Osi.GetUserCount then
 			single = (Osi.GetUserCount() <= 1)
+			detected = true
 		end
 	end)
+	-- Older Script Extender builds expose neither API.  In that case a party
+	-- with at most one cached player is the best available single-player hint;
+	-- two or more cached characters are treated as multiplayer and fail closed.
+	if not detected then
+		local players = AutoLoot.CachedPlayers or (GetCachedPlayers and GetCachedPlayers()) or {}
+		single = (#players <= 1)
+	end
 	return single
 end
 
@@ -1725,7 +1712,9 @@ local function SetClientLanguage(charGuid, language)
 		AutoLoot.PendingLegacyLanguage = nil
 		ActiveLanguage = language
 		AutoLoot.ActiveLanguage = language
-		_G.ActiveLanguage = language
+		if _G.ActiveLanguage == nil then
+			_G.ActiveLanguage = language
+		end
 	end
 
 	Log(string.format("[AutoLoot] Client language: %s for %s%s", language, Short(norm), isHost and " (host)" or ""))
@@ -1874,7 +1863,9 @@ local function AdoptPendingLegacyLanguage()
 		AutoLoot.HostLanguage = lang
 		ActiveLanguage = lang
 		AutoLoot.ActiveLanguage = lang
-		_G.ActiveLanguage = lang
+		if _G.ActiveLanguage == nil then
+			_G.ActiveLanguage = lang
+		end
 		Log("Host language fallback from legacy client payload: " .. lang)
 	end
 end
@@ -2572,7 +2563,7 @@ RegisterAuthNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", Hand
 RegisterAuthNetListener("AutoLoot_RequestWaresTransfer", HandleWaresTransferRequest)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.80-fixes66 INIT COMPLETE ===")
+initLog("=== v9.81-fixes67 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- InventoryMultiSelect net listener. Poll the party inventory so a single

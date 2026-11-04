@@ -69,7 +69,10 @@ _G.DugUpTreasures = AutoLoot.DugUpTreasures
 _G.lastShovelDbRefresh = AutoLoot.lastShovelDbRefresh
 _G.NormalizeCache = AutoLoot.NormalizeCache
 _G.RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer
-_G.WorldReady = false
+if _G.WorldReady == nil then
+	_G.WorldReady = false
+end
+AutoLoot.WorldReady = false
 
 _G.SKILL_NORMAL = "Shout_AutoLoot_Normal"
 _G.SKILL_STEAL = "Shout_AutoLoot_Steal"
@@ -374,7 +377,7 @@ end
 _G.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 AutoLoot.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 
-Log("=== v9.80-fixes66 SCRIPT LOADED ===")
+Log("=== v9.81-fixes67 SCRIPT LOADED ===")
 FlushLogToFile()
 
 local WorldReady = false
@@ -697,17 +700,28 @@ local function IsPlayerOrPartyMember(g)
 	local norm = NormalizeGuid(g)
 	-- Prefer the engine's current party state over cached GUIDs. CachedPlayers
 	-- can still contain dismissed companions, who must not count for ownership,
-	-- wares authorization, routing, or container protection.
+	-- wares authorization, routing, or container protection. Only trust the
+	-- engine query once a level is active: during early load every Osi party
+	-- query can return 0 for a real companion and would reject valid transfers.
+	local partyStateReady = false
+	pcall(function()
+		partyStateReady = (AutoLoot.WorldReady == true)
+			or (_G.WorldReady == true)
+			or (AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
+	end)
 	local leader = nil
 	if type(GetPartyLeaderGuid) == "function" then
 		pcall(function()
 			leader = GetPartyLeaderGuid()
 		end)
 	end
-	if leader and leader ~= "" and leader ~= g and (not norm or leader ~= norm) then
+	if partyStateReady and leader and leader ~= "" and leader ~= g and (not norm or leader ~= norm) then
 		local okParty, inParty = pcall(function()
 			return Osi.CharacterIsInPartyWith(leader, g)
 		end)
+		if okParty and inParty == 1 then
+			return true
+		end
 		if okParty and inParty == 0 and norm and norm ~= g then
 			local okNorm, inPartyNorm = pcall(function()
 				return Osi.CharacterIsInPartyWith(leader, norm)
@@ -717,6 +731,13 @@ local function IsPlayerOrPartyMember(g)
 			end
 		end
 		if okParty and inParty == 0 then
+			-- Some SE builds expose only CharacterIsPartyMember for companions.
+			local okMember, isMember = pcall(function()
+				return Osi.CharacterIsPartyMember(g)
+			end)
+			if okMember and isMember == 1 then
+				return true
+			end
 			return false
 		end
 	end
