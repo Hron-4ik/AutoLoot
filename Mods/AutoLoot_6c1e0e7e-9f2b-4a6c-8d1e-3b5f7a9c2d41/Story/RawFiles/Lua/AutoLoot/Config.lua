@@ -431,7 +431,7 @@ local CONFIG = {
 	-- not reach the net listener; manual/client requests still transfer
 	-- immediately. Scanning every party inventory is expensive, so keep this
 	-- well above the old 3 s poll.
-	WARES_TRANSFER_INTERVAL = 10000,
+	WARES_TRANSFER_INTERVAL = 30000,
 
 	-- Destructive cleanup for NPC loot stuck in party inventories. A prefix match
 	-- alone is not enough: the item must also have CanBePickedUp == false AND
@@ -451,7 +451,9 @@ local CONFIG = {
 }
 
 AutoLoot.CONFIG = CONFIG
-_G.CONFIG = CONFIG
+if _G.CONFIG == nil then
+	_G.CONFIG = CONFIG
+end
 
 local DEFAULT_PLAYER_CONFIG = {
 	DEBUG = false,
@@ -492,7 +494,9 @@ local DEFAULT_PLAYER_CONFIG = {
 	AURA_MODE = 0,
 }
 AutoLoot.DEFAULT_PLAYER_CONFIG = DEFAULT_PLAYER_CONFIG
-_G.DEFAULT_PLAYER_CONFIG = DEFAULT_PLAYER_CONFIG
+if _G.DEFAULT_PLAYER_CONFIG == nil then
+	_G.DEFAULT_PLAYER_CONFIG = DEFAULT_PLAYER_CONFIG
+end
 
 local function ResolvePlayerGuid(charGuid)
 	if not charGuid or charGuid == "" then
@@ -783,6 +787,26 @@ local function SyncOsirisFlagsForPlayerImpl(charGuid)
 
 		applyFlag(t, "AutoLoot_On_AllowOwned", cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL)
 		applyFlag(t, "AutoLoot_Off_AllowOwned", not cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL)
+
+		-- Advanced toggles. These flags are also used by the settings-book
+		-- advanced page; keep them in sync with ObjectFlagSet in BootstrapServer.
+		local advancedToggles = {
+			{ "AutoLoot_On_SearchContainers", "AutoLoot_Off_SearchContainers", cfg.SEARCH_CONTAINERS },
+			{ "AutoLoot_On_ProtectStoryItems", "AutoLoot_Off_ProtectStoryItems", cfg.PROTECT_STORY_ITEMS },
+			{ "AutoLoot_On_AutoWaresJunk", "AutoLoot_Off_AutoWaresJunk", cfg.AUTO_WARES_SELECTED_JUNK },
+			{ "AutoLoot_On_OverloadGuard", "AutoLoot_Off_OverloadGuard", cfg.OVERLOAD_GUARD },
+			{ "AutoLoot_On_AccessoryRouting", "AutoLoot_Off_AccessoryRouting", cfg.SMART_ACCESSORY_ROUTING },
+			{ "AutoLoot_On_AttributeRouting", "AutoLoot_Off_AttributeRouting", cfg.SMART_ATTRIBUTE_ROUTING },
+			{ "AutoLoot_On_ShieldRouting", "AutoLoot_Off_ShieldRouting", cfg.SMART_SHIELD_ROUTING },
+			{ "AutoLoot_On_GrenadeRouting", "AutoLoot_Off_GrenadeRouting", cfg.SMART_GRENADE_ROUTING },
+			{ "AutoLoot_On_LegacyFoodSweep", "AutoLoot_Off_LegacyFoodSweep", cfg.LEGACY_FOOD_SWEEP },
+			{ "AutoLoot_On_AutoHarvestGarden", "AutoLoot_Off_AutoHarvestGarden", cfg.AUTO_HARVEST_GARDEN },
+			{ "AutoLoot_On_GardenInstantHarvest", "AutoLoot_Off_GardenInstantHarvest", cfg.GARDEN_INSTANT_HARVEST },
+		}
+		for _, toggle in ipairs(advancedToggles) do
+			applyFlag(t, toggle[1], toggle[3])
+			applyFlag(t, toggle[2], not toggle[3])
+		end
 
 		-- 3. Редкость
 		local curRar = tostring(cfg.MIN_RARITY_TO_PICKUP or "Common")

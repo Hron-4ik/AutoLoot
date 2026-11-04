@@ -2003,6 +2003,27 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		cfg.GROUND_ONLY = false
 	end
 
+	-- 2b. Advanced toggles (keep in sync with Config.SyncOsirisFlagsForPlayer)
+	local ADVANCED_SETTING_FLAGS = {
+		SearchContainers = "SEARCH_CONTAINERS",
+		ProtectStoryItems = "PROTECT_STORY_ITEMS",
+		AutoWaresJunk = "AUTO_WARES_SELECTED_JUNK",
+		OverloadGuard = "OVERLOAD_GUARD",
+		AccessoryRouting = "SMART_ACCESSORY_ROUTING",
+		AttributeRouting = "SMART_ATTRIBUTE_ROUTING",
+		ShieldRouting = "SMART_SHIELD_ROUTING",
+		GrenadeRouting = "SMART_GRENADE_ROUTING",
+		LegacyFoodSweep = "LEGACY_FOOD_SWEEP",
+		AutoHarvestGarden = "AUTO_HARVEST_GARDEN",
+		GardenInstantHarvest = "GARDEN_INSTANT_HARVEST",
+	}
+	local onSuffix = string.match(flag, "^AutoLoot_On_(.+)$")
+	local offSuffix = string.match(flag, "^AutoLoot_Off_(.+)$")
+	local advancedField = ADVANCED_SETTING_FLAGS[onSuffix or offSuffix]
+	if advancedField then
+		cfg[advancedField] = (onSuffix ~= nil)
+	end
+
 	-- 3. Rarity
 	if string.sub(flag, 1, 16) == "AutoLoot_Rarity_" then
 		local rName = string.sub(flag, 17)
@@ -2322,6 +2343,20 @@ Ext.Events.Tick:Subscribe(function()
 			NormalizeCache[k] = nil
 		end
 	end
+	if AutoLoot.PruneLogCaches then
+		pcall(AutoLoot.PruneLogCaches, now)
+	end
+	if AutoLoot.PruneEquippedSets then
+		pcall(AutoLoot.PruneEquippedSets, now)
+	end
+	-- The old opened-container file is no longer read. Remove it once so stale
+	-- diagnostics do not suggest that persistence is still active.
+	if not AutoLoot.PersistentCleanupDone then
+		AutoLoot.PersistentCleanupDone = true
+		if Ext.IO and Ext.IO.DeleteFile then
+			pcall(Ext.IO.DeleteFile, "AutoLoot_Persistent.json")
+		end
+	end
 end)
 
 AutoLoot.lastLogFlush = 0
@@ -2537,7 +2572,7 @@ RegisterAuthNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", Hand
 RegisterAuthNetListener("AutoLoot_RequestWaresTransfer", HandleWaresTransferRequest)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.78-fixes64 INIT COMPLETE ===")
+initLog("=== v9.79-fixes65 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- InventoryMultiSelect net listener. Poll the party inventory so a single
@@ -2548,9 +2583,9 @@ if not AutoLoot.WaresLoopStarted then
 		if AutoLoot.TransferAllWaresToTreasurer then
 			pcall(AutoLoot.TransferAllWaresToTreasurer)
 		end
-		ScheduleCheck(CONFIG.WARES_TRANSFER_INTERVAL or 10000, WaresTransferLoop)
+		ScheduleCheck(CONFIG.WARES_TRANSFER_INTERVAL or 30000, WaresTransferLoop)
 	end
-	ScheduleCheck(CONFIG.WARES_TRANSFER_INTERVAL or 10000, WaresTransferLoop)
+	ScheduleCheck(CONFIG.WARES_TRANSFER_INTERVAL or 30000, WaresTransferLoop)
 end
 
 AutoLoot.GiveAttempts = 0

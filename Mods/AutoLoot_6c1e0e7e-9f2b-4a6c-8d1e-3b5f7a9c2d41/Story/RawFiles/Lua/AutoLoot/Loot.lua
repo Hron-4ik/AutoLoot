@@ -3,7 +3,7 @@
 
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
-AutoLoot.LootBuild = "2026-11-04-fixes64"
+AutoLoot.LootBuild = "2026-11-04-fixes65"
 if Ext and Ext.Utils and Ext.Utils.Print then
 	Ext.Utils.Print("[AutoLoot] Loot module build: " .. AutoLoot.LootBuild)
 end
@@ -6206,6 +6206,17 @@ local function GetEquippedItemSet(charGuid)
 	equippedSets[norm] = { t = now, set = set }
 	return set
 end
+
+local function PruneEquippedSets(now)
+	now = now or Ext.Utils.MonotonicTime()
+	for k, v in pairs(equippedSets) do
+		if type(v) ~= "table" or type(v.t) ~= "number" or (now - v.t) > 60000 then
+			equippedSets[k] = nil
+		end
+	end
+end
+_G.PruneEquippedSets = PruneEquippedSets
+AutoLoot.PruneEquippedSets = PruneEquippedSets
 
 local function IsItemEquippedOnCharacter(itemGuid, charGuid)
 	if not itemGuid or not charGuid then

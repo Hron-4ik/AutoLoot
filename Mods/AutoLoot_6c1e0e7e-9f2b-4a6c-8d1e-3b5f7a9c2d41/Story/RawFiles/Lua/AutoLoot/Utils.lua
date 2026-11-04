@@ -180,7 +180,7 @@ local function LogOnce(key, msg, forcePrint)
 	if LogOnceSeen[key] then
 		return
 	end
-	LogOnceSeen[key] = true
+	LogOnceSeen[key] = Ext.Utils.MonotonicTime()
 	Log(msg, forcePrint)
 end
 
@@ -199,6 +199,22 @@ _G.LogOnce = LogOnce
 AutoLoot.LogOnce = LogOnce
 _G.LogThrottled = LogThrottled
 AutoLoot.LogThrottled = LogThrottled
+
+local function PruneLogCaches(now)
+	now = now or Ext.Utils.MonotonicTime()
+	for k, v in pairs(LogOnceSeen) do
+		if type(v) ~= "number" or (now - v) > 3600000 then
+			LogOnceSeen[k] = nil
+		end
+	end
+	for k, v in pairs(LogThrottleAt) do
+		if type(v) ~= "number" or (now - v) > 3600000 then
+			LogThrottleAt[k] = nil
+		end
+	end
+end
+_G.PruneLogCaches = PruneLogCaches
+AutoLoot.PruneLogCaches = PruneLogCaches
 
 local function Short(g)
 	if g == nil then
@@ -358,7 +374,7 @@ end
 _G.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 AutoLoot.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 
-Log("=== v9.78-fixes64 SCRIPT LOADED ===")
+Log("=== v9.79-fixes65 SCRIPT LOADED ===")
 FlushLogToFile()
 
 local WorldReady = false
@@ -679,6 +695,31 @@ local function IsPlayerOrPartyMember(g)
 		return false
 	end
 	local norm = NormalizeGuid(g)
+	-- Prefer the engine's current party state over cached GUIDs. CachedPlayers
+	-- can still contain dismissed companions, who must not count for ownership,
+	-- wares authorization, routing, or container protection.
+	local leader = nil
+	if type(GetPartyLeaderGuid) == "function" then
+		pcall(function()
+			leader = GetPartyLeaderGuid()
+		end)
+	end
+	if leader and leader ~= "" and leader ~= g and (not norm or leader ~= norm) then
+		local okParty, inParty = pcall(function()
+			return Osi.CharacterIsInPartyWith(leader, g)
+		end)
+		if okParty and inParty == 0 and norm and norm ~= g then
+			local okNorm, inPartyNorm = pcall(function()
+				return Osi.CharacterIsInPartyWith(leader, norm)
+			end)
+			if okNorm and inPartyNorm == 1 then
+				return true
+			end
+		end
+		if okParty and inParty == 0 then
+			return false
+		end
+	end
 	if
 		(AutoLoot.State[g] ~= nil and AutoLoot.State[g] ~= 0)
 		or (norm and AutoLoot.State[norm] ~= nil and AutoLoot.State[norm] ~= 0)
@@ -1431,16 +1472,24 @@ local function EnableAllCrimesEverywhere()
 end
 
 -- Export helpers to _G
-_G.Log = Log
-_G.Short = Short
+if _G.Log == nil then
+	_G.Log = Log
+end
+if _G.Short == nil then
+	_G.Short = Short
+end
 _G.FlushLogToFile = FlushLogToFile
-_G.ScheduleCheck = ScheduleCheck
+if _G.ScheduleCheck == nil then
+	_G.ScheduleCheck = ScheduleCheck
+end
 _G.NormalizeGuid = NormalizeGuid
 _G.IsNullGuid = IsNullGuid
 _G.IsDeadGuid = IsDeadGuid
 _G.MarkDeadGuid = MarkDeadGuid
 _G.RefreshPlayerCache = RefreshPlayerCache
-_G.GetCachedPlayers = GetCachedPlayers
+if _G.GetCachedPlayers == nil then
+	_G.GetCachedPlayers = GetCachedPlayers
+end
 _G.GetAnyActivePlayerGuid = GetAnyActivePlayerGuid
 _G.GetPartyLeaderGuid = GetPartyLeaderGuid
 _G.IsPlayerOrPartyMember = IsPlayerOrPartyMember

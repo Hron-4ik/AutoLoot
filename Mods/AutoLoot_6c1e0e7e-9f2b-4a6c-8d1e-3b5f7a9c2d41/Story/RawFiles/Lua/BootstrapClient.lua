@@ -638,8 +638,8 @@ end)
 -- Vanilla single-item "Mark as wares" only flips a client-side item flag; the
 -- server never sees it through polling. Scan the client's party inventory and
 -- ask the server to perform the transfer for each newly marked item.
-local WARES_SCAN_INTERVAL = 2500
-local WARES_RETRY_INTERVAL = 2500
+local WARES_SCAN_INTERVAL = 5000
+local WARES_RETRY_INTERVAL = 5000
 local WARES_MAX_REPORTS = 3
 
 local function ClientInventoryItemIsWares(ent)
