@@ -1991,10 +1991,8 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		cfg.PROCESS_CORPSES = false
 	elseif flag == "AutoLoot_On_PortableContainers" then
 		cfg.PICKUP_PORTABLE_CONTAINERS = true
-		cfg.SEARCH_CONTAINERS = true
 	elseif flag == "AutoLoot_Off_PortableContainers" then
 		cfg.PICKUP_PORTABLE_CONTAINERS = false
-		cfg.SEARCH_CONTAINERS = false
 	elseif flag == "AutoLoot_On_AllowOwned" then
 		cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL = true
 	elseif flag == "AutoLoot_Off_AllowOwned" then
@@ -2600,7 +2598,7 @@ RegisterAuthNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", Hand
 RegisterAuthNetListener("AutoLoot_RequestWaresTransfer", HandleWaresTransferRequest)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.100-fixes86 INIT COMPLETE ===")
+initLog("=== v9.101-fixes87 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- Pickup-only mode: wares are marked and transferred when the item is picked
