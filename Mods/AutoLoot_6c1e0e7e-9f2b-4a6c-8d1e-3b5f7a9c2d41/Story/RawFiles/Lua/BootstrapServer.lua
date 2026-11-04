@@ -997,7 +997,9 @@ if Ext.RegisterConsoleCommand then
 	-- Spawn a known readable book for testing the read/wares flow. The raw
 	-- server console has its own Lua state, so Osi.* calls typed there often
 	-- resolve against nil character globals; this runs inside the mod state and
-	-- resolves the party leader explicitly.
+	-- resolves the party leader explicitly. The 4th argument must be 1:
+	-- __PROC wraps ItemTemplateAddTo(template, target, count) as
+	-- ItemTemplateAddTo(template, target, count, 1); passing 0 silently no-ops.
 	Ext.RegisterConsoleCommand("autoloot_givebook", function()
 		local target = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
 			or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
@@ -1010,23 +1012,54 @@ if Ext.RegisterConsoleCommand then
 		if (not target or target == "") and Osi.CharacterGetHostCharacter then
 			target = Osi.CharacterGetHostCharacter()
 		end
+
+		local function CountTestBooks()
+			local count = 0
+			pcall(function()
+				local items = (GetContainerContents and GetContainerContents(target, true)) or {}
+				for _, guid in ipairs(items) do
+					local tmpl = ""
+					pcall(function()
+						tmpl = tostring(Osi.GetTemplate(guid) or "")
+					end)
+					if tmpl == "BOOK_Book_A" then
+						count = count + 1
+					end
+				end
+			end)
+			return count
+		end
+
+		local before = CountTestBooks()
 		local ok, result = pcall(function()
-			return Osi.ItemTemplateAddTo("BOOK_Book_A", target, 1, 0)
+			return Osi.ItemTemplateAddTo("BOOK_Book_A", target, 1, 1)
 		end)
 		local log = AutoLoot.Log or _G.Log or Ext.Utils.Print
 		log(
 			string.format(
-				"[AutoLoot][GIVEBOOK] template=BOOK_Book_A target=%s ok=%s result=%s",
+				"[AutoLoot][GIVEBOOK] template=BOOK_Book_A target=%s before=%d ok=%s result=%s",
 				tostring(target),
+				before,
 				tostring(ok),
 				tostring(result)
 			)
 		)
-		if ok and target and target ~= "" then
-			pcall(function()
-				Osi.CharacterStatusText(target, "AutoLoot: test book added")
-			end)
-		end
+		ScheduleCheck(150, function()
+			local after = CountTestBooks()
+			log(
+				string.format(
+					"[AutoLoot][GIVEBOOK][CHECK] target=%s before=%d after=%d",
+					tostring(target),
+					before,
+					after
+				)
+			)
+			if after > before then
+				pcall(function()
+					Osi.CharacterStatusText(target, "AutoLoot: test book added")
+				end)
+			end
+		end)
 	end)
 
 	-- Test/support toggles. They change every cached party member, not just
