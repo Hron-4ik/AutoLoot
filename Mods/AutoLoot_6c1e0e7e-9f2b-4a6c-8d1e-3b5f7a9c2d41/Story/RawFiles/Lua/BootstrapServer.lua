@@ -770,6 +770,20 @@ local function RunAutoLootDiagnostics(selftest)
 		)
 	)
 	Log(string.format("%s osirisMissing=%s", prefix, (#missing == 0) and "none" or table.concat(missing, ",")))
+	if leader then
+		local cfgDiag = GetPlayerConfig(leader)
+		if cfgDiag then
+			Log(
+				string.format(
+					"%s config markWares=%s shareParty=%s bagSorting=%s",
+					prefix,
+					tostring(cfgDiag.MARK_JUNK_AS_WARES ~= false),
+					tostring(cfgDiag.SMART_PARTY_DISTRIBUTION ~= false),
+					tostring(cfgDiag.SMART_BAG_SORTING == true)
+				)
+			)
+		end
+	end
 
 	if not selftest then
 		return
@@ -845,6 +859,84 @@ local function ExplainLastRoute()
 	Log(string.format("[AutoLoot][EXPLAIN] reason=%s", tostring(r.reason or "?")))
 end
 
+-- Read-only wares audit + explicit repair for saves affected by the old
+-- client flag bug. `autoloot_wares` prints per-character settings and every
+-- protected item that still carries a wares mark; `autoloot_fix_wares` clears
+-- those stale marks (containers are skipped because re-adding one can spill
+-- its contents).
+local function RunWaresAudit(fix)
+	local prefix = fix and "[AutoLoot][WARES-FIX]" or "[AutoLoot][WARES-AUDIT]"
+	local players = {}
+	pcall(function()
+		players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
+			or (_G.GetCachedPlayers and _G.GetCachedPlayers())
+			or {}
+	end)
+	local total, marked, protectedMarked, cleared = 0, 0, 0, 0
+	for _, p in ipairs(players) do
+		local cfg = GetPlayerConfig(p)
+		Log(
+			string.format(
+				"%s player=%s markWares=%s shareParty=%s bagSorting=%s",
+				prefix,
+				Short(p),
+				tostring(cfg and cfg.MARK_JUNK_AS_WARES ~= false),
+				tostring(cfg and cfg.SMART_PARTY_DISTRIBUTION ~= false),
+				tostring(cfg and cfg.SMART_BAG_SORTING == true)
+			)
+		)
+		local inv = (AutoLoot.GetContainerContents and AutoLoot.GetContainerContents(p, true)) or {}
+		for _, itemGuid in ipairs(inv) do
+			total = total + 1
+			local isWares = AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(itemGuid)
+			if isWares then
+				marked = marked + 1
+				local protected, reason = false, nil
+				if AutoLoot.IsProtectedFromWaresTransfer then
+					protected, reason = AutoLoot.IsProtectedFromWaresTransfer(itemGuid)
+				end
+				if protected then
+					protectedMarked = protectedMarked + 1
+					local label = "?"
+					pcall(function()
+						local ent = AutoLoot.NativeItem
+								and AutoLoot.NativeItem.Get
+								and AutoLoot.NativeItem.Get(itemGuid)
+							or nil
+						if ent then
+							label = tostring(ent.CustomDisplayName or ent.DisplayName or ent.StatsId or "?")
+						end
+					end)
+					Log(
+						string.format(
+							"%s PROTECTED item=%s name=%s reason=%s",
+							prefix,
+							Short(itemGuid),
+							label,
+							tostring(reason)
+						)
+					)
+					if fix and reason ~= "container" and AutoLoot.ClearItemWaresState then
+						pcall(AutoLoot.ClearItemWaresState, itemGuid, reason)
+						cleared = cleared + 1
+					end
+				end
+			end
+		end
+	end
+	Log(
+		string.format(
+			"%s summary players=%d items=%d wares=%d protectedWares=%d cleared=%d",
+			prefix,
+			#players,
+			total,
+			marked,
+			protectedMarked,
+			cleared
+		)
+	)
+end
+
 if Ext.RegisterConsoleCommand then
 	Ext.RegisterConsoleCommand("autoloot_explain", function()
 		pcall(ExplainLastRoute)
@@ -854,6 +946,12 @@ if Ext.RegisterConsoleCommand then
 	end)
 	Ext.RegisterConsoleCommand("autoloot_selftest", function()
 		pcall(RunAutoLootDiagnostics, true)
+	end)
+	Ext.RegisterConsoleCommand("autoloot_wares", function()
+		pcall(RunWaresAudit, false)
+	end)
+	Ext.RegisterConsoleCommand("autoloot_fix_wares", function()
+		pcall(RunWaresAudit, true)
 	end)
 end
 
