@@ -1022,7 +1022,7 @@ if Ext.RegisterConsoleCommand then
 					pcall(function()
 						tmpl = tostring(Osi.GetTemplate(guid) or "")
 					end)
-					if tmpl == "BOOK_Book_A" then
+					if tmpl == "BOOK_Book_A" or tmpl:find("^BOOK_Book_A_") then
 						count = count + 1
 					end
 				end
@@ -1030,36 +1030,60 @@ if Ext.RegisterConsoleCommand then
 			return count
 		end
 
-		local before = CountTestBooks()
-		local ok, result = pcall(function()
-			return Osi.ItemTemplateAddTo("BOOK_Book_A", target, 1, 1)
-		end)
+		-- ItemTemplateAddTo expects the full template key, not only the stats
+		-- name. The mod's own settings book is added as
+		-- BOOK_AutoLoot_Settings_<guid>, and shared goals use the same
+		-- Name_GUID convention. Bare "BOOK_Book_A" is only a fallback.
+		local templates = {
+			"BOOK_Book_A_28a23ffa-3a2b-471e-a16c-e1c8abcefc7b",
+			"BOOK_Book_A",
+		}
 		local log = AutoLoot.Log or _G.Log or Ext.Utils.Print
-		log(
-			string.format(
-				"[AutoLoot][GIVEBOOK] template=BOOK_Book_A target=%s before=%d ok=%s result=%s",
-				tostring(target),
-				before,
-				tostring(ok),
-				tostring(result)
-			)
-		)
-		ScheduleCheck(150, function()
-			local after = CountTestBooks()
+		local attempt = 1
+
+		local function TryTemplate()
+			local template = templates[attempt]
+			if not template then
+				log("[AutoLoot][GIVEBOOK] all template variants failed")
+				return
+			end
+			local before = CountTestBooks()
+			local ok, result = pcall(function()
+				return Osi.ItemTemplateAddTo(template, target, 1, 1)
+			end)
 			log(
 				string.format(
-					"[AutoLoot][GIVEBOOK][CHECK] target=%s before=%d after=%d",
+					"[AutoLoot][GIVEBOOK] template=%s target=%s before=%d ok=%s result=%s",
+					template,
 					tostring(target),
 					before,
-					after
+					tostring(ok),
+					tostring(result)
 				)
 			)
-			if after > before then
-				pcall(function()
-					Osi.CharacterStatusText(target, "AutoLoot: test book added")
-				end)
-			end
-		end)
+			ScheduleCheck(150, function()
+				local after = CountTestBooks()
+				log(
+					string.format(
+						"[AutoLoot][GIVEBOOK][CHECK] template=%s target=%s before=%d after=%d",
+						template,
+						tostring(target),
+						before,
+						after
+					)
+				)
+				if after > before then
+					pcall(function()
+						Osi.CharacterStatusText(target, "AutoLoot: test book added")
+					end)
+					return
+				end
+				attempt = attempt + 1
+				TryTemplate()
+			end)
+		end
+
+		TryTemplate()
 	end)
 
 	-- Test/support toggles. They change every cached party member, not just
