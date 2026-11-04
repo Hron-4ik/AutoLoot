@@ -2635,7 +2635,7 @@ RegisterAuthNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", Hand
 RegisterAuthNetListener("AutoLoot_RequestWaresTransfer", HandleWaresTransferRequest)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.102-fixes88 INIT COMPLETE ===")
+initLog("=== v9.80 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- Pickup-only mode: wares are marked and transferred when the item is picked
