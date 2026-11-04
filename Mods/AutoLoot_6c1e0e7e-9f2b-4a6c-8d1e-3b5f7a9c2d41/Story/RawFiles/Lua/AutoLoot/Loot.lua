@@ -3,7 +3,7 @@
 
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
-AutoLoot.LootBuild = "2026-11-04-fixes59"
+AutoLoot.LootBuild = "2026-11-04-fixes60"
 if Ext and Ext.Utils and Ext.Utils.Print then
 	Ext.Utils.Print("[AutoLoot] Loot module build: " .. AutoLoot.LootBuild)
 end
@@ -81,27 +81,11 @@ local function SaveOpenedContainers()
 	end)
 end
 local function LoadOpenedContainers()
-	if not CONFIG.PERSIST_OPENED_CONTAINERS then
-		return
-	end
-	local ok, content = pcall(function()
-		return Ext.IO.LoadFile(CONFIG.PERSIST_FILE)
-	end)
-	if not ok or not content or content == "" then
-		return
-	end
-	local okP, data = pcall(function()
-		return Ext.Json.Parse(content)
-	end)
-	if not okP or type(data) ~= "table" or type(data.guids) ~= "table" then
-		return
-	end
-	local now = Ext.Utils.MonotonicTime()
-	for _, g in ipairs(data.guids) do
-		if type(g) == "string" and g ~= "" then
-			AutoLoot.OpenedContainers[g] = now
-		end
-	end
+	-- The persistence file stores only a flat GUID list, with no save identity.
+	-- Loading it can mark containers from a different save as "recently opened"
+	-- and hide their loot for OPENED_CONTAINER_TTL. Keep the cache session-only;
+	-- ResetCollectionArm clears it on every fresh load.
+	return
 end
 
 local LUCKY_CHARM_TEXTS = {
@@ -6430,6 +6414,21 @@ local function IsProtectedFromWaresTransfer(itemGuid)
 		return true, "story_item"
 	end
 
+	-- Some quest items are not flagged as story items but carry a quest tag.
+	-- Never let the automatic wares pipeline move them to a trader bag.
+	local taggedQuest = false
+	pcall(function()
+		if Osi.IsTagged then
+			taggedQuest = Osi.IsTagged(norm, "QUEST") == 1
+				or Osi.IsTagged(norm, "QUESTITEM") == 1
+				or Osi.IsTagged(norm, "STORY") == 1
+				or Osi.IsTagged(norm, "PLOT") == 1
+		end
+	end)
+	if taggedQuest then
+		return true, "quest_item"
+	end
+
 	local isContainer = false
 	pcall(function()
 		isContainer = (Osi.ItemIsContainer(norm) == 1)
@@ -6480,6 +6479,37 @@ local function IsProtectedFromWaresTransfer(itemGuid)
 		end
 	end
 	local combined = (sId .. " " .. tmpl .. " " .. disp):lower()
+	local sIdLower = sId:lower()
+	local tmplLower = tmpl:lower()
+
+	-- Generic quest/plot/journal items and keys must never be sold
+	-- automatically, even when the game did not set the story flag.
+	if
+		combined:find("quest", 1, true)
+		or combined:find("plot", 1, true)
+		or combined:find("story", 1, true)
+		or combined:find("journal", 1, true)
+	then
+		return true, "quest_item"
+	end
+	if
+		sIdLower:match("^key_")
+		or tmplLower:match("^key_")
+		or sIdLower:find("_key_", 1, true)
+		or tmplLower:find("_key_", 1, true)
+	then
+		return true, "key_item"
+	end
+	if AutoLoot.ItemRules and AutoLoot.ItemRules.IsKeyItem then
+		local isKey = false
+		pcall(function()
+			isKey = AutoLoot.ItemRules.IsKeyItem(sIdLower, tmplLower) == true
+		end)
+		if isKey then
+			return true, "key_item"
+		end
+	end
+
 	if
 		(
 			combined:find("dwarf", 1, true)
@@ -6562,9 +6592,10 @@ local function ClearItemWaresState(itemGuid, reason)
 	return true
 end
 
--- Items inside a bag can report the bag as their inventory owner. Resolve one
--- level up so per-character settings (party sharing) are read from the actual
--- party member, not from a container GUID with default settings.
+-- Items inside a bag can report the bag as their inventory owner. Walk up
+-- through nested containers until we reach a party member, so per-character
+-- settings (party sharing) are read from the actual character rather than a
+-- container GUID that would fall back to default settings.
 local function ResolveWaresOwner(itemGuid)
 	local owner = nil
 	pcall(function()
@@ -6574,18 +6605,28 @@ local function ResolveWaresOwner(itemGuid)
 	if not norm or norm == "" then
 		return owner
 	end
-	if IsPlayerOrPartyMember and IsPlayerOrPartyMember(norm) then
-		return norm
+
+	local current = norm
+	local visited = {}
+	for _ = 1, 4 do
+		if not current or current == "" or visited[current] then
+			break
+		end
+		visited[current] = true
+		if IsPlayerOrPartyMember and IsPlayerOrPartyMember(current) then
+			return current
+		end
+		local parent = nil
+		pcall(function()
+			parent = Osi.GetInventoryOwner(current) or Osi.ItemGetOwner(current)
+		end)
+		local normParent = NormalizeGuid(parent)
+		if not normParent or normParent == "" or normParent == current then
+			break
+		end
+		current = normParent
 	end
-	local parent = nil
-	pcall(function()
-		parent = Osi.GetInventoryOwner(norm) or Osi.ItemGetOwner(norm)
-	end)
-	local normParent = NormalizeGuid(parent)
-	if normParent and normParent ~= "" and normParent ~= norm then
-		return normParent
-	end
-	return norm
+	return current or norm
 end
 
 local function TransferWaresItemToTreasurer(itemGuid, force)
@@ -7113,6 +7154,27 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	if not itemGuid or itemGuid == "" then
 		return false
 	end
+
+	-- Event-driven collection paths (containers, shovels, corpse hooks) can
+	-- reach CollectItem without IsValidPickupItem. Keep story items out of
+	-- the automatic pipeline unless the player disabled the protection.
+	local collectCfg = GetPlayerConfig and GetPlayerConfig(charGuid) or nil
+	if collectCfg and collectCfg.PROTECT_STORY_ITEMS ~= false then
+		local isStory = false
+		pcall(function()
+			isStory = (Osi.ItemIsStoryItem(itemGuid) == 1)
+		end)
+		if isStory then
+			local tmplStory = nil
+			pcall(function()
+				tmplStory = Osi.GetTemplate(itemGuid)
+			end)
+			if not IsGoldItem(itemGuid, nil, tmplStory) then
+				return false
+			end
+		end
+	end
+
 	if IsBuriedOrDirtMound(itemGuid) then
 		return false
 	end
@@ -9073,12 +9135,13 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 			local n = (ContainerAttempts[workGuid] or 0) + 1
 			ContainerAttempts[workGuid] = n
 			if n >= CONFIG.EMPTY_RECHECK_ATTEMPTS then
-				if IsPersistentEmptyTemplate(workGuid) then
-					ContainerAttempts[workGuid] = 0
-				else
-					MarkEmpty(workGuid)
-					MarkContainerKnown(workGuid)
-				end
+				-- Mark every exhausted container as empty, including the
+				-- "persistent" crate/barrel templates. The old special case reset
+				-- the counter to zero, so those containers were rescanned forever.
+				-- IsEmptyMarked expires after EMPTY_RECHECK_TTL, which still gives
+				-- them a bounded retry window without per-scan CPU/log noise.
+				MarkEmpty(workGuid)
+				MarkContainerKnown(workGuid)
 			end
 		else
 			ContainerAttempts[workGuid] = 0

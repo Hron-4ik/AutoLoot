@@ -337,6 +337,20 @@ local function ResetCollectionArm()
 	if AutoLoot.ResetGardenHarvestState then
 		pcall(AutoLoot.ResetGardenHarvestState)
 	end
+	-- A save can be made while STEAL mode has theft crimes suppressed. Restore
+	-- them on every fresh load; SetupPlayer re-suppresses only if the saved mode
+	-- is still STEAL. Without this, a reload could leave stealing unflagged.
+	local crimeRestore = AutoLoot.CrimeRestoreAll or _G.CrimeRestoreAll
+	if crimeRestore then
+		pcall(crimeRestore)
+	end
+	-- Opened-container persistence has no save identity. Never let GUIDs from
+	-- another save suppress loot here; keep the cache session-only.
+	if AutoLoot.OpenedContainers then
+		for g in pairs(AutoLoot.OpenedContainers) do
+			AutoLoot.OpenedContainers[g] = nil
+		end
+	end
 end
 
 -- Inventory sorting is manual only. Do not schedule SortPartyInventories or the
@@ -892,6 +906,11 @@ local function ApplySettingToParty(field, value)
 		local cfg = GetPlayerConfig(p)
 		if cfg then
 			cfg[field] = value
+			if field == "SMART_BAG_SORTING" then
+				-- Mark this as an explicit choice so LoadSettingsFromFile does
+				-- not turn it off again during the one-time migration.
+				cfg.SMART_BAG_SORTING_MIGRATION = true
+			end
 			applied = applied + 1
 			if AutoLoot.SyncOsirisFlagsForPlayer then
 				pcall(AutoLoot.SyncOsirisFlagsForPlayer, p)
@@ -1754,12 +1773,14 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		cfg.MARK_JUNK_AS_WARES = false
 	elseif flag == "AutoLoot_On_BagSorting" then
 		cfg.SMART_BAG_SORTING = true
+		cfg.SMART_BAG_SORTING_MIGRATION = true
 		-- Do NOT start a sort here. SyncOsirisFlagsForPlayer re-applies this
 		-- flag on load/dialog open, which used to launch a full inventory sort
 		-- without the player asking for it. Manual sorting is explicit via
 		-- AutoLoot_SortNow or the autoloot_sort console command.
 	elseif flag == "AutoLoot_Off_BagSorting" then
 		cfg.SMART_BAG_SORTING = false
+		cfg.SMART_BAG_SORTING_MIGRATION = true
 	elseif flag == "AutoLoot_On_PartyDistribution" then
 		cfg.SMART_PARTY_DISTRIBUTION = true
 	elseif flag == "AutoLoot_Off_PartyDistribution" then
@@ -2164,7 +2185,7 @@ Ext.RegisterNetListener("AutoLoot_RequestWaresTransfer", function(channel, paylo
 end)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.73-fixes59 INIT COMPLETE ===")
+initLog("=== v9.74-fixes60 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- InventoryMultiSelect net listener. Poll the party inventory so a single

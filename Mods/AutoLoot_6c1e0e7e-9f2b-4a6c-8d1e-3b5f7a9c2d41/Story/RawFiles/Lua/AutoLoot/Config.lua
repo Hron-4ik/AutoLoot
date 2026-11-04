@@ -16,6 +16,10 @@ local CONFIG = {
 	MIN_RARITY_TO_PICKUP = "Common",
 	NOTIFY_VALUABLE_ITEMS = false,
 	MARK_JUNK_AS_WARES = true,
+	-- Never auto-pick story/quest items from the world, containers, or
+	-- corpses. The player can still pick them up manually. nil means enabled
+	-- for old saves; only an explicit false restores the old behaviour.
+	PROTECT_STORY_ITEMS = true,
 	-- Targeted post-pickup wares: only plates/forks/bowls/dishes/platters,
 	-- gems except ruby, and basic WPN_Arrow_A arrows. Independent of
 	-- MARK_JUNK_AS_WARES so it also works when generic junk marking is off.
@@ -475,6 +479,10 @@ local DEFAULT_PLAYER_CONFIG = {
 	MIN_RARITY_TO_PICKUP = "Common",
 	NOTIFY_VALUABLE_ITEMS = false,
 	MARK_JUNK_AS_WARES = true,
+	-- Never auto-pick story/quest items from the world, containers, or
+	-- corpses. The player can still pick them up manually. nil means enabled
+	-- for old saves; only an explicit false restores the old behaviour.
+	PROTECT_STORY_ITEMS = true,
 	AUTO_WARES_SELECTED_JUNK = true,
 	-- Automatic bag sorting is opt-in; manual sort still runs with force=true.
 	SMART_BAG_SORTING = false,
@@ -613,6 +621,13 @@ AutoLoot.LoadSettingsFromFile = function()
 						def[k] = v
 					end
 				end
+				-- One-time migration: SMART_BAG_SORTING used to default to true.
+				-- Disable it once for old saves so newly looted items are no longer
+				-- silently moved into bags. Re-enabling it later sets the marker.
+				if def.SMART_BAG_SORTING_MIGRATION ~= true then
+					def.SMART_BAG_SORTING = false
+					def.SMART_BAG_SORTING_MIGRATION = true
+				end
 				AutoLoot.PlayerConfigs["default"] = def
 				if AutoLoot.Log and CONFIG and CONFIG.DEBUG then
 					AutoLoot.Log("[AutoLoot] Loaded legacy flat settings as default from " .. AutoLoot.SETTINGS_FILE)
@@ -635,6 +650,13 @@ AutoLoot.LoadSettingsFromFile = function()
 							cfg[fK] = fV
 						end
 						cfg.AURA_MODE = tonumber(pCfg.AURA_MODE) or 0
+						-- Same one-time migration for existing per-character
+						-- entries. Without this, old saves keep bag sorting on
+						-- even though the new default is off.
+						if pCfg.SMART_BAG_SORTING_MIGRATION ~= true then
+							cfg.SMART_BAG_SORTING = false
+							cfg.SMART_BAG_SORTING_MIGRATION = true
+						end
 						AutoLoot.PlayerConfigs[k] = cfg
 						count = count + 1
 					end
