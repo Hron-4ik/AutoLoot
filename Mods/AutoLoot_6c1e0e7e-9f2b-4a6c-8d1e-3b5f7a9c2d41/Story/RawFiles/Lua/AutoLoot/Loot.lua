@@ -3,7 +3,7 @@
 
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
-AutoLoot.LootBuild = "2026-11-04-fixes76"
+AutoLoot.LootBuild = "2026-11-04-fixes77"
 if Ext and Ext.Utils and Ext.Utils.Print then
 	Ext.Utils.Print("[AutoLoot] Loot module build: " .. AutoLoot.LootBuild)
 end
@@ -33,6 +33,10 @@ end
 local function IsDroppedItem(g)
 	if not g or g == "" then
 		return false
+	end
+	local playerDropped = AutoLoot.PlayerDropped or _G.PlayerDropped
+	if playerDropped and playerDropped[g] then
+		return true
 	end
 	local tbl = AutoLoot.DroppedItems or _G.DroppedItems or DroppedItems or {}
 	local t = tbl[g]
@@ -10325,7 +10329,8 @@ local function SortPartyInventories(triggerCharGuid, force)
 										or (IsFoodOrDrink and IsFoodOrDrink(normIg, sIdLower, tmplLower))
 									if isFoodItem then
 										local isPoisoned = (
-											IsPoisonedFoodOrDrink and IsPoisonedFoodOrDrink(normIg, sIdLower, tmplLower)
+											IsPoisonedFoodOrDrink
+											and IsPoisonedFoodOrDrink(normIg, sIdLower, tmplLower)
 										)
 										if isPoisoned then
 											if not IsCharacterUndead(recipient) then

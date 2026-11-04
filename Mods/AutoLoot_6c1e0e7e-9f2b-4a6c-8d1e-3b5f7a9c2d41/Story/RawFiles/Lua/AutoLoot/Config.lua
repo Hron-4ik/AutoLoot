@@ -120,7 +120,9 @@ local CONFIG = {
 
 	UNCOLLECTABLE_TTL = 300000,
 	LEVEL_CONTAINER_REFRESH_INTERVAL = 30000,
-	USE_DROP_POLLING = true,
+	-- Pickup-only mode: dropped items are tracked by Osiris events, not by a
+	-- periodic inventory snapshot. The 1 s poll was a second full inventory read.
+	USE_DROP_POLLING = false,
 	-- An item that just left a player's inventory stays excluded from
 	-- auto-collection only for this long. Previously the exclusion was
 	-- permanent, so one mass inventory removal (wares transfer, sold or

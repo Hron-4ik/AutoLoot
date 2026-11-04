@@ -113,6 +113,12 @@ AutoLoot.RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer or {}
 _G.RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer
 local RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer
 
+-- Items the player deliberately drops are not re-collected automatically for
+-- the rest of the session. This is what makes pickup-only mode predictable:
+-- a dropped item stays where it was dropped unless the player picks it up.
+AutoLoot.PlayerDropped = AutoLoot.PlayerDropped or {}
+_G.PlayerDropped = AutoLoot.PlayerDropped
+
 -- SafeTransferItem / NativeItemSetMarkedAsWares move items on purpose. Those
 -- moves also fire ItemRemovedFromCharacter + ItemDropped, and treating them as
 -- player drops used to blacklist hundreds of wares in one wares-transfer tick.
@@ -171,8 +177,10 @@ Ext.Osiris.RegisterListener("ItemRemovedFromCharacter", 2, "after", function(ite
 		if inInv == 0 and isDest == 0 then
 			local tNow = Ext.Utils.MonotonicTime()
 			DroppedItems[item] = tNow
+			AutoLoot.PlayerDropped[item] = true
 			if norm and norm ~= item then
 				DroppedItems[norm] = tNow
+				AutoLoot.PlayerDropped[norm] = true
 			end
 			LogOnce(
 				"dropped:removed:" .. tostring(item),
@@ -230,8 +238,10 @@ Ext.Osiris.RegisterListener("ItemDropped", 1, "after", function(item)
 				return
 			end
 			DroppedItems[item] = tDropped
+			AutoLoot.PlayerDropped[item] = true
 			if norm and norm ~= item then
 				DroppedItems[norm] = tDropped
+				AutoLoot.PlayerDropped[norm] = true
 			end
 			LogOnce("dropped:item:" .. tostring(item), "Dropped item tracked (ItemDropped): " .. tostring(item))
 		end)
@@ -267,8 +277,10 @@ Ext.Osiris.RegisterListener("CharacterMovedItem", 2, "after", function(char, ite
 				if inInv == 0 and isDest == 0 then
 					local tNow = Ext.Utils.MonotonicTime()
 					DroppedItems[item] = tNow
+					AutoLoot.PlayerDropped[item] = true
 					if norm and norm ~= item then
 						DroppedItems[norm] = tNow
+						AutoLoot.PlayerDropped[norm] = true
 					end
 					LogOnce(
 						"dropped:moved:" .. tostring(item),
@@ -376,6 +388,13 @@ local function ResetCollectionArm()
 	if AutoLoot.CreditedGold then
 		for g in pairs(AutoLoot.CreditedGold) do
 			AutoLoot.CreditedGold[g] = nil
+		end
+	end
+	-- Player-dropped items are ignored for the current session only; a fresh
+	-- save/load starts with a clean ignore list.
+	if AutoLoot.PlayerDropped then
+		for g in pairs(AutoLoot.PlayerDropped) do
+			AutoLoot.PlayerDropped[g] = nil
 		end
 	end
 end
@@ -2579,21 +2598,11 @@ RegisterAuthNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", Hand
 RegisterAuthNetListener("AutoLoot_RequestWaresTransfer", HandleWaresTransferRequest)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.90-fixes76 INIT COMPLETE ===")
+initLog("=== v9.91-fixes77 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
--- InventoryMultiSelect net listener. Poll the party inventory so a single
--- marked item is still moved to the Barter trader.
-if not AutoLoot.WaresLoopStarted then
-	AutoLoot.WaresLoopStarted = true
-	local function WaresTransferLoop()
-		if AutoLoot.TransferAllWaresToTreasurer then
-			pcall(AutoLoot.TransferAllWaresToTreasurer)
-		end
-		ScheduleCheck(CONFIG.WARES_TRANSFER_INTERVAL or 30000, WaresTransferLoop)
-	end
-	ScheduleCheck(CONFIG.WARES_TRANSFER_INTERVAL or 30000, WaresTransferLoop)
-end
+-- Pickup-only mode: wares are marked and transferred when the item is picked
+-- up or read. There is deliberately no periodic full-inventory wares sweep.
 
 AutoLoot.GiveAttempts = 0
 local GiveBookSettled = false

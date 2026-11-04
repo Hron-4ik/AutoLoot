@@ -377,7 +377,7 @@ end
 _G.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 AutoLoot.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 
-Log("=== v9.90-fixes76 SCRIPT LOADED ===")
+Log("=== v9.91-fixes77 SCRIPT LOADED ===")
 FlushLogToFile()
 
 local WorldReady = false
@@ -464,6 +464,10 @@ end
 local function IsDroppedItem(g)
 	if not g or g == "" then
 		return false
+	end
+	local playerDropped = AutoLoot.PlayerDropped or _G.PlayerDropped
+	if playerDropped and playerDropped[g] then
+		return true
 	end
 	local tbl = AutoLoot.DroppedItems or _G.DroppedItems or DroppedItems or {}
 	local t = tbl[g]
