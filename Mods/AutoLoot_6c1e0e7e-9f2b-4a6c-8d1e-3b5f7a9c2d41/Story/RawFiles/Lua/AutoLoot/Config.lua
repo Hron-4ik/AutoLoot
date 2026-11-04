@@ -437,6 +437,12 @@ local CONFIG = {
 	PERSIST_INTERVAL = 30000,
 	PERSIST_FILE = "AutoLoot_Persistent.json",
 
+	-- Background wares transfer is only a fallback for vanilla marks that do
+	-- not reach the net listener; manual/client requests still transfer
+	-- immediately. Scanning every party inventory is expensive, so keep this
+	-- well above the old 3 s poll.
+	WARES_TRANSFER_INTERVAL = 10000,
+
 	-- Destructive cleanup for NPC loot stuck in party inventories. A prefix match
 	-- alone is not enough: the item must also have CanBePickedUp == false AND
 	-- CanBeMoved == false. Story items, keys, containers, equipped items and

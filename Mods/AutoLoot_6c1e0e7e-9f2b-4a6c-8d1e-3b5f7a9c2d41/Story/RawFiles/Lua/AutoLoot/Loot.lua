@@ -3,7 +3,7 @@
 
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
-AutoLoot.LootBuild = "2026-10-29-defaults-v58"
+AutoLoot.LootBuild = "2026-11-04-fixes59"
 if Ext and Ext.Utils and Ext.Utils.Print then
 	Ext.Utils.Print("[AutoLoot] Loot module build: " .. AutoLoot.LootBuild)
 end
@@ -6719,6 +6719,53 @@ local function TransferWaresItemToTreasurer(itemGuid, force)
 	return moved
 end
 
+-- Collect a character's top-level inventory and the contents of any bags
+-- inside it (up to maxDepth). Wares audit/repair must see items inside bags;
+-- the old top-level-only scan silently missed them.
+local function CollectInventoryTree(rootGuid, maxDepth)
+	local out = {}
+	local seenItems = {}
+	local visitedContainers = {}
+	maxDepth = maxDepth or 2
+
+	local function walk(ownerGuid, depth)
+		if not ownerGuid or ownerGuid == "" or visitedContainers[ownerGuid] then
+			return
+		end
+		visitedContainers[ownerGuid] = true
+
+		local items
+		if depth == 0 then
+			items = (GetContainerContents and GetContainerContents(ownerGuid, true))
+				or (AutoLoot.GetContainerContents and AutoLoot.GetContainerContents(ownerGuid, true))
+				or {}
+		else
+			items = (GetContainerContents and GetContainerContents(ownerGuid, false))
+				or (AutoLoot.GetContainerContents and AutoLoot.GetContainerContents(ownerGuid, false))
+				or {}
+		end
+
+		for _, itemGuid in ipairs(items) do
+			if itemGuid and itemGuid ~= "" and not seenItems[itemGuid] then
+				seenItems[itemGuid] = true
+				out[#out + 1] = itemGuid
+				if depth < maxDepth then
+					local isContainer = false
+					pcall(function()
+						isContainer = (Osi.ItemIsContainer(itemGuid) == 1)
+					end)
+					if isContainer then
+						walk(itemGuid, depth + 1)
+					end
+				end
+			end
+		end
+	end
+
+	walk(rootGuid, 0)
+	return out
+end
+
 local function TransferAllWaresToTreasurer()
 	local isReady = (WorldReady == true or _G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
 	local hasLvl = (AutoLoot and AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
@@ -6751,9 +6798,7 @@ local function TransferAllWaresToTreasurer()
 			local cfg = GetPlayerConfig(normP)
 			local allowAutoMark = (cfg == nil) or (cfg.MARK_JUNK_AS_WARES ~= false)
 			local allowTransfer = (cfg == nil) or (cfg.SMART_PARTY_DISTRIBUTION ~= false)
-			local invItems = (GetContainerContents and GetContainerContents(normP, true))
-				or (AutoLoot.GetContainerContents and AutoLoot.GetContainerContents(normP, true))
-				or {}
+			local invItems = CollectInventoryTree(normP, 2)
 			for _, itemGuid in ipairs(invItems) do
 				local normItem = NormalizeGuid(itemGuid) or itemGuid
 				local itEnt = SafeGetItemEntity(normItem)
@@ -8426,8 +8471,34 @@ end
 AutoLoot.RemoveHiddenNpcTemplateItemsFromParty = RemoveHiddenNpcTemplateItemsFromParty
 _G.RemoveHiddenNpcTemplateItemsFromParty = RemoveHiddenNpcTemplateItemsFromParty
 
+-- Story/quest containers must never be opened or looted automatically. A
+-- container can carry the story flag while its contents are ordinary items;
+-- opening it may still advance a quest script or consume a one-shot trigger.
+local function IsStoryContainer(itemGuid)
+	if not itemGuid or itemGuid == "" then
+		return false
+	end
+	local story = false
+	pcall(function()
+		story = (Osi.ItemIsStoryItem(itemGuid) == 1)
+	end)
+	if story then
+		return true
+	end
+	local norm = NormalizeGuid(itemGuid)
+	if norm and norm ~= itemGuid then
+		pcall(function()
+			story = (Osi.ItemIsStoryItem(norm) == 1)
+		end)
+	end
+	return story
+end
+
 local function ExtractFromContainer(cg, g, mode, cfg)
 	if IsProtectedContainer(cg) then
+		return 0
+	end
+	if IsStoryContainer(cg) then
 		return 0
 	end
 	local normCg = NormalizeGuid(cg)
@@ -8490,6 +8561,9 @@ end
 
 local function ExtractNearbyContainer(cg, g, mode, cfg)
 	if IsProtectedContainer(cg) then
+		return 0
+	end
+	if IsStoryContainer(cg) then
 		return 0
 	end
 	local normCg = NormalizeGuid(cg)
@@ -8585,6 +8659,17 @@ local function ExtractFromCharacter(tg, g, mode, cfg)
 				template = tostring(Osi.GetTemplate(gi) or ""):lower()
 			end)
 			local isQuestItem = statsId:find("quest", 1, true) or template:find("quest", 1, true)
+			if not isQuestItem and Osi.ItemIsStoryItem then
+				pcall(function()
+					isQuestItem = (Osi.ItemIsStoryItem(gi) == 1)
+				end)
+			end
+			if not isQuestItem and IsProtectedWorldQuestItem then
+				local okProt, protected = pcall(IsProtectedWorldQuestItem, gi, statsId, template, "")
+				if okProt and protected then
+					isQuestItem = true
+				end
+			end
 			if isQuestItem then
 				DebugLog(
 					"npc_quest_" .. gi,
@@ -8841,6 +8926,9 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 	if workGuid ~= guid and IsProtectedContainer(guid) then
 		return 0
 	end
+	if IsStoryContainer(guid) or (workGuid and workGuid ~= guid and IsStoryContainer(workGuid)) then
+		return 0
+	end
 
 	if mode ~= MODE_STEAL and IsItemForbiddenInNormalMode(workGuid, charGuid) then
 		DebugLog(
@@ -9006,6 +9094,9 @@ local function OnContainerOpenedDelayed(cg)
 	if IsProtectedContainer(cg) then
 		return 0
 	end
+	if IsStoryContainer(cg) then
+		return 0
+	end
 	local g = GetAnyActivePlayerGuid()
 	if not g then
 		return 0
@@ -9076,6 +9167,9 @@ local function OnContainerOpened(cg)
 		return
 	end
 	if IsProtectedContainer(cg) then
+		return
+	end
+	if IsStoryContainer(cg) then
 		return
 	end
 	local normGuid = NormalizeGuid(cg)
@@ -10211,6 +10305,7 @@ _G.AddGoldToCharacter = AddGoldToCharacter
 _G.MarkItemPickedUp = MarkItemPickedUp
 _G.CollectItem = CollectItem
 _G.GetContainerContents = GetContainerContents
+_G.GetAllInventoryItems = CollectInventoryTree
 _G.RemoveStuckNpcLootFromParty = RemoveStuckNpcLootFromParty
 _G.ExtractFromContainer = ExtractFromContainer
 _G.ExtractNearbyContainer = ExtractNearbyContainer
@@ -10265,6 +10360,7 @@ AutoLoot.AddGoldToCharacter = AddGoldToCharacter
 AutoLoot.MarkItemPickedUp = MarkItemPickedUp
 AutoLoot.CollectItem = CollectItem
 AutoLoot.GetContainerContents = GetContainerContents
+AutoLoot.GetAllInventoryItems = CollectInventoryTree
 AutoLoot.RemoveStuckNpcLootFromParty = RemoveStuckNpcLootFromParty
 AutoLoot.ExtractFromContainer = ExtractFromContainer
 AutoLoot.ExtractNearbyContainer = ExtractNearbyContainer

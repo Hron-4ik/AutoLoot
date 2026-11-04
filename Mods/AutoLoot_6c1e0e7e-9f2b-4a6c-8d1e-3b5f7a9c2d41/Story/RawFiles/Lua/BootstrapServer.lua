@@ -925,7 +925,15 @@ local function RunWaresAudit(fix)
 				tostring(cfg and cfg.SMART_BAG_SORTING == true)
 			)
 		)
-		local inv = (AutoLoot.GetContainerContents and AutoLoot.GetContainerContents(p, true)) or {}
+		local inv = nil
+		if AutoLoot.GetAllInventoryItems then
+			inv = AutoLoot.GetAllInventoryItems(p, 2)
+		end
+		if not inv then
+			inv = (AutoLoot.GetContainerContents and AutoLoot.GetContainerContents(p, true))
+				or (_G.GetContainerContents and _G.GetContainerContents(p, true))
+				or {}
+		end
 		for _, itemGuid in ipairs(inv) do
 			total = total + 1
 			local isWares = AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(itemGuid)
@@ -2156,7 +2164,7 @@ Ext.RegisterNetListener("AutoLoot_RequestWaresTransfer", function(channel, paylo
 end)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.72-defaults58 INIT COMPLETE ===")
+initLog("=== v9.73-fixes59 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- InventoryMultiSelect net listener. Poll the party inventory so a single
@@ -2167,9 +2175,9 @@ if not AutoLoot.WaresLoopStarted then
 		if AutoLoot.TransferAllWaresToTreasurer then
 			pcall(AutoLoot.TransferAllWaresToTreasurer)
 		end
-		ScheduleCheck(3000, WaresTransferLoop)
+		ScheduleCheck(CONFIG.WARES_TRANSFER_INTERVAL or 10000, WaresTransferLoop)
 	end
-	ScheduleCheck(3000, WaresTransferLoop)
+	ScheduleCheck(CONFIG.WARES_TRANSFER_INTERVAL or 10000, WaresTransferLoop)
 end
 
 AutoLoot.AUTO_LOOT_BOOK_NAME = "BOOK_AutoLoot_Settings"
