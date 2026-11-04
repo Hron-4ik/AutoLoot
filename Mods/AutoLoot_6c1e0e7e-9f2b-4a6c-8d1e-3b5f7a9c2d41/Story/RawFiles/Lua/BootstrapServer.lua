@@ -864,6 +864,46 @@ end
 -- protected item that still carries a wares mark; `autoloot_fix_wares` clears
 -- those stale marks (containers are skipped because re-adding one can spill
 -- its contents).
+-- Console-safe settings toggle. The Script Extender console has its own Lua
+-- state, so `GetPlayerConfig`/`GetPartyLeaderGuid` are not callable there.
+-- These commands run inside the mod state and apply one boolean to every
+-- cached party member, then persist and re-sync the Osiris flags.
+local function ApplySettingToParty(field, value)
+	local players = {}
+	pcall(function()
+		players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
+			or (_G.GetCachedPlayers and _G.GetCachedPlayers())
+			or {}
+	end)
+	if #players == 0 then
+		local leader = nil
+		pcall(function()
+			leader = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
+				or (Osi.GetHostCharacter and Osi.GetHostCharacter())
+				or (Osi.GetPartyLeader and Osi.GetPartyLeader())
+		end)
+		if leader and leader ~= "" then
+			table.insert(players, leader)
+		end
+	end
+
+	local applied = 0
+	for _, p in ipairs(players) do
+		local cfg = GetPlayerConfig(p)
+		if cfg then
+			cfg[field] = value
+			applied = applied + 1
+			if AutoLoot.SyncOsirisFlagsForPlayer then
+				pcall(AutoLoot.SyncOsirisFlagsForPlayer, p)
+			end
+		end
+	end
+	if AutoLoot.SaveSettingsToFile then
+		pcall(AutoLoot.SaveSettingsToFile)
+	end
+	Log(string.format("[AutoLoot][SETTING] %s=%s applied=%d player(s)", tostring(field), tostring(value), applied))
+end
+
 local function RunWaresAudit(fix)
 	local prefix = fix and "[AutoLoot][WARES-FIX]" or "[AutoLoot][WARES-AUDIT]"
 	local players = {}
@@ -953,6 +993,24 @@ if Ext.RegisterConsoleCommand then
 	Ext.RegisterConsoleCommand("autoloot_fix_wares", function()
 		pcall(RunWaresAudit, true)
 	end)
+
+	-- Test/support toggles. They change every cached party member, not just
+	-- the leader, so the share-party and mark-wares paths can be exercised
+	-- without raw Lua in the console.
+	local settingCommands = {
+		{ "autoloot_markwares_on", "MARK_JUNK_AS_WARES", true },
+		{ "autoloot_markwares_off", "MARK_JUNK_AS_WARES", false },
+		{ "autoloot_shareparty_on", "SMART_PARTY_DISTRIBUTION", true },
+		{ "autoloot_shareparty_off", "SMART_PARTY_DISTRIBUTION", false },
+		{ "autoloot_bagsorting_on", "SMART_BAG_SORTING", true },
+		{ "autoloot_bagsorting_off", "SMART_BAG_SORTING", false },
+	}
+	for _, spec in ipairs(settingCommands) do
+		local command, field, value = spec[1], spec[2], spec[3]
+		Ext.RegisterConsoleCommand(command, function()
+			pcall(ApplySettingToParty, field, value)
+		end)
+	end
 end
 
 Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
