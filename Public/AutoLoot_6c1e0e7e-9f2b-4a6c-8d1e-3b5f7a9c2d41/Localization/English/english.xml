@@ -1,17 +1,17 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">Auto Loot</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Automatically picks up unowned items within 15 m.</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Automatically picks up unowned items within the configured radius.</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">Auto Steal</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Automatically picks up ALL items within 15 m, including owned property.</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Automatically picks up ALL items within the configured radius, including owned property.</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">Auto Loot</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Toggle auto-loot on/off. Automatically picks up unowned items within 15 m.</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Toggle auto-loot on/off. Automatically picks up unowned items within the configured radius.</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">Auto Steal</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Toggle auto-steal on/off. Picks up ALL items within 15 m, including owned property.</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Toggle auto-steal on/off. Picks up ALL items within the configured radius, including owned property.</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] Settings</content>
 	<content contentuid="hAutoLootRadius">Collection Radius</content>
 	<content contentuid="hAutoLootBarrels">Useful Barrels — current: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
 	<content contentuid="hAutoLootCorpses">Loot Corpses — current: [AutoLoot_Corpses_Current_5a100003-4b2c-4d3e-9f01-000000000003]</content>
-	<content contentuid="hAutoLootPortable">Containers — current: [AutoLoot_Containers_Current_5a100004-4b2c-4d3e-9f01-000000000004]</content>
+	<content contentuid="hAutoLootPortable">Pick up portable containers — current: [AutoLoot_Containers_Current_5a100004-4b2c-4d3e-9f01-000000000004]</content>
 	<content contentuid="hAutoLootUnlock">Unlock in Normal Mode — current: [AutoLoot_Unlock_Current_5a100005-4b2c-4d3e-9f01-000000000005]</content>
 	<content contentuid="hAutoLootOwned">Open Owned Containers</content>
 	<content contentuid="hAutoLootNotify">Valuable Notifications — current: [AutoLoot_Notify_Current_5a100006-4b2c-4d3e-9f01-000000000006]</content>
@@ -101,10 +101,29 @@
 	<content contentuid="hAutoLootGroundOnly_On_Set">[ ] On</content>
 	<content contentuid="hAutoLootGroundOnly_Off_Current">[X] Off (Current)</content>
 	<content contentuid="hAutoLootGroundOnly_Off_Set">[ ] Off</content>
-<content contentuid="hAutoLootBarrels_CurrentOn">Useful Barrels — current: On</content><content contentuid="hAutoLootBarrels_CurrentOff">Useful Barrels — current: Off</content><content contentuid="hAutoLootCorpses_CurrentOn">Loot Corpses — current: On</content><content contentuid="hAutoLootCorpses_CurrentOff">Loot Corpses — current: Off</content><content contentuid="hAutoLootContainers_CurrentOn">Containers — current: On</content><content contentuid="hAutoLootContainers_CurrentOff">Containers — current: Off</content><content contentuid="hAutoLootUnlock_CurrentOn">Unlock in Normal Mode — current: On</content><content contentuid="hAutoLootUnlock_CurrentOff">Unlock in Normal Mode — current: Off</content><content contentuid="hAutoLootNotify_CurrentOn">Valuable Notifications — current: On</content><content contentuid="hAutoLootNotify_CurrentOff">Valuable Notifications — current: Off</content>	<content contentuid="hAutoLootPartyDistribution_CurrentOff">Sort loot between party members — current: Off</content>
+<content contentuid="hAutoLootBarrels_CurrentOn">Useful Barrels — current: On</content><content contentuid="hAutoLootBarrels_CurrentOff">Useful Barrels — current: Off</content><content contentuid="hAutoLootCorpses_CurrentOn">Loot Corpses — current: On</content><content contentuid="hAutoLootCorpses_CurrentOff">Loot Corpses — current: Off</content><content contentuid="hAutoLootContainers_CurrentOn">Pick up portable containers — current: On</content><content contentuid="hAutoLootContainers_CurrentOff">Pick up portable containers — current: Off</content><content contentuid="hAutoLootUnlock_CurrentOn">Unlock in Normal Mode — current: On</content><content contentuid="hAutoLootUnlock_CurrentOff">Unlock in Normal Mode — current: Off</content><content contentuid="hAutoLootNotify_CurrentOn">Valuable Notifications — current: On</content><content contentuid="hAutoLootNotify_CurrentOff">Valuable Notifications — current: Off</content>	<content contentuid="hAutoLootPartyDistribution_CurrentOff">Sort loot between party members — current: Off</content>
 	<content contentuid="hAutoLootPartyDistribution_CurrentOn">Sort loot between party members — current: On</content>
 	<content contentuid="hAutoLootPartyDistribution_On_Set">[ ] On</content>
 	<content contentuid="hAutoLootPartyDistribution_On_Current">[X] On (Current)</content>
 	<content contentuid="hAutoLootPartyDistribution_Off_Set">[ ] Off</content>
 	<content contentuid="hAutoLootPartyDistribution_Off_Current">[X] Off (Current)</content>
+	<content contentuid="hAutoLootMarkWares_CurrentOff">Mark junk as wares: current OFF</content>
+	<content contentuid="hAutoLootMarkWares_CurrentOn">Mark junk as wares: current ON</content>
+	<content contentuid="hAutoLootMarkWares_On_Current">[X] On (current)</content>
+	<content contentuid="hAutoLootMarkWares_On_Set">[ ] On</content>
+	<content contentuid="hAutoLootMarkWares_Off_Current">[X] Off (current)</content>
+	<content contentuid="hAutoLootMarkWares_Off_Set">[ ] Off</content>
+	<content contentuid="hAutoLootBagSorting_CurrentOff">Sort items into bags: current OFF</content>
+	<content contentuid="hAutoLootBagSorting_CurrentOn">Sort items into bags: current ON</content>
+	<content contentuid="hAutoLootBagSorting_On_Current">[X] On (current)</content>
+	<content contentuid="hAutoLootBagSorting_On_Set">[ ] On</content>
+	<content contentuid="hAutoLootBagSorting_Off_Current">[X] Off (current)</content>
+	<content contentuid="hAutoLootBagSorting_Off_Set">[ ] Off</content>
+	<content contentuid="hAutoLootAllowOwned_CurrentOff">Open owned containers: current OFF</content>
+	<content contentuid="hAutoLootAllowOwned_CurrentOn">Open owned containers: current ON</content>
+	<content contentuid="hAutoLootAllowOwned_On_Current">[X] On (current)</content>
+	<content contentuid="hAutoLootAllowOwned_On_Set">[ ] On</content>
+	<content contentuid="hAutoLootAllowOwned_Off_Current">[X] Off (current)</content>
+	<content contentuid="hAutoLootAllowOwned_Off_Set">[ ] Off</content>
+	<content contentuid="hAutoLootSortNow">Sort inventory now</content>
 </contentList>

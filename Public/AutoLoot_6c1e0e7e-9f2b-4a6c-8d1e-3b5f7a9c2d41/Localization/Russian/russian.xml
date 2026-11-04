@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">Автосбор</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Автоматически подбирает предметы без владельца в радиусе 15 м.</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Автоматически подбирает предметы без владельца в пределах заданного радиуса.</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">Автосбор с кражей</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Автоматически подбирает ВСЕ предметы в радиусе 15 м, включая чужое имущество.</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Автоматически подбирает ВСЕ предметы в пределах заданного радиуса, включая чужое имущество.</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">Автосбор</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Включает/выключает автосбор. Автоматически подбирает предметы без владельца в радиусе 15 м.</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Включает/выключает автосбор. Автоматически подбирает предметы без владельца в пределах заданного радиуса.</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">Автосбор с кражей</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Включает/выключает автосбор с кражей. Подбирает ВСЕ предметы в радиусе 15 м, включая чужое имущество.</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Включает/выключает автосбор с кражей. Подбирает ВСЕ предметы в пределах заданного радиуса, включая чужое имущество.</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] Настройки сбора</content>
 	<content contentuid="hAutoLootRadius">Радиус сбора</content>
 	<content contentuid="hAutoLootBarrels">Полезные бочки — сейчас: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -107,4 +107,23 @@
 	<content contentuid="hAutoLootPartyDistribution_On_Current">[X] Вкл (Текущий)</content>
 	<content contentuid="hAutoLootPartyDistribution_Off_Set">[ ] Выкл</content>
 	<content contentuid="hAutoLootPartyDistribution_Off_Current">[X] Выкл (Текущий)</content>
+	<content contentuid="hAutoLootMarkWares_CurrentOff">Помечать мусор как товар: выкл</content>
+	<content contentuid="hAutoLootMarkWares_CurrentOn">Помечать мусор как товар: вкл</content>
+	<content contentuid="hAutoLootMarkWares_On_Current">[X] Вкл (сейчас)</content>
+	<content contentuid="hAutoLootMarkWares_On_Set">[ ] Вкл</content>
+	<content contentuid="hAutoLootMarkWares_Off_Current">[X] Выкл (сейчас)</content>
+	<content contentuid="hAutoLootMarkWares_Off_Set">[ ] Выкл</content>
+	<content contentuid="hAutoLootBagSorting_CurrentOff">Сортировать предметы по сумкам: выкл</content>
+	<content contentuid="hAutoLootBagSorting_CurrentOn">Сортировать предметы по сумкам: вкл</content>
+	<content contentuid="hAutoLootBagSorting_On_Current">[X] Вкл (сейчас)</content>
+	<content contentuid="hAutoLootBagSorting_On_Set">[ ] Вкл</content>
+	<content contentuid="hAutoLootBagSorting_Off_Current">[X] Выкл (сейчас)</content>
+	<content contentuid="hAutoLootBagSorting_Off_Set">[ ] Выкл</content>
+	<content contentuid="hAutoLootAllowOwned_CurrentOff">Открывать чужие контейнеры: выкл</content>
+	<content contentuid="hAutoLootAllowOwned_CurrentOn">Открывать чужие контейнеры: вкл</content>
+	<content contentuid="hAutoLootAllowOwned_On_Current">[X] Вкл (сейчас)</content>
+	<content contentuid="hAutoLootAllowOwned_On_Set">[ ] Вкл</content>
+	<content contentuid="hAutoLootAllowOwned_Off_Current">[X] Выкл (сейчас)</content>
+	<content contentuid="hAutoLootAllowOwned_Off_Set">[ ] Выкл</content>
+	<content contentuid="hAutoLootSortNow">Сортировать инвентарь сейчас</content>
 </contentList>

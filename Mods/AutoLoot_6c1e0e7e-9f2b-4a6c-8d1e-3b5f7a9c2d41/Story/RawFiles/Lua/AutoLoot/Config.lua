@@ -781,6 +781,9 @@ local function SyncOsirisFlagsForPlayerImpl(charGuid)
 		applyFlag(t, "AutoLoot_On_PartyDistribution", cfg.SMART_PARTY_DISTRIBUTION)
 		applyFlag(t, "AutoLoot_Off_PartyDistribution", not cfg.SMART_PARTY_DISTRIBUTION)
 
+		applyFlag(t, "AutoLoot_On_AllowOwned", cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL)
+		applyFlag(t, "AutoLoot_Off_AllowOwned", not cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL)
+
 		-- 3. Редкость
 		local curRar = tostring(cfg.MIN_RARITY_TO_PICKUP or "Common")
 		for _, rf in ipairs(AutoLoot.RARITY_FLAGS) do

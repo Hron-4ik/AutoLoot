@@ -358,7 +358,7 @@ end
 _G.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 AutoLoot.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 
-Log("=== v9.77-fixes63 SCRIPT LOADED ===")
+Log("=== v9.78-fixes64 SCRIPT LOADED ===")
 FlushLogToFile()
 
 local WorldReady = false
@@ -679,7 +679,10 @@ local function IsPlayerOrPartyMember(g)
 		return false
 	end
 	local norm = NormalizeGuid(g)
-	if AutoLoot.State[g] or (norm and AutoLoot.State[norm]) then
+	if
+		(AutoLoot.State[g] ~= nil and AutoLoot.State[g] ~= 0)
+		or (norm and AutoLoot.State[norm] ~= nil and AutoLoot.State[norm] ~= 0)
+	then
 		return true
 	end
 	if AutoLoot.CachedPlayers then

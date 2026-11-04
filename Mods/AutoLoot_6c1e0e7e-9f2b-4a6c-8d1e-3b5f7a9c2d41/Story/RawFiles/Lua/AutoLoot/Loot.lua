@@ -3,7 +3,7 @@
 
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
-AutoLoot.LootBuild = "2026-11-04-fixes63"
+AutoLoot.LootBuild = "2026-11-04-fixes64"
 if Ext and Ext.Utils and Ext.Utils.Print then
 	Ext.Utils.Print("[AutoLoot] Loot module build: " .. AutoLoot.LootBuild)
 end
@@ -5549,6 +5549,13 @@ local function GetPartyCandidates(pickerGuid)
 		end
 		local norm = NormalizeGuid(g) or g
 		if #norm ~= 36 or seen[norm] then
+			return
+		end
+		local dead = false
+		pcall(function()
+			dead = (Osi.CharacterIsDead(norm) == 1)
+		end)
+		if dead then
 			return
 		end
 		seen[norm] = true

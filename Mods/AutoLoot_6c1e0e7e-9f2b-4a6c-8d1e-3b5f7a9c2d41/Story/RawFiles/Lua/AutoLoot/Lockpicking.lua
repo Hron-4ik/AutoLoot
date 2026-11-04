@@ -32,9 +32,15 @@ local function GetPartyMaxThievery(g)
 	local best = GetCharacterThievery(g)
 	for _, pg in ipairs(GetCachedPlayers()) do
 		if pg ~= g then
-			local l = GetCharacterThievery(pg)
-			if l > best then
-				best = l
+			local dead = false
+			pcall(function()
+				dead = (Osi.CharacterIsDead(pg) == 1)
+			end)
+			if not dead then
+				local l = GetCharacterThievery(pg)
+				if l > best then
+					best = l
+				end
 			end
 		end
 	end
