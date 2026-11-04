@@ -60,7 +60,7 @@
                                             {
                                                 "UUID": {
                                                     "type": 22,
-                                                    "value": "autoloot-main-menu-answer-0000-000000000001"
+                                                    "value": "autoloot-settings-entry-0000-000000000001"
                                                 }
                                             }
                                         ]
@@ -44681,6 +44681,140 @@
                                                                     "type": 28,
                                                                     "value": "Back",
                                                                     "handle": "hAutoLootBack"
+                                                                },
+                                                                "stub": {
+                                                                    "type": 19,
+                                                                    "value": true
+                                                                }
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "UUID": {
+                                    "type": 22,
+                                    "value": "autoloot-settings-entry-0000-000000000001"
+                                },
+                                "constructor": {
+                                    "type": 22,
+                                    "value": "TagAnswer"
+                                },
+                                "speaker": {
+                                    "type": 4,
+                                    "value": 0
+                                },
+                                "stub": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "addressedspeaker": {
+                                    "type": 4,
+                                    "value": -1
+                                },
+                                "children": [
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-main-menu-answer-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "GameData": [
+                                    {
+                                        "CameraTarget": {
+                                            "type": 4,
+                                            "value": -1
+                                        },
+                                        "CustomMovie": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "Emotion": {
+                                            "type": 23,
+                                            "value": "Default"
+                                        },
+                                        "ExtraWaitTime": {
+                                            "type": 4,
+                                            "value": 0
+                                        },
+                                        "SoundEvent": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "AiPersonalities": [
+                                            {}
+                                        ],
+                                        "MusicInstrumentSounds": [
+                                            {}
+                                        ],
+                                        "OriginSound": [
+                                            {}
+                                        ]
+                                    }
+                                ],
+                                "ShowOnce": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "Tags": [
+                                    {}
+                                ],
+                                "exclusive": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "optional": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "transitionmode": {
+                                    "type": 1,
+                                    "value": 0
+                                },
+                                "waittime": {
+                                    "type": 6,
+                                    "value": -1
+                                },
+                                "TaggedTexts": [
+                                    {
+                                        "TaggedText": [
+                                            {
+                                                "HasTagRule": {
+                                                    "type": 19,
+                                                    "value": true
+                                                },
+                                                "RuleGroup": [
+                                                    {
+                                                        "TagCombineOp": {
+                                                            "type": 1,
+                                                            "value": 0
+                                                        },
+                                                        "Rules": [
+                                                            {}
+                                                        ]
+                                                    }
+                                                ],
+                                                "TagTexts": [
+                                                    {
+                                                        "TagText": [
+                                                            {
+                                                                "TagText": {
+                                                                    "type": 28,
+                                                                    "value": "More settings",
+                                                                    "handle": "hAutoLootMore"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
