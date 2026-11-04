@@ -8,12 +8,6 @@ local MERCHANT_TEMPLATE_FULL = "AutoLoot_Skeleton_Merchant_b0a71d9c-43e8-4f52-9c
 local MERCHANT_TEMPLATE_RAW = "b0a71d9c-43e8-4f52-9c16-7a2d5e8f301b"
 local LEGACY_MERCHANT_TEMPLATE = "5ab5d036-4606-4265-962e-c2e4d2d2408b"
 
-local PURGE_HOOD_FULL = "EQ_Robe_Purge_Helmet_A_cfa72ec3-f93e-4579-baaa-febfa5995c2c"
-local PURGE_HOOD_RAW = "cfa72ec3-f93e-4579-baaa-febfa5995c2c"
-
-local LEATHER_HELMET_FULL = "EQ_Armor_StarterLeather_A_Helmet_A_bcc6e4a3-d8b5-43ac-848e-fb456e78276b"
-local LEATHER_HELMET_RAW = "bcc6e4a3-d8b5-43ac-848e-fb456e78276b"
-
 local LEATHER_UPPER_FULL = "EQ_Armor_StarterLeather_UpperBody_A_a667c7d2-a104-4aca-891f-6839f1d0d134"
 local LEATHER_UPPER_RAW = "a667c7d2-a104-4aca-891f-6839f1d0d134"
 

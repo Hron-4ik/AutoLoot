@@ -276,7 +276,7 @@ function RunScan(charGuid, parts)
 	end
 
 	local cfg = GetPlayerConfig(charGuid)
-	local doCont = ((parts == nil) or parts.containers) and not cfg.GROUND_ONLY
+	local doCont = ((parts == nil) or parts.containers) and cfg.SEARCH_CONTAINERS ~= false and not cfg.GROUND_ONLY
 	local doItems = (parts == nil) or parts.items
 	local doCorpses = ((parts == nil) or parts.corpses) and cfg.PROCESS_CORPSES and not cfg.GROUND_ONLY
 
@@ -947,7 +947,6 @@ local function SyncAllPlayers()
 	LevelContainers = {}
 	LevelContainersReady = false
 	lastLevelContainerRefresh = 0
-	LoadOpenedContainers()
 	AutoLoot.LoadSettingsFromFile()
 	local hasPlayers = RefreshPlayerCache()
 	if CONFIG and CONFIG.REMOVE_STUCK_NPC_LOOT and AutoLoot.RemoveStuckNpcLootFromParty then

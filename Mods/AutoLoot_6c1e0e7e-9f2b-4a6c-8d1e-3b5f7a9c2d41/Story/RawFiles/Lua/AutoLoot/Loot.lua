@@ -3,7 +3,7 @@
 
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
-AutoLoot.LootBuild = "2026-11-04-fixes62"
+AutoLoot.LootBuild = "2026-11-04-fixes63"
 if Ext and Ext.Utils and Ext.Utils.Print then
 	Ext.Utils.Print("[AutoLoot] Loot module build: " .. AutoLoot.LootBuild)
 end
@@ -47,45 +47,6 @@ local function IsDroppedItem(g)
 		return false
 	end
 	return true
-end
-
-local function IsPersistentEmptyTemplate(guid)
-	local tmpl = tostring(Osi.GetTemplate(guid) or "")
-	if tmpl == "" then
-		return false
-	end
-	for _, t in ipairs(CONFIG.PERSISTENT_EMPTY_TEMPLATES) do
-		if tmpl == t then
-			return true
-		end
-	end
-	return false
-end
-
-local function SaveOpenedContainers()
-	if not CONFIG.PERSIST_OPENED_CONTAINERS then
-		return
-	end
-	local list = {}
-	for g, _ in pairs(AutoLoot.OpenedContainers) do
-		table.insert(list, g)
-	end
-	local ok, json = pcall(function()
-		return Ext.Json.Stringify({ version = 1, guids = list })
-	end)
-	if not ok or not json then
-		return
-	end
-	pcall(function()
-		Ext.IO.SaveFile(CONFIG.PERSIST_FILE, json)
-	end)
-end
-local function LoadOpenedContainers()
-	-- The persistence file stores only a flat GUID list, with no save identity.
-	-- Loading it can mark containers from a different save as "recently opened"
-	-- and hide their loot for OPENED_CONTAINER_TTL. Keep the cache session-only;
-	-- ResetCollectionArm clears it on every fresh load.
-	return
 end
 
 local LUCKY_CHARM_TEXTS = {
@@ -10502,9 +10463,6 @@ end
 _G.IsUncollectable = IsUncollectable
 _G.MarkUncollectable = MarkUncollectable
 _G.IsDroppedItem = IsDroppedItem
-_G.IsPersistentEmptyTemplate = IsPersistentEmptyTemplate
-_G.SaveOpenedContainers = SaveOpenedContainers
-_G.LoadOpenedContainers = LoadOpenedContainers
 _G.TryNotify = TryNotify
 _G.GetBarterLevel = GetBarterLevel
 _G.LEVEL_CONTAINER_APIS = LEVEL_CONTAINER_APIS
@@ -10554,9 +10512,6 @@ _G.GetFoodTargetAttribute = GetFoodTargetAttribute
 AutoLoot.IsUncollectable = IsUncollectable
 AutoLoot.MarkUncollectable = MarkUncollectable
 AutoLoot.IsDroppedItem = IsDroppedItem
-AutoLoot.IsPersistentEmptyTemplate = IsPersistentEmptyTemplate
-AutoLoot.SaveOpenedContainers = SaveOpenedContainers
-AutoLoot.LoadOpenedContainers = LoadOpenedContainers
 AutoLoot.TryNotify = TryNotify
 AutoLoot.GetBarterLevel = GetBarterLevel
 AutoLoot.GetBestTreasurer = GetBestTreasurer

@@ -16,6 +16,7 @@ local CONFIG = {
 	MIN_RARITY_TO_PICKUP = "Common",
 	NOTIFY_VALUABLE_ITEMS = false,
 	MARK_JUNK_AS_WARES = true,
+	SEARCH_CONTAINERS = true,
 	-- Never auto-pick story/quest items from the world, containers, or
 	-- corpses. The player can still pick them up manually. nil means enabled
 	-- for old saves; only an explicit false restores the old behaviour.
@@ -128,7 +129,7 @@ local CONFIG = {
 	DROPPED_ITEM_GRACE = 15000,
 
 	VALIDATE_LUCK_TABLES = true,
-	SKIP_DURING_ANIMATION = true,
+
 	MIN_RARITY_FOR_NOTIFY = "Rare",
 	RARITY_RANK = { Common = 0, Uncommon = 1, Rare = 2, Epic = 3, Legendary = 4, Divine = 5, Unique = 6 },
 
@@ -185,17 +186,6 @@ local CONFIG = {
 	NEARBY_CONTAINER_RADIUS = 4.0,
 	EMPTY_RECHECK_ATTEMPTS = 8,
 	EMPTY_RECHECK_TTL = 300000,
-
-	PERSISTENT_EMPTY_TEMPLATES = {
-		"CONT_Grain_Sack_A",
-		"CONT_Barrel_A",
-		"CONT_Crate",
-		"CONT_Crate_Metal",
-		"FUR_Wood",
-		"FUR_Woodpile",
-		"CONT_Woodpile",
-		"Woodpile",
-	},
 
 	NEARBY_TEMPLATE_HINTS = {
 		"henhouse",
@@ -437,10 +427,6 @@ local CONFIG = {
 		"vengeancestorage",
 	},
 
-	PERSIST_OPENED_CONTAINERS = true,
-	PERSIST_INTERVAL = 30000,
-	PERSIST_FILE = "AutoLoot_Persistent.json",
-
 	-- Background wares transfer is only a fallback for vanilla marks that do
 	-- not reach the net listener; manual/client requests still transfer
 	-- immediately. Scanning every party inventory is expensive, so keep this
@@ -479,6 +465,7 @@ local DEFAULT_PLAYER_CONFIG = {
 	MIN_RARITY_TO_PICKUP = "Common",
 	NOTIFY_VALUABLE_ITEMS = false,
 	MARK_JUNK_AS_WARES = true,
+	SEARCH_CONTAINERS = true,
 	-- Never auto-pick story/quest items from the world, containers, or
 	-- corpses. The player can still pick them up manually. nil means enabled
 	-- for old saves; only an explicit false restores the old behaviour.
@@ -578,6 +565,52 @@ AutoLoot.Config = setmetatable({}, {
 
 AutoLoot.SETTINGS_FILE = "AutoLoot_Settings.json"
 
+-- Settings arrive from a user-editable JSON file. Never copy a value blindly:
+-- a table RADIUS used to crash math.floor, and an out-of-range value could make
+-- every scan query a huge area. Unknown keys are ignored.
+local function SanitizePlayerConfig(input)
+	local cfg = CreateDefaultPlayerConfig()
+	if type(input) ~= "table" then
+		return cfg
+	end
+	for key, default in pairs(DEFAULT_PLAYER_CONFIG) do
+		local value = input[key]
+		if value ~= nil then
+			local t = type(default)
+			if t == "boolean" then
+				if type(value) == "boolean" then
+					cfg[key] = value
+				end
+			elseif t == "number" then
+				local n = tonumber(value)
+				if n ~= nil and n == n and n ~= math.huge and n ~= -math.huge then
+					cfg[key] = n
+				end
+			elseif t == "string" then
+				if type(value) == "string" then
+					cfg[key] = value
+				end
+			end
+		end
+	end
+	cfg.RADIUS = math.max(0, math.min(30, tonumber(cfg.RADIUS) or 10))
+	cfg.CARRY_WEIGHT_BOOST = math.max(0, math.min(10000000, tonumber(cfg.CARRY_WEIGHT_BOOST) or 1000000))
+	cfg.AURA_MODE = math.floor(math.max(0, math.min(2, tonumber(cfg.AURA_MODE) or 0)))
+	if not (AutoLoot.RARITY_FLAGS and AutoLoot.RARITY_FLAGS[1]) then
+		-- RARITY_FLAGS is defined below this loader; the whitelist literal is stable.
+	end
+	local validRarity =
+		{ Common = true, Uncommon = true, Rare = true, Epic = true, Legendary = true, Divine = true, Unique = true }
+	if not validRarity[cfg.MIN_RARITY_TO_PICKUP] then
+		cfg.MIN_RARITY_TO_PICKUP = "Common"
+	end
+	if type(input.SMART_BAG_SORTING_MIGRATION) == "boolean" then
+		cfg.SMART_BAG_SORTING_MIGRATION = input.SMART_BAG_SORTING_MIGRATION
+	end
+	return cfg
+end
+AutoLoot.SanitizePlayerConfig = SanitizePlayerConfig
+
 AutoLoot.SaveSettingsToFile = function()
 	local payload = {}
 	for k, v in pairs(AutoLoot.PlayerConfigs) do
@@ -615,12 +648,7 @@ AutoLoot.LoadSettingsFromFile = function()
 		if okP and type(data) == "table" then
 			-- 1. Check if legacy flat format
 			if data.RADIUS ~= nil then
-				local def = CreateDefaultPlayerConfig()
-				for k, v in pairs(data) do
-					if k ~= "_AURA_MODE" then
-						def[k] = v
-					end
-				end
+				local def = SanitizePlayerConfig(data)
 				-- One-time migration: SMART_BAG_SORTING used to default to true.
 				-- Disable it once for old saves so newly looted items are no longer
 				-- silently moved into bags. Re-enabling it later sets the marker.
@@ -645,11 +673,7 @@ AutoLoot.LoadSettingsFromFile = function()
 					-- a release that changes the defaults is not masked by an
 					-- old saved copy; real per-GUID entries are untouched.
 					if k ~= "default" then
-						local cfg = CreateDefaultPlayerConfig()
-						for fK, fV in pairs(pCfg) do
-							cfg[fK] = fV
-						end
-						cfg.AURA_MODE = tonumber(pCfg.AURA_MODE) or 0
+						local cfg = SanitizePlayerConfig(pCfg)
 						-- Same one-time migration for existing per-character
 						-- entries. Without this, old saves keep bag sorting on
 						-- even though the new default is off.
@@ -684,12 +708,11 @@ AutoLoot.RADIUS_FLAGS = {
 
 AutoLoot.RARITY_FLAGS = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Divine", "Unique" }
 
-AutoLoot.SyncOsirisFlagsForPlayer = function(charGuid)
+local function SyncOsirisFlagsForPlayerImpl(charGuid)
 	if not charGuid or charGuid == "" then
 		return
 	end
 	local cfg = AutoLoot.GetPlayerConfig(charGuid)
-	AutoLoot.InFlagSync = true
 
 	local targets = { charGuid }
 	local raw = ResolvePlayerGuid(charGuid)
@@ -775,8 +798,15 @@ AutoLoot.SyncOsirisFlagsForPlayer = function(charGuid)
 	if AutoLoot.UpdatePartyCarryWeight then
 		pcall(AutoLoot.UpdatePartyCarryWeight)
 	end
+end
 
+AutoLoot.SyncOsirisFlagsForPlayer = function(charGuid)
+	AutoLoot.InFlagSync = true
+	local ok, err = pcall(SyncOsirisFlagsForPlayerImpl, charGuid)
 	AutoLoot.InFlagSync = false
+	if not ok and AutoLoot.Log then
+		AutoLoot.Log("[AutoLoot] SyncOsirisFlagsForPlayer failed: " .. tostring(err), true)
+	end
 end
 
 AutoLoot.SyncInGameSettings = function(char)

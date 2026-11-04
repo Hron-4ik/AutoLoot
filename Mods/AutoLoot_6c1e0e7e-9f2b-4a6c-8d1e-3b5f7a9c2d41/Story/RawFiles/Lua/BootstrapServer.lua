@@ -344,6 +344,10 @@ local function ResetCollectionArm()
 	if crimeRestore then
 		pcall(crimeRestore)
 	end
+	local clearChecks = AutoLoot.ClearPendingChecks or _G.ClearPendingChecks
+	if clearChecks then
+		pcall(clearChecks)
+	end
 	-- Opened-container persistence has no save identity. Never let GUIDs from
 	-- another save suppress loot here; keep the cache session-only.
 	if AutoLoot.OpenedContainers then
@@ -1064,6 +1068,30 @@ if Ext.RegisterConsoleCommand then
 		{ "autoloot_shareparty_off", "SMART_PARTY_DISTRIBUTION", false },
 		{ "autoloot_bagsorting_on", "SMART_BAG_SORTING", true },
 		{ "autoloot_bagsorting_off", "SMART_BAG_SORTING", false },
+		{ "autoloot_allowowned_on", "ALLOW_OWNED_CONTAINERS_IN_NORMAL", true },
+		{ "autoloot_allowowned_off", "ALLOW_OWNED_CONTAINERS_IN_NORMAL", false },
+		{ "autoloot_searchcontainers_on", "SEARCH_CONTAINERS", true },
+		{ "autoloot_searchcontainers_off", "SEARCH_CONTAINERS", false },
+		{ "autoloot_protectstory_on", "PROTECT_STORY_ITEMS", true },
+		{ "autoloot_protectstory_off", "PROTECT_STORY_ITEMS", false },
+		{ "autoloot_autowares_on", "AUTO_WARES_SELECTED_JUNK", true },
+		{ "autoloot_autowares_off", "AUTO_WARES_SELECTED_JUNK", false },
+		{ "autoloot_overload_on", "OVERLOAD_GUARD", true },
+		{ "autoloot_overload_off", "OVERLOAD_GUARD", false },
+		{ "autoloot_accessoryrouting_on", "SMART_ACCESSORY_ROUTING", true },
+		{ "autoloot_accessoryrouting_off", "SMART_ACCESSORY_ROUTING", false },
+		{ "autoloot_attributerouting_on", "SMART_ATTRIBUTE_ROUTING", true },
+		{ "autoloot_attributerouting_off", "SMART_ATTRIBUTE_ROUTING", false },
+		{ "autoloot_shieldrouting_on", "SMART_SHIELD_ROUTING", true },
+		{ "autoloot_shieldrouting_off", "SMART_SHIELD_ROUTING", false },
+		{ "autoloot_grenaderouting_on", "SMART_GRENADE_ROUTING", true },
+		{ "autoloot_grenaderouting_off", "SMART_GRENADE_ROUTING", false },
+		{ "autoloot_legacyfood_on", "LEGACY_FOOD_SWEEP", true },
+		{ "autoloot_legacyfood_off", "LEGACY_FOOD_SWEEP", false },
+		{ "autoloot_garden_on", "AUTO_HARVEST_GARDEN", true },
+		{ "autoloot_garden_off", "AUTO_HARVEST_GARDEN", false },
+		{ "autoloot_instantharvest_on", "GARDEN_INSTANT_HARVEST", true },
+		{ "autoloot_instantharvest_off", "GARDEN_INSTANT_HARVEST", false },
 	}
 	for _, spec in ipairs(settingCommands) do
 		local command, field, value = spec[1], spec[2], spec[3]
@@ -1141,7 +1169,6 @@ Ext.Events.Tick:Subscribe(function()
 	end
 end)
 
-local SETTINGS_DIALOG = "AutoLoot_SettingsMenu"
 AutoLoot.CurrentSettingsDialogInstance = nil
 
 local LOC = {
@@ -1801,12 +1828,21 @@ local function RequestClientLanguages()
 			-- 0 means no client controls this character (e.g. an unassigned
 			-- companion); nil means the binding is unavailable, so try anyway.
 			if uid == nil or tonumber(uid) ~= 0 then
-				pcall(function()
-					if Ext.Net and Ext.Net.PostMessageToClient then
+				local uidNum = tonumber(uid)
+				local delivered = false
+				if uidNum and uidNum > 0 and Ext.Net and Ext.Net.PostMessageToUser then
+					delivered = pcall(function()
+						Ext.Net.PostMessageToUser(uidNum, "AutoLoot_RequestLanguage", norm)
+					end)
+				end
+				if not delivered and Ext.Net and Ext.Net.PostMessageToClient then
+					delivered = pcall(function()
 						Ext.Net.PostMessageToClient(norm, "AutoLoot_RequestLanguage", norm)
-						sent = sent + 1
-					end
-				end)
+					end)
+				end
+				if delivered then
+					sent = sent + 1
+				end
 			end
 		end
 	end
@@ -2057,7 +2093,7 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 			end
 		end)
 		return
-	elseif flag == "AutoLoot_Merchant_Trade" or flag == "StartTrade" then
+	elseif flag == "AutoLoot_Merchant_Trade" then
 		pcall(function()
 			Osi.ObjectClearFlag(char, "AutoLoot_Merchant_Trade")
 		end)
@@ -2240,24 +2276,52 @@ Ext.Events.Tick:Subscribe(function()
 			end
 		end
 	end
+	local function pruneTimed(tbl, ttl)
+		if type(tbl) ~= "table" then
+			return
+		end
+		for k, v in pairs(tbl) do
+			if type(v) ~= "number" or (now - v) > ttl then
+				tbl[k] = nil
+			end
+		end
+	end
+	pruneTimed(AutoLoot.IsAutoLootMoving or _G.IsAutoLootMoving, 10000)
+	pruneTimed(AutoLoot.LastBookReadTime, 3600000)
+	pruneTimed(RecentlyRemovedFromPlayer, 10000)
+	pruneTimed(LastPartyItemRemoved, 10000)
+	if AutoLoot.UnlockedContainers then
+		for k in pairs(AutoLoot.UnlockedContainers) do
+			AutoLoot.UnlockedContainers[k] = nil
+		end
+	end
+	if AutoLoot.NetRate then
+		for key, bucket in pairs(AutoLoot.NetRate) do
+			local keepUser = false
+			if type(bucket) == "table" then
+				for kind, list in pairs(bucket) do
+					if type(list) == "table" then
+						for i = #list, 1, -1 do
+							if type(list[i]) ~= "number" or (now - list[i]) > 600000 then
+								table.remove(list, i)
+							end
+						end
+						if #list > 0 then
+							keepUser = true
+						end
+					end
+				end
+			end
+			if not keepUser then
+				AutoLoot.NetRate[key] = nil
+			end
+		end
+	end
 	if NormalizeCache then
 		for k in pairs(NormalizeCache) do
 			NormalizeCache[k] = nil
 		end
 	end
-end)
-
-AutoLoot.lastPersist = 0
-Ext.Events.Tick:Subscribe(function()
-	if not CONFIG.PERSIST_OPENED_CONTAINERS then
-		return
-	end
-	local now = Ext.Utils.MonotonicTime()
-	if (now - AutoLoot.lastPersist) < CONFIG.PERSIST_INTERVAL then
-		return
-	end
-	AutoLoot.lastPersist = now
-	SaveOpenedContainers()
 end)
 
 AutoLoot.lastLogFlush = 0
@@ -2473,7 +2537,7 @@ RegisterAuthNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", Hand
 RegisterAuthNetListener("AutoLoot_RequestWaresTransfer", HandleWaresTransferRequest)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.76-fixes62 INIT COMPLETE ===")
+initLog("=== v9.77-fixes63 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- InventoryMultiSelect net listener. Poll the party inventory so a single
@@ -2488,10 +2552,6 @@ if not AutoLoot.WaresLoopStarted then
 	end
 	ScheduleCheck(CONFIG.WARES_TRANSFER_INTERVAL or 10000, WaresTransferLoop)
 end
-
-AutoLoot.AUTO_LOOT_BOOK_NAME = "BOOK_AutoLoot_Settings"
-AutoLoot.AUTO_LOOT_BOOK_GUID = "a3f8e7d2-4c1b-4e9a-8d5f-6b2c9a1e7f3d"
-AutoLoot.AUTO_LOOT_FULL = AutoLoot.AUTO_LOOT_BOOK_NAME .. "_" .. AutoLoot.AUTO_LOOT_BOOK_GUID
 
 AutoLoot.GiveAttempts = 0
 local GiveBookSettled = false
@@ -3004,6 +3064,7 @@ local function IsAutoLootTemplate(tmpl, itemGuid)
 end
 
 local lastBookReadTime = {}
+AutoLoot.LastBookReadTime = lastBookReadTime
 
 local function HandleBookRead(char, itemGuid)
 	if not itemGuid or itemGuid == "" or not char or char == "" then

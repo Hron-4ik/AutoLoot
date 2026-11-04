@@ -95,8 +95,9 @@ AutoLoot.lastLevelContainerRefresh = 0
 AutoLoot.lastCrimesEnable = 0
 local LogBuffer = {}
 local lastLogFlushTime = 0
+local LogBufferDirty = false
 local function FlushLogToFile()
-	if not CONFIG.LOG_TO_FILE or #LogBuffer == 0 then
+	if not CONFIG.LOG_TO_FILE or not LogBufferDirty or #LogBuffer == 0 then
 		return
 	end
 	if #LogBuffer > CONFIG.LOG_FILE_MAX_LINES then
@@ -108,9 +109,12 @@ local function FlushLogToFile()
 		LogBuffer = t
 	end
 	lastLogFlushTime = Ext.Utils.MonotonicTime()
-	pcall(function()
+	local ok = pcall(function()
 		Ext.IO.SaveFile(CONFIG.LOG_FILE, table.concat(LogBuffer, "\n"))
 	end)
+	if ok then
+		LogBufferDirty = false
+	end
 end
 
 local function PushBuffer(line)
@@ -129,6 +133,7 @@ local function PushBuffer(line)
 		timedLine = string.format("[%02d:%02d:%02d] %s", h, m, s, line)
 	end)
 	table.insert(LogBuffer, timedLine)
+	LogBufferDirty = true
 	if #LogBuffer > CONFIG.LOG_FILE_BUFFER_LINES then
 		table.remove(LogBuffer, 1)
 	end
@@ -353,7 +358,7 @@ end
 _G.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 AutoLoot.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 
-Log("=== v9.76-fixes62 SCRIPT LOADED ===")
+Log("=== v9.77-fixes63 SCRIPT LOADED ===")
 FlushLogToFile()
 
 local WorldReady = false
@@ -371,6 +376,13 @@ local PendingChecks = {}
 local function ScheduleCheck(delayMs, cb)
 	table.insert(PendingChecks, { at = Ext.Utils.MonotonicTime() + delayMs, fn = cb })
 end
+local function ClearPendingChecks()
+	for i = #PendingChecks, 1, -1 do
+		PendingChecks[i] = nil
+	end
+end
+_G.ClearPendingChecks = ClearPendingChecks
+AutoLoot.ClearPendingChecks = ClearPendingChecks
 Ext.Events.Tick:Subscribe(function()
 	if #PendingChecks == 0 then
 		return
@@ -468,61 +480,6 @@ local function ClearDroppedItems()
 end
 _G.ClearDroppedItems = ClearDroppedItems
 AutoLoot.ClearDroppedItems = ClearDroppedItems
-
-local function IsPersistentEmptyTemplate(guid)
-	local tmpl = tostring(Osi.GetTemplate(guid) or "")
-	if tmpl == "" then
-		return false
-	end
-	for _, t in ipairs(CONFIG.PERSISTENT_EMPTY_TEMPLATES) do
-		if tmpl == t then
-			return true
-		end
-	end
-	return false
-end
-
-local function SaveOpenedContainers()
-	if not CONFIG.PERSIST_OPENED_CONTAINERS then
-		return
-	end
-	local list = {}
-	for g, _ in pairs(AutoLoot.OpenedContainers) do
-		table.insert(list, g)
-	end
-	local ok, json = pcall(function()
-		return Ext.Json.Stringify({ version = 1, guids = list })
-	end)
-	if not ok or not json then
-		return
-	end
-	pcall(function()
-		Ext.IO.SaveFile(CONFIG.PERSIST_FILE, json)
-	end)
-end
-local function LoadOpenedContainers()
-	if not CONFIG.PERSIST_OPENED_CONTAINERS then
-		return
-	end
-	local ok, content = pcall(function()
-		return Ext.IO.LoadFile(CONFIG.PERSIST_FILE)
-	end)
-	if not ok or not content or content == "" then
-		return
-	end
-	local okP, data = pcall(function()
-		return Ext.Json.Parse(content)
-	end)
-	if not okP or type(data) ~= "table" or type(data.guids) ~= "table" then
-		return
-	end
-	local now = Ext.Utils.MonotonicTime()
-	for _, g in ipairs(data.guids) do
-		if type(g) == "string" and g ~= "" then
-			AutoLoot.OpenedContainers[g] = now
-		end
-	end
-end
 
 local function IsNullGuid(g)
 	if not g or g == "" then
@@ -1450,10 +1407,6 @@ local function GetPartyLuckTable(g)
 	return nil
 end
 
-local function IsCharacterInCombat(g)
-	return false
-end
-
 local function EnableAllCrimesEverywhere()
 	local now = Ext.Utils.MonotonicTime()
 	if (now - AutoLoot.lastCrimesEnable) < 5000 then
@@ -1502,7 +1455,6 @@ _G.CrimeSuppress = CrimeSuppress
 _G.CrimeSuppressThrottled = CrimeSuppressThrottled
 _G.CrimeRestoreAll = CrimeRestoreAll
 _G.EnableAllCrimesEverywhere = EnableAllCrimesEverywhere
-_G.IsCharacterInCombat = IsCharacterInCombat
 _G.GetPartyLuckTable = GetPartyLuckTable
 _G.GetLuckyCharmLevel = GetLuckyCharmLevel
 _G.DoesLuckTableExist = DoesLuckTableExist
@@ -1540,7 +1492,6 @@ AutoLoot.CrimeSuppressThrottled = CrimeSuppressThrottled
 AutoLoot.CrimeRestoreAll = CrimeRestoreAll
 AutoLoot.EnableAllCrimesEverywhere = EnableAllCrimesEverywhere
 AutoLoot.HasActiveLevel = HasActiveLevel
-AutoLoot.IsCharacterInCombat = IsCharacterInCombat
 AutoLoot.GetPartyLuckTable = GetPartyLuckTable
 AutoLoot.GetLuckyCharmLevel = GetLuckyCharmLevel
 AutoLoot.DoesLuckTableExist = DoesLuckTableExist
