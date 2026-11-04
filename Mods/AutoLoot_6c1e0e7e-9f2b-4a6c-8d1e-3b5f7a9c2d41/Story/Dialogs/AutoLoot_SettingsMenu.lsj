@@ -1372,8 +1372,7 @@
                                 "waittime": {
                                     "type": 6,
                                     "value": -1
-                                },
-                                "checkflags": []
+                                }
                             },
                             {
                                 "UUID": {
@@ -33810,8 +33809,7 @@
                                 "waittime": {
                                     "type": 6,
                                     "value": -1
-                                },
-                                "checkflags": []
+                                }
                             },
                             {
                                 "UUID": {
@@ -34158,7 +34156,9 @@
                                     "type": 4,
                                     "value": -1
                                 },
-                                "children": [],
+                                "children": [
+                                    {}
+                                ],
                                 "TaggedTexts": [
                                     {
                                         "TaggedText": [
