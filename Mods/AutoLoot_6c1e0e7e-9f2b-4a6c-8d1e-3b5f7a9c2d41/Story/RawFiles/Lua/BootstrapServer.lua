@@ -1586,6 +1586,22 @@ local function ResolveSenderContext(userId)
 		end
 	end
 
+	-- Single-player has no reliable sender->character mapping: the host user id
+	-- is often 65536 while the host character reports 0/-65536. Treat every
+	-- request as host-authorized in single-player so wares and language
+	-- messages are not rejected as "unknown user".
+	if IsSinglePlayerSession() then
+		ctx.isHost = true
+		for _, g in ipairs(list) do
+			local norm = NormalizeCharGuid(g)
+			if norm and norm ~= "" then
+				ctx.chars[norm] = true
+			end
+		end
+		ctx.primary = host or ctx.primary or list[1]
+		return ctx
+	end
+
 	if uidKey and hostKey and uidKey == hostKey then
 		ctx.isHost = true
 		ctx.primary = ctx.primary or host
@@ -2563,7 +2579,7 @@ RegisterAuthNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", Hand
 RegisterAuthNetListener("AutoLoot_RequestWaresTransfer", HandleWaresTransferRequest)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.82-fixes68 INIT COMPLETE ===")
+initLog("=== v9.83-fixes69 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- InventoryMultiSelect net listener. Poll the party inventory so a single
