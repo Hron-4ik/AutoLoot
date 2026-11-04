@@ -24,10 +24,10 @@
                     <attribute id="Tags" value="" type="30" />
                     <attribute id="Type" value="Add-on" type="22" />
                     <attribute id="UUID" value="6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41" type="22" />
-                    <attribute id="Version" value="318898182" type="4" />
+                    <attribute id="Version" value="318898183" type="4" />
                     <children>
                         <node id="PublishVersion">
-                            <attribute id="Version" value="909321308" type="4" />
+                            <attribute id="Version" value="909321310" type="4" />
                         </node>
                         <node id="Scripts" />
                         <node id="TargetModes">
