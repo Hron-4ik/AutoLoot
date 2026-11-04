@@ -36,7 +36,7 @@
                                 },
                                 "constructor": {
                                     "type": 22,
-                                    "value": "TagGreeting"
+                                    "value": "TagQuestion"
                                 },
                                 "speaker": {
                                     "type": 4,
