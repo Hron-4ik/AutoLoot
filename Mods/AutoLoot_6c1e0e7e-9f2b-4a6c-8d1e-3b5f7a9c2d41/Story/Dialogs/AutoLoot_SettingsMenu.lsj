@@ -37086,7 +37086,7 @@
                                 },
                                 "speaker": {
                                     "type": 4,
-                                    "value": 0
+                                    "value": 1
                                 },
                                 "stub": {
                                     "type": 19,
