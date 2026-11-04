@@ -5,7 +5,7 @@ _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
 
 local CONFIG = {
-	DEBUG = false,
+	DEBUG = true,
 	RADIUS = 10.0,
 	PICKUP_USEFUL_BARRELS = false,
 	PICKUP_PORTABLE_CONTAINERS = false,
@@ -456,7 +456,7 @@ if _G.CONFIG == nil then
 end
 
 local DEFAULT_PLAYER_CONFIG = {
-	DEBUG = false,
+	DEBUG = true,
 	RADIUS = 10.0,
 	PICKUP_USEFUL_BARRELS = false,
 	PICKUP_PORTABLE_CONTAINERS = false,
