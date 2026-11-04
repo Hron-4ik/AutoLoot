@@ -44528,8 +44528,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -44669,6 +44675,9 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -44678,8 +44687,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -44791,6 +44806,12 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "checkflags": [
+                                    {}
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -44800,8 +44821,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -44941,6 +44968,9 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -44950,8 +44980,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -45091,6 +45127,9 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -45100,8 +45139,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -45241,6 +45286,9 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -45250,8 +45298,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -45391,6 +45445,9 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -45400,8 +45457,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -45541,6 +45604,9 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -45550,8 +45616,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -45691,6 +45763,9 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -45700,8 +45775,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -45813,6 +45894,12 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "checkflags": [
+                                    {}
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -45822,8 +45909,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -45963,6 +46056,9 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -45972,8 +46068,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -46113,6 +46215,9 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -46122,8 +46227,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -46235,6 +46346,12 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "checkflags": [
+                                    {}
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -46244,8 +46361,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -46357,6 +46480,12 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "checkflags": [
+                                    {}
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             },
                             {
@@ -46366,8 +46495,14 @@
                                 },
                                 "constructor": "TagQuestion",
                                 "speaker": 1,
-                                "stub": false,
-                                "endnode": false,
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
                                 "addressedspeaker": {
                                     "type": 4,
                                     "value": -1
@@ -46479,6 +46614,12 @@
                                             }
                                         ]
                                     }
+                                ],
+                                "checkflags": [
+                                    {}
+                                ],
+                                "setflags": [
+                                    {}
                                 ]
                             }
                         ]
