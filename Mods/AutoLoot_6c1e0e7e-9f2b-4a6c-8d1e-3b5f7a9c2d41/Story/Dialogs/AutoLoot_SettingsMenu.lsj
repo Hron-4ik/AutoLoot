@@ -4382,8 +4382,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Search containers - current: Off",
-                                                                    "handle": "hAutoLootContainers_CurrentOff"
+                                                                    "value": "Искать контейнеры — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -16371,8 +16370,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Search containers - current: On",
-                                                                    "handle": "hAutoLootContainers_CurrentOn"
+                                                                    "value": "Искать контейнеры — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -18569,8 +18567,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Mark junk as wares - current: On",
-                                                                    "handle": "hAutoLootMarkWares_CurrentOn"
+                                                                    "value": "Отмечать мусор как товары — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -19107,8 +19104,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Mark junk as wares - current: Off",
-                                                                    "handle": "hAutoLootMarkWares_CurrentOff"
+                                                                    "value": "Отмечать мусор как товары — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -19767,8 +19763,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Sort items into bags - current: On",
-                                                                    "handle": "hAutoLootBagSorting_CurrentOn"
+                                                                    "value": "Сортировать предметы в сумки — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -20305,8 +20300,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Sort items into bags - current: Off",
-                                                                    "handle": "hAutoLootBagSorting_CurrentOff"
+                                                                    "value": "Сортировать предметы в сумки — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -20965,8 +20959,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Protect story items - current: On",
-                                                                    "handle": "hAutoLootProtectStoryItems_CurrentOn"
+                                                                    "value": "Защищать сюжетные предметы — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -21503,8 +21496,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Protect story items - current: Off",
-                                                                    "handle": "hAutoLootProtectStoryItems_CurrentOff"
+                                                                    "value": "Защищать сюжетные предметы — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -22163,8 +22155,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Auto-mark selected junk - current: On",
-                                                                    "handle": "hAutoLootAutoWaresJunk_CurrentOn"
+                                                                    "value": "Автоматически отмечать выбранный мусор — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -22701,8 +22692,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Auto-mark selected junk - current: Off",
-                                                                    "handle": "hAutoLootAutoWaresJunk_CurrentOff"
+                                                                    "value": "Автоматически отмечать выбранный мусор — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -23361,8 +23351,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Open owned containers - current: On",
-                                                                    "handle": "hAutoLootAllowOwned_CurrentOn"
+                                                                    "value": "Открывать чужие контейнеры — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -23899,8 +23888,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Open owned containers - current: Off",
-                                                                    "handle": "hAutoLootAllowOwned_CurrentOff"
+                                                                    "value": "Открывать чужие контейнеры — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -24559,8 +24547,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Carry weight guard - current: On",
-                                                                    "handle": "hAutoLootOverloadGuard_CurrentOn"
+                                                                    "value": "Контроль перегруза — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -25097,8 +25084,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Carry weight guard - current: Off",
-                                                                    "handle": "hAutoLootOverloadGuard_CurrentOff"
+                                                                    "value": "Контроль перегруза — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -25757,8 +25743,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Smart accessory routing - current: On",
-                                                                    "handle": "hAutoLootAccessoryRouting_CurrentOn"
+                                                                    "value": "Умная сортировка колец и амулетов — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -26295,8 +26280,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Smart accessory routing - current: Off",
-                                                                    "handle": "hAutoLootAccessoryRouting_CurrentOff"
+                                                                    "value": "Умная сортировка колец и амулетов — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -26955,8 +26939,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Smart gear routing - current: On",
-                                                                    "handle": "hAutoLootAttributeRouting_CurrentOn"
+                                                                    "value": "Умная сортировка брони и оружия — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -27493,8 +27476,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Smart gear routing - current: Off",
-                                                                    "handle": "hAutoLootAttributeRouting_CurrentOff"
+                                                                    "value": "Умная сортировка брони и оружия — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -28153,8 +28135,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Smart shield routing - current: On",
-                                                                    "handle": "hAutoLootShieldRouting_CurrentOn"
+                                                                    "value": "Умная сортировка щитов — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -28691,8 +28672,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Smart shield routing - current: Off",
-                                                                    "handle": "hAutoLootShieldRouting_CurrentOff"
+                                                                    "value": "Умная сортировка щитов — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -29351,8 +29331,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Smart grenade routing - current: On",
-                                                                    "handle": "hAutoLootGrenadeRouting_CurrentOn"
+                                                                    "value": "Умная сортировка гранат — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -29889,8 +29868,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Smart grenade routing - current: Off",
-                                                                    "handle": "hAutoLootGrenadeRouting_CurrentOff"
+                                                                    "value": "Умная сортировка гранат — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -30549,8 +30527,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Food cleanup for undead - current: On",
-                                                                    "handle": "hAutoLootLegacyFoodSweep_CurrentOn"
+                                                                    "value": "Уборка еды у нежити — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -31087,8 +31064,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Food cleanup for undead - current: Off",
-                                                                    "handle": "hAutoLootLegacyFoodSweep_CurrentOff"
+                                                                    "value": "Уборка еды у нежити — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -31747,8 +31723,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Auto-harvest gardens - current: On",
-                                                                    "handle": "hAutoLootAutoHarvestGarden_CurrentOn"
+                                                                    "value": "Автосбор сада — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -32285,8 +32260,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Auto-harvest gardens - current: Off",
-                                                                    "handle": "hAutoLootAutoHarvestGarden_CurrentOff"
+                                                                    "value": "Автосбор сада — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -32945,8 +32919,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Instant garden harvest - current: On",
-                                                                    "handle": "hAutoLootGardenInstantHarvest_CurrentOn"
+                                                                    "value": "Мгновенный сбор сада — сейчас: Вкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -33483,8 +33456,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Instant garden harvest - current: Off",
-                                                                    "handle": "hAutoLootGardenInstantHarvest_CurrentOff"
+                                                                    "value": "Мгновенный сбор сада — сейчас: Выкл"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -33739,8 +33711,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Advanced settings",
-                                                                    "handle": "hAutoLootAdvancedMenu"
+                                                                    "value": "Дополнительные настройки"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
@@ -34184,8 +34155,7 @@
                                                             {
                                                                 "TagText": {
                                                                     "type": 28,
-                                                                    "value": "Sort inventory now",
-                                                                    "handle": "hAutoLootSortNow"
+                                                                    "value": "Сортировать инвентарь сейчас"
                                                                 },
                                                                 "stub": {
                                                                     "type": 19,
