@@ -1,0 +1,159 @@
+# AutoLoot — low-context handoff
+
+Read this file first if you are an AI with a small context window.  
+Do **not** load `README.md`, `ARCHITECTURE.md`, or `CHANGELOG.md` in full unless the
+task needs them. Use `grep`/targeted reads and keep changes small.
+
+Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
+`TRANSLATION_HANDOFF.md`.
+
+## Snapshot
+
+- Project: `D:\Auto Loot`
+- Game: Divinity: Original Sin 2 — Definitive Edition
+- Type: data-only mod (Lua + Osiris + stats/root templates/localization)
+- Module UUID: `6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41`
+- Visible version: **9.90**
+- Installed PAK:
+  `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
+- Current PAK SHA256:
+  `8A2F3436A0ECD0077F27F9A595A2073C26AF347FC325F35C6E8BD401BF1E6DFA`
+  (973,094 bytes; localization update on top of 9.90, version not bumped)
+- Previous known-good backup (old build, for rollback testing only):
+  `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
+  SHA256 `21847CC07EB559CC99A5E020F337F380E43E9AA94D139A162B6EAFD9B3241F48`
+
+## Current state
+
+- The reported **83% load hang was another game**, not AutoLoot. Loading is fine.
+- The current PAK includes the overload-sink change, removal of the old test
+  commands, and the merchant LSJ empty-flag cleanup.
+- The merchant LSJ was temporarily restored during diagnosis, then cleaned again
+  after the load issue was ruled out.
+- Static review is complete, including an independent Claude review with **no P0
+  defects**; it agreed the overload sink is correct.
+- **Localization update (same 9.90):** `ClientL10n` is now complete (148/148) for
+  Turkish and Thai, 12 languages were repaired, and all 116 `.loca`/`.lsb`
+  artifacts are regenerated from XML by `tools/build_localization.py`. No
+  gameplay, routing, dialog or stat file was touched. Details and the per-language
+  log: `TRANSLATION_HANDOFF.md`.
+- Settings book verified in game in Thai and Turkish (runtime-table path) and in
+  Russian (plain `.loca` path, the one the other 17 languages use).
+- Native review of the 17 machine-produced languages is deliberately skipped; fix
+  on complaint. Nothing else blocks release.
+- Test commands `autoloot_give`, `autoloot_give_wand`, `autoloot_flowerprobe`,
+  `autoloot_containerprobe`, `autoloot_debug_on/off` are intentionally absent.
+
+## Fast source map
+
+All Lua is under:
+
+`Mods/AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41/Story/RawFiles/Lua/`
+
+- `BootstrapServer.lua` — Osiris listeners, console commands, party sync, settings book.
+- `BootstrapClient.lua` — client UI hooks, Shift/context-menu wares bridge, localization.
+- `AutoLoot/Config.lua` — defaults, per-character config, JSON persistence, flags.
+- `AutoLoot/Filters.lua` — item/container/pickup protection and classification.
+- `AutoLoot/Loot.lua` — collection, routing, wares, bags, weight, garden.
+- `AutoLoot/Routing.lua`, `PartyScoring.lua` — role routing.
+- `AutoLoot/ItemRules.lua` — pure item classification.
+- `AutoLoot/Merchant.lua` — skeleton merchant (fixed 20,000 gold).
+- `AutoLoot/ClientL10n.lua` — runtime tables for Turkish/Thai fan packs.
+- `AutoLoot/Scanner.lua`, `Utils.lua`, `Identification.lua`, `Lockpicking.lua`.
+
+Important `Loot.lua` symbols:
+
+- `GetCarryCapacity` — engine party-wide base + `10000 * Strength`.
+- `GetCarriedWeight` — exhaustive inventory weight.
+- `CanCharacterCarryItem` — normal capacity check.
+- `GetOverloadInfo` / `FindOverloadedSink` — new sink selection.
+- `FindBestPartyMemberForItemEx` — normal/container routing fallback.
+- `CollectItem` — actual transfer and verification.
+
+## Current weight/routing behavior
+
+- Base is 900,000 g + 10,000 g/Strength.
+- Strength 10 = 1,000 kg; Strength 13 = 1,030 kg.
+- `RankCandidatesForItem` keeps normal candidates that fit, ordered by free slack.
+- If nobody fits and a member is **already over capacity** (or has
+  `OVERENCUMBERED`), ordinary items, portable containers, and food may go to that
+  `FindOverloadedSink` member.
+- A merely full member is not a sink.
+- Story/quest items, the settings book, and protected containers keep safety rules.
+- If no sink exists, the item/container stays in the world for retry.
+
+## Hard invariants
+
+1. Collection is disarmed after load.
+2. No automatic full-inventory wares sweep.
+3. Full sorting is manual only.
+4. Never move story/quest items, non-empty containers, or the settings book through
+   wares transfer.
+5. Wares transfer requires the server-side mark.
+6. Do not call the native wares refresh on containers.
+7. Do not force transfer to a non-sink member that lacks capacity.
+8. Keep dialog `checkflags`/`setflags` non-empty; remove the key instead of `[]`.
+9. A dialog menu uses one `children` entry with multiple `child` refs.
+10. Do not edit `.loca`/`.lsb` by hand; edit XML and regenerate.
+11. Do not edit `build/` directly.
+12. Preserve the 900 kg + 10 kg/Strength design.
+
+## Build and install
+
+Use `Divine.exe`:
+
+`C:\Users\Hron\Downloads\LsLib\Tools\Divine.exe`
+
+```powershell
+$stage = 'D:\Auto Loot\build\stage'
+robocopy 'D:\Auto Loot\Mods' "$stage\Mods" /MIR
+robocopy 'D:\Auto Loot\Public' "$stage\Public" /MIR
+Divine.exe -g dos2de -a create-package `
+  -s $stage `
+  -d 'D:\Auto Loot\build\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak'
+```
+
+Close `EoCApp` before copying the PAK to the installed path. Copy only the PAK;
+do not edit `build/` by hand.
+
+## Validation
+
+- Lua parser: 14 files, 0 errors.
+- Parse both `.lsj` files as JSON.
+- Dialog node UUIDs must be unique; child refs must resolve; no empty flags.
+- All `hAutoLoot*` handles must exist in all 19 English/localized XML trees.
+- Extract the PAK and compare every stage file; current check: 185/185 match.
+- Verify installed PAK SHA256 equals the built PAK.
+
+## Current review findings
+
+1. **Resolved — 83% load hang** was another game; AutoLoot loading is fine.
+2. **Resolved — merchant LSJ empty flags** were removed after the false hang
+   suspicion was cleared; both dialogs now have 0 empty flags.
+3. **P1 — Turkish/Thai runtime localization**: `BootstrapClient` loads
+   `ClientL10n.lua` through `Ext.Require` after startup and warns if the table is
+   missing. Test a Turkish/Thai fan-pack client before release.
+4. **P2 — co-op** authentication/container-opener is not runtime-tested.
+5. **P2 — large container/corpse contents are not batched**; possible hitch.
+6. **P2 — 17 non-English/Russian translations are machine-produced**; native review
+   is desirable.
+7. **P2 — settings JSON**: 66 stale entries were removed, but some
+   `GetPlayerConfig` call sites can still create entries for non-party owners.
+   Audit before release; do not delete old companion settings blindly.
+8. **P2 — overload sink has no dedicated runtime test yet**; verify five scenarios
+   A–E before shipping (normal routing; one overloaded but others fit; all full with
+   one sink; all merely full with no sink; story-item protection). Scenario D — all
+   merely full, no sink, item stays in the world — is the critical regression check.
+9. **Separate task — localization**: the Thai settings book currently shows a mix of
+   Thai and English rows even though those handles exist in the Thai XML. Treat this
+   as an audit of locale selection and generated `.loca`/`.lsb`, not as a reason to
+   retranslate everything. See `TRANSLATION_HANDOFF.md`.
+
+## Low-context rules
+
+- Use `grep` to locate symbols; never read the 336 KB `Loot.lua` in full.
+- Read only the relevant 40–100 line block.
+- Keep logs out of context; summarize only the last error and surrounding 10 lines.
+- Make one change, parse, build, verify, then test.
+- Do not trust old PAK hashes or old logs; check timestamps.
+- Do not change defaults, dialogs, and routing in one batch.

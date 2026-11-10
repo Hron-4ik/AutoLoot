@@ -11,8 +11,8 @@
 	<content contentuid="hAutoLootRadius">Radio de recogida</content>
 	<content contentuid="hAutoLootBarrels">Barriles útiles — actual: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
 	<content contentuid="hAutoLootCorpses">Saquear cadáveres — actual: [AutoLoot_Corpses_Current_5a100003-4b2c-4d3e-9f01-000000000003]</content>
-	<content contentuid="hAutoLootPortable">Contenedores — actual: [AutoLoot_Containers_Current_5a100004-4b2c-4d3e-9f01-000000000004]</content>
-	<content contentuid="hAutoLootUnlock">Desbloqueo modo normal — actual: [AutoLoot_Unlock_Current_5a100005-4b2c-4d3e-9f01-000000000005]</content>
+	<content contentuid="hAutoLootPortable">Recoger contenedores portátiles — actual: [AutoLoot_Containers_Current_5a100004-4b2c-4d3e-9f01-000000000004]</content>
+	<content contentuid="hAutoLootUnlock">Desbloqueo en modo normal — actual: [AutoLoot_Unlock_Current_5a100005-4b2c-4d3e-9f01-000000000005]</content>
 	<content contentuid="hAutoLootOwned">Abrir contenedores ajenos</content>
 	<content contentuid="hAutoLootNotify">Notificaciones — actual: [AutoLoot_Notify_Current_5a100006-4b2c-4d3e-9f01-000000000006]</content>
 	<content contentuid="hAutoLootRarity">Rareza mínima — actual: [AutoLoot_Rarity_Current_5a100007-4b2c-4d3e-9f01-000000000007]</content>
@@ -51,7 +51,7 @@
 	<content contentuid="AutoLoot_Mod_Description">Recogida automática de botín. Habilidades innatas: Recogida automática (normal) y Robo automático. Requiere Osiris Extender v56+. Usa el libro de ajustes de AutoLoot para configurar el radio, contenedores, cadáveres, rareza y más.</content>
 	<content contentuid="hAutoLootPlus">+  aumentar</content>
 	<content contentuid="hAutoLootMinus">−  reducir</content>
-	<content contentuid="hAutoLootRadiusCurrent">Radio de recogida — actual: [AutoLoot_Radius_Current_5a100001-4b2c-4d3e-9f01-000000000001]</content>
+	<content contentuid="hAutoLootRadiusCurrent">Radio de recogida</content>
 	<content contentuid="hAutoLootWeightCurrent">Capacidad de carga — actual: [AutoLoot_Weight_Current_5a100008-4b2c-4d3e-9f01-000000000008]</content>
 	<content contentuid="AutoLoot_Radius_Current_5">5 m</content>
 	<content contentuid="AutoLoot_Radius_Current_10">10 m</content>
@@ -97,7 +97,7 @@
 	<content contentuid="hAutoLootGroundOnly_On_Set">[ ] Activado</content>
 	<content contentuid="hAutoLootGroundOnly_Off_Current">[X] Desactivado (Actual)</content>
 	<content contentuid="hAutoLootGroundOnly_Off_Set">[ ] Desactivado</content>
-<content contentuid="hAutoLootBarrels_CurrentOn">Barriles útiles — actual: Activar</content><content contentuid="hAutoLootBarrels_CurrentOff">Barriles útiles — actual: Desactivar</content><content contentuid="hAutoLootCorpses_CurrentOn">Saquear cadáveres — actual: Activar</content><content contentuid="hAutoLootCorpses_CurrentOff">Saquear cadáveres — actual: Desactivar</content><content contentuid="hAutoLootContainers_CurrentOn">Contenedores — actual: Activar</content><content contentuid="hAutoLootContainers_CurrentOff">Contenedores — actual: Desactivar</content><content contentuid="hAutoLootUnlock_CurrentOn">Desbloqueo modo normal — actual: Activar</content><content contentuid="hAutoLootUnlock_CurrentOff">Desbloqueo modo normal — actual: Desactivar</content><content contentuid="hAutoLootNotify_CurrentOn">Notificaciones — actual: Activar</content><content contentuid="hAutoLootNotify_CurrentOff">Notificaciones — actual: Desactivar</content>
+<content contentuid="hAutoLootBarrels_CurrentOn">Barriles útiles — actual: Activado</content><content contentuid="hAutoLootBarrels_CurrentOff">Barriles útiles — actual: Desactivado</content><content contentuid="hAutoLootCorpses_CurrentOn">Saquear cadáveres — actual: Activado</content><content contentuid="hAutoLootCorpses_CurrentOff">Saquear cadáveres — actual: Desactivado</content><content contentuid="hAutoLootContainers_CurrentOn">Recoger contenedores portátiles — actual: Activado</content><content contentuid="hAutoLootContainers_CurrentOff">Recoger contenedores portátiles — actual: Desactivado</content><content contentuid="hAutoLootUnlock_CurrentOn">Desbloqueo modo normal — actual: Activado</content><content contentuid="hAutoLootUnlock_CurrentOff">Desbloqueo modo normal — actual: Desactivado</content><content contentuid="hAutoLootNotify_CurrentOn">Notificaciones — actual: Activado</content><content contentuid="hAutoLootNotify_CurrentOff">Notificaciones — actual: Desactivado</content>
 	<content contentuid="hAutoLootGroundOnly">Solo objetos del suelo</content>
 	<content contentuid="hAutoLootMerchant_Greeting">*Una voz amortiguada surge de debajo de la capucha.* ¡Saludos, aventurero! ¿Quieres deshacerte de la chatarra que tanto te costó conseguir? Compro cualquier cosa, sin hacer preguntas: tenedores oxidados, platos viejos, armas rotas, harapos... ¡a cambio de oro puro, por supuesto!</content>
 	<content contentuid="hAutoLootMerchant_AnsAfterTrade">*Se ajusta la capucha.* ¡Ha sido un placer hacer negocios! ¿Necesitas algo más, viajero?</content>
@@ -109,4 +109,34 @@
 	<content contentuid="hAutoLootPartyDistribution_On_Current">[X] Activado (Actual)</content>
 	<content contentuid="hAutoLootPartyDistribution_Off_Set">[ ] Desactivado</content>
 	<content contentuid="hAutoLootPartyDistribution_Off_Current">[X] Desactivado (Actual)</content>
+	<content contentuid="hAutoLootAutoWaresJunk_CurrentOn">Marcar chatarra seleccionada — actual: Activado</content>
+	<content contentuid="hAutoLootSortNow">Ordenar inventario</content>
+	<content contentuid="hAutoLootLegacyFoodSweep_CurrentOn">Limpieza de comida para no-muertos — actual: Activado</content>
+	<content contentuid="hAutoLootAttributeRouting_CurrentOn">Reparto de equipo — actual: Activado</content>
+	<content contentuid="hAutoLootAutoWaresJunk_CurrentOff">Marcar chatarra seleccionada — actual: Desactivado</content>
+	<content contentuid="hAutoLootAutoHarvestGarden_CurrentOn">Recolectar jardines — actual: Activado</content>
+	<content contentuid="hAutoLootGrenadeRouting_CurrentOff">Reparto de granadas — actual: Desactivado</content>
+	<content contentuid="hAutoLootShieldRouting_CurrentOff">Reparto de escudos — actual: Desactivado</content>
+	<content contentuid="hAutoLootMarkWares_CurrentOn">Marcar chatarra como mercancía — actual: Activado</content>
+	<content contentuid="hAutoLootGardenInstantHarvest_CurrentOff">Recolección instantánea — actual: Desactivado</content>
+	<content contentuid="hAutoLootBagSorting_CurrentOn">Clasificar objetos en bolsas — actual: Activado</content>
+	<content contentuid="hAutoLootAdvancedMenu">Ajustes avanzados</content>
+	<content contentuid="hAutoLootAllowOwned_CurrentOff">Abrir contenedores ajenos — actual: Desactivado</content>
+	<content contentuid="hAutoLootMarkWares_CurrentOff">Marcar chatarra como mercancía — actual: Desactivado</content>
+	<content contentuid="hAutoLootSearchContainers_CurrentOff">Registrar contenedores del mundo — actual: Desactivado</content>
+	<content contentuid="hAutoLootLegacyFoodSweep_CurrentOff">Limpieza de comida para no-muertos — actual: Desactivado</content>
+	<content contentuid="hAutoLootGrenadeRouting_CurrentOn">Reparto de granadas — actual: Activado</content>
+	<content contentuid="hAutoLootProtectStoryItems_CurrentOn">Proteger objetos de la historia — actual: Activado</content>
+	<content contentuid="hAutoLootAttributeRouting_CurrentOff">Reparto de equipo — actual: Desactivado</content>
+	<content contentuid="hAutoLootAllowOwned_CurrentOn">Abrir contenedores ajenos — actual: Activado</content>
+	<content contentuid="hAutoLootOverloadGuard_CurrentOn">Límite de peso — actual: Activado</content>
+	<content contentuid="hAutoLootAutoHarvestGarden_CurrentOff">Recolectar jardines — actual: Desactivado</content>
+	<content contentuid="hAutoLootShieldRouting_CurrentOn">Reparto de escudos — actual: Activado</content>
+	<content contentuid="hAutoLootGardenInstantHarvest_CurrentOn">Recolección instantánea — actual: Activado</content>
+	<content contentuid="hAutoLootOverloadGuard_CurrentOff">Límite de peso — actual: Desactivado</content>
+	<content contentuid="hAutoLootProtectStoryItems_CurrentOff">Proteger objetos de la historia — actual: Desactivado</content>
+	<content contentuid="hAutoLootAccessoryRouting_CurrentOff">Reparto de accesorios — actual: Desactivado</content>
+	<content contentuid="hAutoLootAccessoryRouting_CurrentOn">Reparto de accesorios — actual: Activado</content>
+	<content contentuid="hAutoLootBagSorting_CurrentOff">Clasificar objetos en bolsas — actual: Desactivado</content>
+	<content contentuid="hAutoLootSearchContainers_CurrentOn">Registrar contenedores del mundo — actual: Activado</content>
 </contentList>

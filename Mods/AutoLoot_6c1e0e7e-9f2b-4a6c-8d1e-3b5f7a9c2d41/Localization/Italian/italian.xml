@@ -11,7 +11,7 @@
 	<content contentuid="hAutoLootRadius">Raggio di raccolta</content>
 	<content contentuid="hAutoLootBarrels">Barili utili — attuale: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
 	<content contentuid="hAutoLootCorpses">Depreda cadaveri — attuale: [AutoLoot_Corpses_Current_5a100003-4b2c-4d3e-9f01-000000000003]</content>
-	<content contentuid="hAutoLootPortable">Contenitori — attuale: [AutoLoot_Containers_Current_5a100004-4b2c-4d3e-9f01-000000000004]</content>
+	<content contentuid="hAutoLootPortable">Raccogli contenitori portatili — attuale: [AutoLoot_Containers_Current_5a100004-4b2c-4d3e-9f01-000000000004]</content>
 	<content contentuid="hAutoLootUnlock">Sblocca in modalità normale — attuale: [AutoLoot_Unlock_Current_5a100005-4b2c-4d3e-9f01-000000000005]</content>
 	<content contentuid="hAutoLootOwned">Apri contenitori altrui</content>
 	<content contentuid="hAutoLootNotify">Notifiche oggetti — attuale: [AutoLoot_Notify_Current_5a100006-4b2c-4d3e-9f01-000000000006]</content>
@@ -51,7 +51,7 @@
 	<content contentuid="AutoLoot_Mod_Description">Raccolta automatica del bottino. Abilità innate: Raccolta automatica (normale) e Furto automatico. Richiede Osiris Extender v56+. Usa il libro delle impostazioni di AutoLoot per configurare raggio, contenitori, cadaveri, rarità e altro.</content>
 	<content contentuid="hAutoLootPlus">+  aumenta</content>
 	<content contentuid="hAutoLootMinus">−  riduci</content>
-	<content contentuid="hAutoLootRadiusCurrent">Raggio di raccolta — attuale: [AutoLoot_Radius_Current_5a100001-4b2c-4d3e-9f01-000000000001]</content>
+	<content contentuid="hAutoLootRadiusCurrent">Raggio di raccolta</content>
 	<content contentuid="hAutoLootWeightCurrent">Capacità di carico — attuale: [AutoLoot_Weight_Current_5a100008-4b2c-4d3e-9f01-000000000008]</content>
 	<content contentuid="AutoLoot_Radius_Current_5">5 m</content>
 	<content contentuid="AutoLoot_Radius_Current_10">10 m</content>
@@ -66,7 +66,7 @@
 	<content contentuid="hAutoLootMinus1">−1</content>
 	<content contentuid="hAutoLootMinus5">−5</content>
 	<content contentuid="hAutoLootMore">Altre impostazioni</content>
-	<content contentuid="hAutoLootRarityOpen">Rarità minima per la raccolta</content>
+	<content contentuid="hAutoLootRarityOpen">Rarità minima per la raccolta nel mondo</content>
 	<content contentuid="hAutoLootWeightDefault">Predefinito mod</content>
 
 	<content contentuid="hAutoLootRadiusSub_Title">Seleziona raggio di raccolta:</content>
@@ -91,22 +91,52 @@
 	<content contentuid="hAutoLootMerchant_Name">Mercante scheletro</content>
 	<content contentuid="hAutoLootGroundOnly_Current">[X] Solo oggetti sul terreno (Attuale)</content>
 	<content contentuid="hAutoLootGroundOnly_Set">[ ] Solo oggetti sul terreno</content>
-	<content contentuid="hAutoLootGroundOnly_CurrentOn">Solo oggetti a terra — attuale: Attivo</content>
-	<content contentuid="hAutoLootGroundOnly_CurrentOff">Solo oggetti a terra — attuale: Disattivo</content>
+	<content contentuid="hAutoLootGroundOnly_CurrentOn">Solo oggetti a terra — attuale: Attivato</content>
+	<content contentuid="hAutoLootGroundOnly_CurrentOff">Solo oggetti a terra — attuale: Disattivato</content>
 	<content contentuid="hAutoLootGroundOnly_On_Current">[X] Attiva (Attuale)</content>
 	<content contentuid="hAutoLootGroundOnly_On_Set">[ ] Attiva</content>
 	<content contentuid="hAutoLootGroundOnly_Off_Current">[X] Disattiva (Attuale)</content>
 	<content contentuid="hAutoLootGroundOnly_Off_Set">[ ] Disattiva</content>
-<content contentuid="hAutoLootBarrels_CurrentOn">Barili utili — attuale: Attiva</content><content contentuid="hAutoLootBarrels_CurrentOff">Barili utili — attuale: Disattiva</content><content contentuid="hAutoLootCorpses_CurrentOn">Depreda cadaveri — attuale: Attiva</content><content contentuid="hAutoLootCorpses_CurrentOff">Depreda cadaveri — attuale: Disattiva</content><content contentuid="hAutoLootContainers_CurrentOn">Contenitori — attuale: Attiva</content><content contentuid="hAutoLootContainers_CurrentOff">Contenitori — attuale: Disattiva</content><content contentuid="hAutoLootUnlock_CurrentOn">Sblocca in modalità normale — attuale: Attiva</content><content contentuid="hAutoLootUnlock_CurrentOff">Sblocca in modalità normale — attuale: Disattiva</content><content contentuid="hAutoLootNotify_CurrentOn">Notifiche oggetti — attuale: Attiva</content><content contentuid="hAutoLootNotify_CurrentOff">Notifiche oggetti — attuale: Disattiva</content>
+<content contentuid="hAutoLootBarrels_CurrentOn">Barili utili — attuale: Attivato</content><content contentuid="hAutoLootBarrels_CurrentOff">Barili utili — attuale: Disattivato</content><content contentuid="hAutoLootCorpses_CurrentOn">Depreda cadaveri — attuale: Attivato</content><content contentuid="hAutoLootCorpses_CurrentOff">Depreda cadaveri — attuale: Disattivato</content><content contentuid="hAutoLootContainers_CurrentOn">Raccogli contenitori portatili — attuale: Attivato</content><content contentuid="hAutoLootContainers_CurrentOff">Raccogli contenitori portatili — attuale: Disattivato</content><content contentuid="hAutoLootUnlock_CurrentOn">Sblocca in modalità normale — attuale: Attivato</content><content contentuid="hAutoLootUnlock_CurrentOff">Sblocca in modalità normale — attuale: Disattivato</content><content contentuid="hAutoLootNotify_CurrentOn">Notifiche oggetti — attuale: Attivato</content><content contentuid="hAutoLootNotify_CurrentOff">Notifiche oggetti — attuale: Disattivato</content>
 	<content contentuid="hAutoLootGroundOnly">Solo oggetti a terra</content>
 	<content contentuid="hAutoLootMerchant_Greeting">*Una voce ovattata proviene da sotto il cappuccio.* Salute, avventuriero! Vuoi liberarti di qualche cianfrusaglia guadagnata con fatica? Compro di tutto, senza fare domande: forchette arrugginite, vecchi piatti, armi rotte, stracci... in oro sonante, naturalmente!</content>
 	<content contentuid="hAutoLootMerchant_AnsAfterTrade">*Si sistema il cappuccio.* È stato un piacere fare affari! Ti serve altro, viaggiatore?</content>
 	<content contentuid="hAutoLootMerchant_OptTrade">Facciamo un affare.</content>
 	<content contentuid="hAutoLootMerchant_OptFarewell">Arrivederci.</content>
-	<content contentuid="hAutoLootPartyDistribution_CurrentOff">Ordina il bottino tra i membri del gruppo — attuale: Disattiva</content>
-	<content contentuid="hAutoLootPartyDistribution_CurrentOn">Ordina il bottino tra i membri del gruppo — attuale: Attiva</content>
+	<content contentuid="hAutoLootPartyDistribution_CurrentOff">Ordina il bottino tra i membri del gruppo — attuale: Disattivato</content>
+	<content contentuid="hAutoLootPartyDistribution_CurrentOn">Ordina il bottino tra i membri del gruppo — attuale: Attivato</content>
 	<content contentuid="hAutoLootPartyDistribution_On_Set">[ ] Attiva</content>
 	<content contentuid="hAutoLootPartyDistribution_On_Current">[X] Attiva (Attuale)</content>
 	<content contentuid="hAutoLootPartyDistribution_Off_Set">[ ] Disattiva</content>
 	<content contentuid="hAutoLootPartyDistribution_Off_Current">[X] Disattiva (Attuale)</content>
+	<content contentuid="hAutoLootAutoWaresJunk_CurrentOn">Segna cianfrusaglie scelte — attuale: Attivato</content>
+	<content contentuid="hAutoLootSortNow">Ordina inventario ora</content>
+	<content contentuid="hAutoLootLegacyFoodSweep_CurrentOn">Pulizia cibo per non morti — attuale: Attivato</content>
+	<content contentuid="hAutoLootAttributeRouting_CurrentOn">Assegnazione equipaggiamento — attuale: Attivato</content>
+	<content contentuid="hAutoLootAutoWaresJunk_CurrentOff">Segna cianfrusaglie scelte — attuale: Disattivato</content>
+	<content contentuid="hAutoLootAutoHarvestGarden_CurrentOn">Raccolta automatica orti — attuale: Attivato</content>
+	<content contentuid="hAutoLootGrenadeRouting_CurrentOff">Assegnazione granate — attuale: Disattivato</content>
+	<content contentuid="hAutoLootShieldRouting_CurrentOff">Assegnazione scudi — attuale: Disattivato</content>
+	<content contentuid="hAutoLootMarkWares_CurrentOn">Segna cianfrusaglie come merci — attuale: Attivato</content>
+	<content contentuid="hAutoLootGardenInstantHarvest_CurrentOff">Raccolta istantanea orti — attuale: Disattivato</content>
+	<content contentuid="hAutoLootBagSorting_CurrentOn">Ordina oggetti nelle borse — attuale: Attivato</content>
+	<content contentuid="hAutoLootAdvancedMenu">Impostazioni avanzate</content>
+	<content contentuid="hAutoLootAllowOwned_CurrentOff">Apri contenitori altrui — attuale: Disattivato</content>
+	<content contentuid="hAutoLootMarkWares_CurrentOff">Segna cianfrusaglie come merci — attuale: Disattivato</content>
+	<content contentuid="hAutoLootSearchContainers_CurrentOff">Cerca contenitori nel mondo — attuale: Disattivato</content>
+	<content contentuid="hAutoLootLegacyFoodSweep_CurrentOff">Pulizia cibo per non morti — attuale: Disattivato</content>
+	<content contentuid="hAutoLootGrenadeRouting_CurrentOn">Assegnazione granate — attuale: Attivato</content>
+	<content contentuid="hAutoLootProtectStoryItems_CurrentOn">Proteggi oggetti della storia — attuale: Attivato</content>
+	<content contentuid="hAutoLootAttributeRouting_CurrentOff">Assegnazione equipaggiamento — attuale: Disattivato</content>
+	<content contentuid="hAutoLootAllowOwned_CurrentOn">Apri contenitori altrui — attuale: Attivato</content>
+	<content contentuid="hAutoLootOverloadGuard_CurrentOn">Limite di carico — attuale: Attivato</content>
+	<content contentuid="hAutoLootAutoHarvestGarden_CurrentOff">Raccolta automatica orti — attuale: Disattivato</content>
+	<content contentuid="hAutoLootShieldRouting_CurrentOn">Assegnazione scudi — attuale: Attivato</content>
+	<content contentuid="hAutoLootGardenInstantHarvest_CurrentOn">Raccolta istantanea orti — attuale: Attivato</content>
+	<content contentuid="hAutoLootOverloadGuard_CurrentOff">Limite di carico — attuale: Disattivato</content>
+	<content contentuid="hAutoLootProtectStoryItems_CurrentOff">Proteggi oggetti della storia — attuale: Disattivato</content>
+	<content contentuid="hAutoLootAccessoryRouting_CurrentOff">Assegnazione accessori — attuale: Disattivato</content>
+	<content contentuid="hAutoLootAccessoryRouting_CurrentOn">Assegnazione accessori — attuale: Attivato</content>
+	<content contentuid="hAutoLootBagSorting_CurrentOff">Ordina oggetti nelle borse — attuale: Disattivato</content>
+	<content contentuid="hAutoLootSearchContainers_CurrentOn">Cerca contenitori nel mondo — attuale: Attivato</content>
 </contentList>

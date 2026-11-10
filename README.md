@@ -1,6 +1,6 @@
 # AutoLoot for Divinity: Original Sin 2 — Definitive Edition
 
-Current public version: **9.80**  
+Current public version: **9.90**
 Module UUID: `6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41`  
 Game: **Divinity: Original Sin 2 — Definitive Edition**  
 Type: data-only add-on (Lua + Osiris + stats/root templates/localization; no DLL)
@@ -20,13 +20,13 @@ settings book.
   strength characters get heavy gear, thieves get lockpicks, etc.
 - Supports party distribution: items can be sent to the best character, a treasurer,
   or a matching bag.
-- Handles wares: marks selected junk as wares, keeps story/quest/equipment safe,
+- Handles wares: marks selected junk as wares, keeps story/quest items safe,
   and transfers wares only when party sharing is enabled.
 - Opens unlocked containers, unlocks locked ones in steal mode (or in normal mode only
   when the corresponding setting is enabled).
 - Auto-identifies items when the party has a magnifying glass and enough Loremaster.
 - Harvests garden crops.
-- Summons a persistent skeleton junk merchant.
+- Summons a persistent skeleton junk merchant with a 20,000 gold stock.
 - Provides a settings book with main and advanced options.
 - Ships with localization for 19 languages.
 
@@ -36,7 +36,8 @@ The mod is designed around **explicit player control**:
   AutoLoot mode once.
 - Full inventory sorting is **manual only** (`Sort inventory now` or console command).
 - There is **no periodic inventory-wide wares sweep**.
-- Items dropped by the player are ignored by AutoLoot for the rest of the session.
+- Items dropped by the player are ignored by AutoLoot until the player toggles an
+  AutoLoot mode (or reloads).
 
 ---
 
@@ -73,6 +74,7 @@ Main menu:
 - Party distribution
 - Sort items into bags
 - Search world containers
+- Pick up portable containers
 - Skeleton merchant
 - Advanced settings
 - Exit
@@ -82,8 +84,52 @@ containers, story-item protection, automatic junk marking, overload guard, smart
 routing for accessories/gear/shields/grenades, undead food cleanup, garden harvesting,
 and manual inventory sorting.
 
-> The `Containers` option controls **searching world containers**, not picking up
-> portable containers.
+> `Search world containers` controls **searching world containers**. `Pick up
+> portable containers` controls taking portable chests, crates, baskets, barrels,
+> buckets, barrel lids, kitchen water barrels, pet sleeping baskets, generated world
+> containers (including `DONOTUSE_FTJ_CONT_*`), bags, flower pots (including placed
+> pots whose item proxy reports non-pickable), and empty Herb Gardens plots into the
+> inventory. Flower pots are classified as wares and sent to the party trader for
+> sale; placed pots the engine refuses to move are converted to a normal inventory
+> copy after their contents are drained, so no world duplicate is left. Story and
+> owned-property protections still apply. The bucket-helmet is collected as ordinary
+> equipment. Active garden crops stay protected. It is **off by default**.
+
+## Weight and party distribution
+
+`CARRY_WEIGHT_BOOST` is stored in grams and is added to the Strength capacity:
+`CARRY_WEIGHT_BOOST + 10000 * Strength`. The engine default base is **900000 g**, so
+Strength 10 gives **1000 kg** and Strength 13 gives **1030 kg**. The settings book
+exposes this as **Weight capacity**; **Mod Default** selects the 900000 g base,
+while **Standard** sets it to 0. The engine applies one party-wide base equal to
+the highest boost in the active party, so a character whose own setting is lower still
+uses that party maximum in game; the overload guard uses the same real engine value.
+
+`Party distribution` applies the smart role rules first (books to the treasurer,
+food to a living member, gear to the matching specialist, and so on). If the
+preferred recipient cannot carry the item, AutoLoot falls back to the party member
+with the most free capacity. Candidates are ordered by free weight (slack), not
+round-robin: an almost-empty character can receive several items before a character
+with less free space gets one. Check every party member and their bags before
+assuming loot is missing.
+
+`Overload guard` prevents over-capacity transfers. If no member can carry an item
+and one member is already overweight (including after the player manually moved
+items onto them), AutoLoot uses that member as the designated overload sink: only
+a character whose carried weight is already above capacity qualifies, so a member
+who merely lacks room for this one item is not used. This keeps the rest of the
+party from crossing the limit; if nobody is overweight, the item or container
+stays in the world and a later scan retries it. Story/quest items, the settings
+book, and protected containers keep their normal safety rules. Heavy chests and
+barrels (roughly 50-150 kg) need real free weight. Free inventory, raise **Weight
+capacity**, or disable `Overload guard` if you accept the over-capacity risk.
+`!autoloot_capacity` reports capacity state and `!autoloot_explain` explains routing
+decisions.
+
+Container contents are transferred individually. If a transfer reports success but
+cannot be verified, AutoLoot retries other candidates; a container with failed
+contents is not marked fully opened, so a later scan can retry. With diagnostics
+enabled, `[AutoLoot][TRANSFER] verify failed` identifies the item and recipient.
 
 ---
 
@@ -103,7 +149,9 @@ Extender server console:
 !autoloot_clean_animals   - remove hidden animal-template items
 !autoloot_clean_hidden    - remove hidden-NPC template items
 !autoloot_scan_hidden     - dry-run scan for hidden items
-!autoloot_debug_on/off    - toggle diagnostic logging
+!autoloot_clean_animals_dry - preview hidden animal-template cleanup (no deletion)
+!autoloot_searchcontainers_on/off     - toggle world-container search
+!autoloot_portablecontainers_on/off   - toggle portable-container pickup
 ```
 
 Per-character setting toggles exist as `!autoloot_<setting>_on/off`, for example:
@@ -113,6 +161,7 @@ Per-character setting toggles exist as `!autoloot_<setting>_on/off`, for example
 !autoloot_shareparty_off
 !autoloot_bagsorting_off
 !autoloot_searchcontainers_on
+!autoloot_portablecontainers_on
 !autoloot_protectstory_on
 ```
 
@@ -151,7 +200,14 @@ Public/AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41/
   Localization/<Language>/*.xml
   Localization/*.loca
   Localization/*.lsb
+
+tools/
+  build_localization.py
+  audit_localization.py
 ```
+
+`Mods/.../Story/RawFiles/Lua/AutoLoot/ClientL10n.lua` is generated by
+`tools/build_localization.py`; never hand-edit it.
 
 `build/` is generated output, not source. Do not edit files under `build/`.
 
@@ -163,8 +219,8 @@ Packaging uses LSLib/Divine:
 
 ```powershell
 Divine.exe -g dos2de -a create-package `
-  -s D:\AutoLoot\build\stage `
-  -d D:\AutoLoot\build\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak
+  -s D:\Auto Loot\build\stage `
+  -d D:\Auto Loot\build\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak
 ```
 
 The staging folder must contain only:
@@ -178,16 +234,82 @@ Install by copying the resulting `.pak` to the DOS2 DE `Mods` folder.
 
 ---
 
+## Localization
+
+The settings book and merchant dialogue follow the game language. Nineteen
+languages ship:
+
+```text
+English, Russian, German, French, Spanish, Amlatspanish, Italian, Polish,
+Czech, PortugueseBrazil, Turkish, Ukrainian, Chinese, Chinesetraditional,
+Japanese, Korean, Indonesia, Thai, Vietnamese
+```
+
+XML is the source of truth, in **both** trees, and both are shipped:
+
+```text
+Mods/AutoLoot_<UUID>/Localization/<Language>/<language>.xml     (148 handles)
+Public/AutoLoot_<UUID>/Localization/<Language>/<language>.xml   (205 handles)
+```
+
+`.loca` and `.lsb` are generated artifacts. Never edit them by hand; edit the XML
+and regenerate:
+
+```powershell
+python tools/build_localization.py           # all languages, both trees
+python tools/build_localization.py --check   # validate only
+python tools/build_localization.py --only German
+```
+
+The generator writes every `.loca`, every `.lsb`, and `ClientL10n.lua`. It fails
+if a tree has the wrong handle count, if the languages disagree on the handle
+set, if a dialog handle is missing from English, or if a `[AutoLoot_*]` variable
+token was dropped.
+
+`tools/audit_localization.py` produces a quality report — untranslated rows,
+ON/OFF collisions, encoding damage, Mods↔Public divergence and overlong strings:
+
+```powershell
+python tools/audit_localization.py --report build/l10n_audit_report.md
+```
+
+### Fan packs that replace `English.pak`
+
+Some fan packs localize the game by replacing `Data/Localization/English.pak`
+and leaving the locale at English. They never contain the mod's handles, so the
+mod's own `english.loca` would win and the book would appear in English.
+`AutoLoot.ClientL10n` re-applies the real text per handle at startup for that
+case. Today the Turkish and Thai packs work this way; their tables are the ones
+listed in `RUNTIME_LANGUAGES` in the generator, and both are complete.
+
+### Adding a language
+
+1. Copy an existing `Localization/<Language>/` folder in **both** trees and
+   translate the 148 / 205 handles.
+2. Add the language to `LANGUAGES` in `tools/build_localization.py`.
+3. Run `python tools/build_localization.py` and `--check`.
+4. Add the dialog handles to `AutoLoot_SettingsMenu.lsj` only if new rows were
+   added; existing handles need no dialog change.
+
+---
+
 ## Safety model
 
-- Story/quest items, keys, equipment, containers, and the AutoLoot settings book are
-  protected from wares transfer.
+- Story/quest items, non-empty containers, and the AutoLoot settings book are
+  protected from wares transfer. A manual wares mark sends any other inventory item,
+  including keys, food, empty containers and weapons/armor, to the party trader.
+  Equipped gear is unequipped first; automatic marking never moves equipment.
 - Wares transfer requires a server-side wares mark; the client flag alone is not trusted.
+- Server-side wares tags are routed immediately. Manual vanilla marks that exist
+  only on the client are still picked up by the client scan, which now walks nested
+  bags as well; an item already on the chosen treasurer stays there by design.
+  `!autoloot_wares` shows each member's Barter plus the owner and treasurer.
 - Network wares/language handlers validate sender identity and item ownership.
-- Player-dropped items are ignored for the session.
+- Player-dropped items are ignored until a mode is toggled or the game reloads.
 - Collection must be armed; background inventory-wide movement is disabled.
 - Full sorting is explicit only.
-- The 1-ton carry capacity and party-wide maximum are intentional design choices.
+- The 900 kg base + 10 kg per Strength (1000 kg at Strength 10, 1030 kg at
+  Strength 13) and the party-wide maximum are intentional design choices.
 
 ---
 
@@ -195,5 +317,7 @@ Install by copying the resulting `.pak` to the DOS2 DE `Mods` folder.
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — modules, data flow, settings flags, dialog
   format, localization, and invariants.
+- [`TRANSLATION_HANDOFF.md`](TRANSLATION_HANDOFF.md) — localization state, known
+  fan-pack pitfalls, and the per-language review log.
 - [`AGENTS.md`](AGENTS.md) — concise instructions for future AI/code agents.
 - [`CHANGELOG.md`](CHANGELOG.md) — public version notes.

@@ -74,7 +74,7 @@ clobbering other mods.
 | `Loot.lua` | Collection, container/corpse extraction, routing, wares, gold, bags, sorting, garden harvest. |
 | `Routing.lua` | Pure routing decision table; no Osi calls. |
 | `Scanner.lua` | Area scan, batching, dropped-item tracking, aura mode, player setup, sync. |
-| `Merchant.lua` | Persistent skeleton junk merchant, summon/dismiss, restock, cleanup. |
+| `Merchant.lua` | Persistent skeleton junk merchant (fixed 20,000 gold stock), summon/dismiss, restock, cleanup. |
 
 `BootstrapServer.lua` wires Osiris events, net handlers, console commands, settings
 flags, tick loops, and startup/shutdown behavior.
@@ -110,7 +110,12 @@ flags, tick loops, and startup/shutdown behavior.
    - validates the item again;
    - handles gold;
    - protects story items;
-   - routes to the best character/bag;
+   - routes to the best character/bag; transfers use `SafeTransferItem` and
+     `VerifyCollectionState`;
+   - retries other candidates when verification fails, even if the first transfer
+     reported success; logs `[AutoLoot][TRANSFER] verify failed`;
+   - for container loot, `ExtractFromContainer` returns a failed-item count and
+     `ProcessContainer` keeps the container retryable while valid items remain;
    - optionally marks selected junk as wares;
    - auto-identifies when possible.
 
@@ -169,28 +174,59 @@ priority rules:
 `Loot.lua` builds the routing context and handles capacity/overload guards. Dead
 characters are excluded from party candidates and thievery calculations.
 
+Capacity is checked before routing. `CARRY_WEIGHT_BOOST` is in grams. The engine
+applies one party-wide `Ext.ExtraData["CarryWeightBase"]` (the highest active boost),
+so the guard uses that real base plus `10000 * Strength`. The engine default is
+`900000`, which means 1000 kg at Strength 10 and 1030 kg at Strength 13; a lower
+per-character setting does not reduce the character's actual capacity in game. When bag sorting
+places loot in another member's bag, the bag owner's capacity is checked and the
+moved weight is charged to that owner. `RankCandidatesForItem`
+keeps only members for which `CanCharacterCarryItem` is true and orders them by free
+capacity (slack) descending; it is not round-robin. Role priority runs first, then the
+free-capacity fallback. When no normal candidate fits, `FindOverloadedSink` may select
+a member whose current carried weight is **already above** capacity; that member is the
+designated overload sink and may receive ordinary loot, containers, and food that
+would otherwise overflow the rest of the party. A merely full member is not a sink.
+Story/quest items, the settings book, and protected containers keep their normal safety
+rules. `OVERLOAD_GUARD` otherwise leaves an item or container in the world when no
+candidate fits; `[AutoLoot][OVERLOAD]` records the carried/capacity/item weight. Heavy
+containers may need free inventory or a larger weight setting.
+
 ---
 
 ## 7. Wares and protection
 
-Wares are marked server-side. The client only reports candidates.
+Wares are marked server-side. The client only reports candidates. Server-side
+`ObjectWasTagged` events with `PIP_ITEMTAGGING_WARES` are handled by setting
+`MarkedWares` and calling the same transfer path. Manual vanilla marks that exist
+only on the client use the client scan, which now walks nested bags instead of only
+the root inventory. When EE's party inventory UI is present, the vanilla Shift
+`IE UIMarkWares` slot-up action is also observed and the hovered item is reported on
+the next tick, after the client toggle and only if it is actually marked. A transfer
+whose resolved owner already equals the chosen treasurer is a successful no-op.
 
 Key functions in `Loot.lua`:
 
-- `IsProtectedFromWaresTransfer(guid)` — story, quest tags/names, keys, equipment,
-  containers, settings book, Dwarf quest books.
+- `IsProtectedFromWaresTransfer(guid, allowManual)` — story, quest tags/names,
+  non-empty containers, settings book, Dwarf quest books. In automatic mode keys and
+  equipment are protected too; an explicit manual mark may move any other item.
 - `ClearItemWaresState(guid, reason)` — clears server/client marks and tags. For
   containers it does **not** use the native wares refresh, because that can detach a
   bag and spill its contents.
 - `ResolveWaresOwner(guid)` — prefers `Osi.GetInventoryOwner` (current containment)
   over `Osi.ItemGetOwner` (last character owner). This is a security boundary.
-- `MarkItemAsWares` — refuses protected items and containers; transfers only when the
-  owner has `SMART_PARTY_DISTRIBUTION` enabled.
+- `MarkItemAsWares` — refuses protected items and containers; an explicit manual
+  request may include unequipped equipment. Transfers only when the owner has
+  `SMART_PARTY_DISTRIBUTION` enabled.
 - `TransferWaresItemToTreasurer` — requires a server-side mark; refuses protected
   items; respects per-owner party sharing.
 - `TransferAllWaresToTreasurer` — used only by explicit paths; scans inventory trees
   and respects `MARK_JUNK_AS_WARES` / `SMART_PARTY_DISTRIBUTION`.
 - `CollectInventoryTree(root, depth)` — recursive inventory walk, including bags.
+- `RemoveHiddenNpcTemplateItemsFromParty` uses specific hidden-NPC prefixes and
+  `InventoryTab == "hidden"`; the broad `ItemGroup == "EMPTY"` rule was removed
+  because it could match real items. `!autoloot_clean_animals_dry` previews
+  would-remove items without deleting; run it before the destructive command.
 
 `MARK_JUNK_AS_WARES` is a master gate for auto-marking. `AUTO_WARES_SELECTED_JUNK`
 controls the narrower tableware/gem/painting category. Basic arrows are not
@@ -226,9 +262,11 @@ Current book:
 
 - root `3ad0d35a-134a-4b9f-b4d0-90be1947ddd0`;
 - main menu offers radius, rarity, weight, ground-only, MarkWares, party
-  distribution, bag sorting, containers, merchant, advanced, exit;
+  distribution, bag sorting, search containers, portable containers, merchant,
+  advanced, exit;
 - advanced menu offers the remaining toggles and `Sort inventory now`;
-- new labels use `hAutoLoot*` handles; Russian fallback values remain in the `.lsj`.
+- new labels use `hAutoLoot*` handles; Russian fallback values remain in the `.lsj`,
+  but every current handle is translated in all shipped languages.
 
 ---
 
@@ -261,27 +299,63 @@ false. If you add a setting, keep three places in sync:
 
 `PortableContainers` and `SearchContainers` are separate settings:
 
-- `PICKUP_PORTABLE_CONTAINERS` — pick up portable containers;
+- `PICKUP_PORTABLE_CONTAINERS` — pick up portable chests, crates, baskets, barrels,
+  buckets, barrel lids, kitchen water barrels, pet sleeping baskets, bags, flower
+  pots, and generated `DONOTUSE_FTJ_CONT_*` world containers; empty Herb Gardens
+  plots are collectable, active crops stay protected; flower pots are classified as
+  junk/wares and sent to the party trader, including placed pots whose item proxy
+  reports `CanBePickedUp=false`; an emptied world pot that the engine refuses to
+  move is converted to the same template in the recipient inventory and removed from
+  the world; story and owned-property protections still apply; the bucket-helmet is
+  handled as ordinary equipment;
 - `SEARCH_CONTAINERS` — search world containers.
 
 ---
 
 ## 10. Localization
 
-Source of truth is XML:
-
-```text
-Public/AutoLoot_.../Localization/<Language>/<language>.xml
-```
+Source of truth is XML in both trees:
 
 Languages: English, Russian, German, French, Spanish, Amlatspanish, Italian, Polish,
 Czech, PortugueseBrazil, Turkish, Ukrainian, Chinese, Chinesetraditional, Japanese,
 Korean, Indonesian, Thai, Vietnamese.
 
+The mod ships two localization trees, both generated from their XML:
+
+```text
+Mods/AutoLoot_.../Localization/<Language>/<language>.xml
+Public/AutoLoot_.../Localization/<Language>/<language>.xml
+```
+
+The `Mods` tree carries the current 148-handle settings set. The `Public` tree is a
+larger legacy set (205 handles) and is kept as a fallback; all handles used by the
+current settings book exist in both trees. The multiple `.loca` copies (root and
+per-language folder) and the `AutoLoot_<lang>.lsb` files are generated artifacts.
+Regenerate `.loca` with `Divine -g dos2de -a convert-loca -s <xml> -d <loca>`; generate
+the LSB from a `TranslatedStringKeys` LSX with `convert-resource -i lsx -o lsb`.
+
 The mod ships `.loca` and `.lsb` generated from XML. Do not hand-edit `.loca`/`.lsb`;
 edit XML and regenerate all formats. New settings labels use `hAutoLoot*` handles.
 English and Russian are maintained manually; the other 17 languages were translated
-for 9.80 and should be reviewed by native speakers.
+for 9.80 and should be reviewed by native speakers. For the dedicated localization
+audit, generation and native-review workflow, see `TRANSLATION_HANDOFF.md`.
+
+Fan packs can translate DOS2 by replacing `Data/Localization/English.pak` while
+leaving `language.lsx` at `English`. In that configuration the mod's `english.loca`
+is the runtime source, so translated strings must be re-applied by handle from
+`Story/RawFiles/Lua/AutoLoot/ClientL10n.lua` (loaded by `BootstrapClient` and pushed
+through `Ext.L10N.CreateTranslatedStringHandle`). That file is generated from the
+same XML by `tools/build_localization.py`; a handle missing from its table silently
+renders in English. It currently carries Turkish and Thai.
+
+Generation:
+
+```powershell
+python tools/build_localization.py           # .loca + .lsb + ClientL10n.lua
+python tools/build_localization.py --check    # validate, no writes
+python tools/audit_localization.py --report build/l10n_audit_report.md
+```
+
 
 ---
 
@@ -340,12 +414,23 @@ Do not break these without an explicit design change:
 
 1. Collection is disarmed after load until the player activates a mode.
 2. Full inventory sorting is manual only.
-3. Player-dropped items are ignored for the session.
-4. Story/quest items, keys, equipment, containers, and the settings book are protected
-   from automatic wares transfer.
+3. Player-dropped items are ignored until the player toggles an AutoLoot mode;
+   toggling clears the ignore list so dropped loot can be collected again.
+4. Story/quest items, non-empty containers, and the settings book are protected from
+   wares transfer. A manual wares mark may move any other inventory item, including
+   keys, food, empty containers and equipped gear; equipped gear is unequipped first.
+   Automatic marking never moves equipment.
 5. Wares transfer requires a server-side mark and respects party distribution.
 6. No empty `checkflags`/`setflags` arrays in `.lsj`.
 7. Dialog menus use one `children` entry with multiple `child` refs.
-8. Weight design is intentional: 1-ton base capacity and party-wide maximum.
+8. Weight design is intentional: 900 kg base + 10 kg per Strength (1000 kg at
+   Strength 10, 1030 kg at Strength 13) and party-wide maximum.
 9. Do not edit generated `.loca`/`.lsb` directly.
 10. Keep `AutoLoot_On/Off_*` flags in sync across dialog, BootstrapServer, and Config.
+11. Overload guard must not force a transfer into a member for which
+    `CanCharacterCarryItem` is false, except a designated `FindOverloadedSink`
+    member who is already above capacity when every normal candidate is full.
+    Story/quest items, the settings book, and protected containers keep their
+    safety rules.
+12. Do not mark a container opened while valid contents failed transfer; keep it
+    retryable.

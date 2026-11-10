@@ -1,5 +1,248 @@
 # Changelog
 
+## 9.90 — localization update (unreleased)
+
+Localization only; no gameplay, routing, dialog-structure or stat changes.
+Visible version stays 9.90.
+
+- Fixed the partly-English Thai settings book. The game runs with an English
+  locale while the Thai fan pack replaces `English.pak`, so the mod's
+  `ClientL10n` runtime table is what supplies Thai text. That table was missing
+  the 30 handles added in 9.90; it is now generated from XML and complete
+  (148/148) for both Thai and Turkish.
+- Added `tools/build_localization.py` (XML → `.loca` + `.lsb` + `ClientL10n.lua`,
+  with `--check`) and `tools/audit_localization.py`.
+- Normalized all 21 ON/OFF setting rows onto one `Label — current: State` format
+  per language, removing mixed `Label: current ON` styles.
+- Fixed the state suffix in Spanish, Italian, Polish, Ukrainian and Korean, which
+  used the ON/OFF button verb (`actual: Activar`) instead of a state
+  (`actual: Activado`).
+- Restored dropped qualifiers: “in normal mode” (fr/es/es-419/pl, German case,
+  Japanese `解除` → `解錠`), “world” for rarity and container search
+  (fr/it/ja/ko, plus es/it/pl/pt-BR/uk).
+- Fixed “Ground items only” in Turkish, Indonesia and Korean; the Thai junk term
+  (`ของเก่า` → `ของไร้ค่า`); Vietnamese `ngoài` → `trong`; and the zh/zh-TW
+  Uncommon rarity, which used a near-synonym of Rare.
+- Regenerated all 116 `.loca`/`.lsb` artifacts.
+
+## 9.90
+
+Container transfer retry and hidden-item cleanup safety.
+
+- Removed empty `checkflags`/`setflags` entries from the skeleton merchant
+  dialog so the shipped LSJ follows the dialog format rules.
+- Retry container item transfers to other candidates when verification fails,
+  even if the initial transfer reported success; log `[AutoLoot][TRANSFER]
+  verify failed` for diagnosis.
+- Track failed container contents and do not mark a container fully opened when
+  valid items were left behind, so a later scan can retry them.
+- Hidden NPC cleanup no longer uses the broad `ItemGroup == "EMPTY"` rule.
+- Add `!autoloot_clean_animals_dry` to report would-remove items without
+  deleting anything.
+- Document weight/party-distribution behavior, transfer verification, and the
+  cleanup dry-run in README, ARCHITECTURE, and AGENTS.
+- Overload guard now uses the engine's party-wide `CarryWeightBase` plus the
+  character's Strength, so a character with a stale or lower personal weight
+  setting is no longer treated as full while the game grants the party capacity.
+- Weight default aligned with the engine's 900 kg base: Strength 10 gives 1000 kg
+  and Strength 13 gives 1030 kg; `Mod Default` now uses the same base.
+- When every normal party candidate is full and one member is already above
+  capacity, ordinary items, portable containers and food now route to that
+  already-overweight member as a designated sink. A merely full member is not a
+  sink, and story/quest items, the settings book, and protected containers keep
+  their safety rules.
+- `!autoloot_capacity` now prints both raw grams and kilograms, so the weight
+  unit is unambiguous.
+- Removed the pre-release test commands and probes (`!autoloot_give`,
+  `!autoloot_give_wand`, `!autoloot_flowerprobe`, `!autoloot_containerprobe`,
+  `!autoloot_debug_on/off`) from the public console command surface.
+- Fixed invalid `Osi.GetHostCharacter` / `Osi.GetPartyLeader` calls by using
+  `Osi.CharacterGetHostCharacter`.
+- Flower pots are now collected with portable containers and classified as wares,
+  so they are sent to the party trader for sale. Placed pots whose item proxy reports
+  `CanBePickedUp=false` are included; template detection now works even when the
+  proxy is incomplete, and pots are no longer rejected by the broad `pot` keyword in
+  banned furniture. When the engine refuses to move the world container, an emptied
+  pot is converted to a normal inventory item and the world object is removed.
+  Story and owned-property protections still apply.
+- The vanilla Shift wares shortcut is now observed from the party inventory UI and
+  reported immediately after the client toggle; unmarking is not re-reported.
+- A manual wares mark now sends any inventory item to the party trader, including
+  keys, food, empty containers and equipped weapons/armor. Equipped gear is unequipped
+  first. Only story/quest items, non-empty containers, and the settings book stay
+  behind; automatic marking still never touches equipment, keys, food or containers.
+- Server-side `PIP_ITEMTAGGING_WARES` events now route through the wares transfer
+  path immediately. Manual vanilla marks are detected by the client scan, which now
+  walks nested bags and checks the `PIP_ITEMTAGGING_WARES` tag when the client entity
+  does not expose the bottom-bar flag. `!autoloot_wares` prints each member's Barter
+  plus the current owner and chosen treasurer; an item already on the treasurer is a
+  no-op by design.
+- The skeleton junk merchant now keeps a fixed 20,000 gold stock (previously scaled
+  from 1,000 to 8,000 by party level).
+- NPC encumbrance listeners ignore non-party characters, stopping status removal
+  and stray per-NPC entries in `AutoLoot_Settings.json`.
+- The settings book is excluded from bag sorting, and loot placed in another
+  member's bag is charged to the bag owner for capacity purposes.
+- Fixed Red Prince and Sebille fallback GUIDs, removed the false shield result for
+  arbitrary offhand items, throttled the player-cache refresh, and bounded the
+  item-weight cache.
+
+Current visible version: **9.90**. Internal `meta.lsx` build numbers are intentionally
+higher and are not the public version.
+
+## 9.89
+
+Hidden inventory probe.
+
+- Added `!autoloot_hiddenprobe` (alias of `!autoloot_scan_hidden`) for diagnosing
+  phantom or hidden NPC items that the cleanup cannot identify.
+- The probe scans party inventories and nested containers up to six levels and
+  prints suspicious entries with `guid`, template, StatsId, Name,
+  CustomDisplayName, DisplayName, CanBeMoved, InventoryTab, ItemGroup and depth.
+- Output is forced to the console and the probe never removes items.
+
+Visible version: **9.89**. Internal `meta.lsx` build numbers are intentionally
+higher and are not the public version.
+
+## 9.88
+
+Hidden NPC cleanup fix.
+
+- Hidden NPC family matching now strips leading `-`/`_` markers before the
+  prefix check, so leftover `-Animals_*`, `-Summon_*` and `-FTJ_*` inventory
+  entries are recognized instead of being skipped with `matched=0`.
+- Cleanup scans two bag levels instead of one, covering hidden gear stored in
+  nested bags.
+- A literal leading `-` on a non-movable item is also treated as internal
+  hidden NPC gear.
+
+Visible version: **9.88**. Internal `meta.lsx` build numbers are intentionally
+higher and are not the public version.
+
+## 9.87
+
+Hidden NPC cleanup setting fix.
+
+- `!autoloot_clean_animals` and `!autoloot_clean_hidden` now read
+  `REMOVE_ANIMAL_TEMPLATE_ITEMS` from the active player config instead of
+  the global default. The global default is false, which silently disabled
+  cleanup even when the player had enabled the option.
+- Automatic load cleanup uses the same per-player resolution.
+
+Visible version: **9.87**. Internal `meta.lsx` build numbers are intentionally
+higher and are not the public version.
+
+## 9.86
+
+Generated world-container fix.
+
+- Dynamic `DONOTUSE_FTJ_CONT_*` world containers (barrels, crates, old chests)
+  are now recognized as portable and collected.
+- `IsContainerLike` recognizes the same generated templates, so the scanner
+  routes them through container processing.
+- `IsForbiddenJunkItem` no longer rejects `DONOTUSE_FTJ_CONT_*`; the `donotuse`
+  blacklist entry is bypassed only for these generated containers. Other
+  `DONOTUSE_`/FTJ guards and protections remain.
+- Existing protections stay: bucket-helmet equipment, active garden crops,
+  static props, story/protected containers, ownership rules, and the portable
+  whitelist.
+
+Visible version: **9.86**. Internal `meta.lsx` build numbers are intentionally
+higher and are not the public version.
+
+## 9.85
+
+Known-container whitelist fix.
+
+- Added a static set of known movable container root templates: chests, crates,
+  barrels, baskets, bags, and the requested decorative props. Pickup no longer
+  depends on unreliable `CanBePickedUp` values from the runtime item proxy.
+- The same whitelist is used by `IsContainerLike`, so these containers are
+  scanned even when the engine reports no container flag.
+- Existing protections remain: the bucket-helmet stays on the normal equipment
+  path, active garden crops stay protected, and blacklist/whitelist filters
+  still apply.
+
+Visible version: **9.85**. Internal `meta.lsx` build numbers are intentionally
+higher and are not the public version.
+
+## 9.84
+
+World-container pickup fix.
+
+- World containers whose item proxy reports `CanBePickedUp=false` while their
+  root template is pickable are now accepted. This fixes ordinary barrels,
+  crates, well-worn/old chests and ornate chests that were searched but never
+  moved to the party inventory.
+- The portable-container check now runs before the early `CanBePickedUp=false`
+  and generic non-loot rejection in `IsValidPickupItem`.
+
+Visible version: **9.84**. Internal `meta.lsx` build numbers are intentionally
+higher and are not the public version.
+
+## 9.83
+
+Container inclusion update.
+
+- Portable-container pickup now includes barrel lids, kitchen water barrels,
+  pet sleeping baskets, and empty Herb Gardens plots. Active garden crops remain
+  protected.
+- The bucket-helmet armour is collected through the normal equipment path and is
+  no longer blocked by the ground-container filter.
+- Removed the 9.82 decorative-lookalike blacklist entries.
+
+Visible version: **9.83**. Internal `meta.lsx` build numbers are intentionally
+higher and are not the public version.
+
+## 9.82
+
+Container pickup hotfix.
+
+- Chests, crates, baskets and barrels are re-checked for pickability after their
+  contents are searched; a fallback also recognises pickable world containers when
+  `Osi.ItemIsContainer` does not report them.
+- Non-armour buckets are treated as ordinary loot instead of static containers.
+  The bucket-helmet armour and the Herb Gardens seedling plot remain protected.
+- Portable containers are never marked as junk/wares after pickup, even when the
+  engine does not report them as containers.
+- Portable-container pickup no longer depends on how the engine reports
+  `CanBePickedUp` for a full container.
+- Added `!autoloot_containerprobe` to dump nearby container flags when a
+  specific chest or basket still refuses to move.
+- Excluded decorative lookalikes (barrel lids, kitchen water barrels and pet
+  sleeping baskets) from the name-based portable-container fallback.
+
+Current visible version: **9.82**. Internal `meta.lsx` build numbers are intentionally
+higher and are not the public version.
+
+## 9.81
+
+Bug-fix release.
+
+- Collection: player-dropped items are collectable again after toggling or changing
+  the active AutoLoot mode. Previously the drop ignore list survived the mode toggle
+  for the rest of the session. A fresh save/load still starts with a clean list.
+- Settings book: split the containers control into two rows:
+  - `Search world containers` now toggles `SEARCH_CONTAINERS`;
+  - new `Pick up portable containers` row toggles `PICKUP_PORTABLE_CONTAINERS`
+    (off by default).
+  - This fixes chests and crates being searched but never picked up when the old
+    combined row was enabled.
+- Localization:
+  - added the 30 missing main-menu and advanced-settings handles to the 9.80
+    localization set for all 19 languages, removing the Russian fallback text that
+    appeared in Chinese and other non-Russian games;
+  - both shipped localization trees now contain every handle used by the settings
+    book;
+  - reviewed the settings UI in all 19 languages; clarified the portable-container
+    row and fixed incomplete or ambiguous French, Russian, Indonesian, Vietnamese,
+    and Italian strings;
+  - regenerated `.loca` and `.lsb` from XML.
+- Added `!autoloot_portablecontainers_on/off` console toggles.
+
+Visible version: **9.81**. Internal `meta.lsx` build numbers are intentionally
+higher and are not the public version.
+
 ## 9.80
 
 Public release.
@@ -36,5 +279,5 @@ Highlights since the previous Nexus version:
   - no automatic `SortPartyInventories` on load, region change, or settings sync;
   - sorting runs from the settings book or `!autoloot_sort`.
 
-Current visible version: **9.80**. Internal `meta.lsx` build numbers are intentionally
+Visible version: **9.80**. Internal `meta.lsx` build numbers are intentionally
 higher and are not the public version.
