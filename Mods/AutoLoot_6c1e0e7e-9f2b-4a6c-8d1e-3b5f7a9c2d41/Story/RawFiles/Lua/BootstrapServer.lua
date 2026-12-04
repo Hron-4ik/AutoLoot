@@ -113,9 +113,9 @@ AutoLoot.RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer or {}
 _G.RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer
 local RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer
 
--- Items the player deliberately drops are not re-collected automatically for
--- the rest of the session. This is what makes pickup-only mode predictable:
--- a dropped item stays where it was dropped unless the player picks it up.
+-- Items the player deliberately drops are not re-collected automatically while
+-- the current AutoLoot mode stays active. Toggling a mode (or loading a save)
+-- clears this list, so a dropped item becomes collectable again on request.
 AutoLoot.PlayerDropped = AutoLoot.PlayerDropped or {}
 _G.PlayerDropped = AutoLoot.PlayerDropped
 
@@ -385,13 +385,14 @@ local function ResetCollectionArm()
 			AutoLoot.MarkedWares[g] = nil
 		end
 	end
+	AutoLoot.FlowerPotRollbacks = nil
 	if AutoLoot.CreditedGold then
 		for g in pairs(AutoLoot.CreditedGold) do
 			AutoLoot.CreditedGold[g] = nil
 		end
 	end
-	-- Player-dropped items are ignored for the current session only; a fresh
-	-- save/load starts with a clean ignore list.
+	-- Player-dropped items are ignored until the current mode is toggled or a
+	-- fresh save/load starts. A clean ignore list keeps collection predictable.
 	if AutoLoot.PlayerDropped then
 		for g in pairs(AutoLoot.PlayerDropped) do
 			AutoLoot.PlayerDropped[g] = nil
@@ -421,7 +422,7 @@ if Ext.RegisterConsoleCommand then
 	RegisterServerConsoleCommand("autoloot_sort", function()
 		local host = nil
 		pcall(function()
-			host = Osi.GetHostCharacter()
+			host = Osi.CharacterGetHostCharacter()
 		end)
 		Log("[AutoLoot] manual inventory sort requested by console")
 		ScheduleCheck(100, function()
@@ -437,7 +438,7 @@ if Ext.RegisterConsoleCommand then
 	RegisterServerConsoleCommand("autoloot_capacity", function()
 		local leader = nil
 		pcall(function()
-			leader = Osi.GetHostCharacter() or Osi.GetPartyLeader()
+			leader = Osi.CharacterGetHostCharacter()
 		end)
 		local list = {}
 		pcall(function()
@@ -451,12 +452,20 @@ if Ext.RegisterConsoleCommand then
 			end
 		end)
 		local guard = (CONFIG and CONFIG.OVERLOAD_GUARD ~= false) and "on" or "off"
+		local function Kg(v)
+			if type(v) ~= "number" then
+				return "?"
+			end
+			return string.format("%.1f", v / 1000)
+		end
 		Log(
 			string.format(
-				"[AutoLoot][CAPACITY] build=%s base=%s perStr=%s n=%d guard=%s",
+				"[AutoLoot][CAPACITY] build=%s base=%sg(%skg) perStr=%sg(%skg) n=%d guard=%s",
 				tostring(AutoLoot.LootBuild or "?"),
 				tostring(base),
+				Kg(base),
 				tostring(perStr),
+				Kg(perStr),
 				#list,
 				guard
 			)
@@ -499,18 +508,23 @@ if Ext.RegisterConsoleCommand then
 			if (not name or tostring(name):find("^ResStr_")) and nameHandle then
 				name = nameHandle
 			end
+			local free = (cap and carried) and (cap - carried) or nil
 			Log(
 				string.format(
-					"[AutoLoot][CAPACITY] %s %s d=%s og=%s b=%s s=%s cap=%s car=%s free=%s over=%s",
+					"[AutoLoot][CAPACITY] %s %s d=%s og=%s b=%sg(%skg) s=%s cap=%sg(%skg) car=%sg(%skg) free=%sg(%skg) over=%s",
 					Short(g),
 					tostring(name or "?"),
 					tostring(dist),
 					tostring(og),
 					tostring(boost),
+					Kg(boost),
 					tostring(strength),
-					cap and string.format("%.0f", cap) or "?",
-					carried and string.format("%.0f", carried) or "?",
-					(cap and carried) and string.format("%.0f", cap - carried) or "?",
+					tostring(cap),
+					Kg(cap),
+					tostring(carried),
+					Kg(carried),
+					tostring(free),
+					Kg(free),
 					tostring(over)
 				)
 			)
@@ -547,6 +561,17 @@ if Ext.RegisterConsoleCommand then
 		end)
 		Log("[AutoLoot][HIDDEN] manual cleanup removed " .. tostring(removed) .. " item(s)")
 	end)
+	RegisterServerConsoleCommand("autoloot_clean_animals_dry", function()
+		local would = 0
+		pcall(function()
+			local cleanup = AutoLoot.RemoveHiddenNpcTemplateItemsFromParty or _G.RemoveHiddenNpcTemplateItemsFromParty
+			if cleanup then
+				would = cleanup(nil, true) or 0
+			end
+		end)
+		Log("[AutoLoot][HIDDEN] manual dry-run would remove " .. tostring(would) .. " item(s)", true)
+	end)
+
 	RegisterServerConsoleCommand("autoloot_clean_hidden", function()
 		local removed = 0
 		pcall(function()
@@ -558,47 +583,81 @@ if Ext.RegisterConsoleCommand then
 		Log("[AutoLoot][HIDDEN] manual cleanup removed " .. tostring(removed) .. " item(s)")
 	end)
 
-	-- Read-only classification aid for unknown hidden NPC items. Prints every
-	-- underscore-prefixed item in party inventories with the properties the
-	-- structural detector uses, so a new junk family can be added without guessing.
-	RegisterServerConsoleCommand("autoloot_scan_hidden", function()
+	-- Read-only diagnostic for hidden/phantom inventory items. Scans party
+	-- inventories and nested containers up to six levels, and prints suspicious
+	-- entries with forced console output. It never removes anything.
+	local function RunHiddenProbe()
 		local leader = nil
 		pcall(function()
-			leader = Osi.CharacterGetHostCharacter() or Osi.GetPartyLeader()
+			leader = Osi.CharacterGetHostCharacter()
 		end)
 		local list = {}
 		pcall(function()
-			list = (AutoLoot.GetPartyCandidates and AutoLoot.GetPartyCandidates(leader)) or {}
+			list = AutoLoot.GetPartyCandidates(leader) or {}
 		end)
-		local found = 0
-		for _, owner in ipairs(list) do
+		local scanned, suspicious = 0, 0
+
+		local function scan(owner, isCharacter, depth)
+			if depth > 6 then
+				return
+			end
 			local contents = {}
 			pcall(function()
 				local getter = AutoLoot.GetContainerContents or _G.GetContainerContents
 				if getter then
-					contents = getter(owner, true) or {}
+					contents = getter(owner, isCharacter) or {}
 				end
 			end)
 			for _, g in ipairs(contents) do
-				local tmpl, sid, item = nil, nil, nil
+				scanned = scanned + 1
+				local tmpl, item, sid = nil, nil, nil
 				pcall(function()
 					tmpl = Osi.GetTemplate(g)
 				end)
 				pcall(function()
-					item = (AutoLoot.SafeGetItemEntity and AutoLoot.SafeGetItemEntity(g))
-						or (_G.SafeGetItemEntity and _G.SafeGetItemEntity(g))
-					if item then
-						sid = item.StatsId
-					end
+					item = (AutoLoot.SafeGetItemEntity or _G.SafeGetItemEntity)(g)
 				end)
-				local tmplLower = tostring(tmpl or ""):lower()
-				local sidLower = tostring(sid or ""):lower()
-				if tmplLower:sub(1, 1) == "_" or sidLower:sub(1, 1) == "_" then
-					found = found + 1
-					local tab, group, flags = nil, nil, nil
+				local name, custom, display = "", "", ""
+				if item then
+					pcall(function()
+						sid = item.StatsId
+					end)
+					pcall(function()
+						name = tostring(item.Name or "")
+					end)
+					pcall(function()
+						custom = tostring(item.CustomDisplayName or "")
+					end)
+					pcall(function()
+						display = tostring(item.DisplayName or "")
+					end)
+				end
+				local hay = (
+					tostring(tmpl or "")
+					.. " "
+					.. tostring(sid or "")
+					.. " "
+					.. name
+					.. " "
+					.. custom
+					.. " "
+					.. display
+				):lower()
+				local suspiciousItem = (not tmpl or tostring(tmpl) == "" or not sid or tostring(sid) == "")
+					or hay:find("animal", 1, true) ~= nil
+					or hay:find("summon", 1, true) ~= nil
+					or hay:find("ftj", 1, true) ~= nil
+					or tostring(tmpl or ""):sub(1, 1) == "-"
+					or tostring(sid or ""):sub(1, 1) == "-"
+					or name:sub(1, 1) == "-"
+					or custom:sub(1, 1) == "-"
+					or display:sub(1, 1) == "-"
+				if suspiciousItem then
+					suspicious = suspicious + 1
+					local tab, group, canMove = "", "", ""
 					local stat = nil
 					pcall(function()
-						stat = Ext.Stats.Get((sid and sid ~= "" and sid) or tmpl)
+						stat = Ext.Stats.Get(tostring(sid or tmpl or ""))
 					end)
 					if stat then
 						pcall(function()
@@ -607,60 +666,48 @@ if Ext.RegisterConsoleCommand then
 						pcall(function()
 							group = tostring(stat.ItemGroup or "")
 						end)
-						pcall(function()
-							flags = tostring(stat.Flags or "")
-						end)
 					end
-					local canMove, canPick, equip = nil, nil, nil
 					if item then
 						pcall(function()
-							canMove = item.CanBeMoved
-						end)
-						pcall(function()
-							canPick = item.CanBePickedUp
-						end)
-						pcall(function()
-							equip = Osi.ItemIsEquipable(g)
+							canMove = tostring(item.CanBeMoved)
 						end)
 					end
-					local story, key = nil, nil
-					pcall(function()
-						story = Osi.ItemIsStoryItem(g)
-					end)
-					pcall(function()
-						key = Osi.ItemIsKey(g)
-					end)
-					local weight = nil
-					pcall(function()
-						weight = AutoLoot.GetItemUnitWeight and AutoLoot.GetItemUnitWeight(g)
-					end)
-					local reason = nil
-					pcall(function()
-						reason = AutoLoot.GetHiddenNpcReason and AutoLoot.GetHiddenNpcReason(sid, tmpl, g)
-					end)
 					Log(
 						string.format(
-							"[AutoLoot][HIDDEN-SCAN] %s tmpl=%s sid=%s tab=%s group=%s flags=%s canMove=%s canPick=%s equip=%s story=%s key=%s weight=%s reason=%s",
-							Short(g),
+							"[AutoLoot][HIDDEN][PROBE] %s tmpl=%s sid=%s name=%s custom=%s display=%s canMove=%s tab=%s group=%s depth=%d",
+							tostring(g),
 							tostring(tmpl),
 							tostring(sid),
-							tostring(tab),
-							tostring(group),
-							tostring(flags),
-							tostring(canMove),
-							tostring(canPick),
-							tostring(equip),
-							tostring(story),
-							tostring(key),
-							weight and string.format("%.0f", weight) or "?",
-							tostring(reason)
-						)
+							name,
+							custom,
+							display,
+							canMove,
+							tab,
+							group,
+							depth
+						),
+						true
 					)
+				end
+				if depth < 6 then
+					local isCont = false
+					pcall(function()
+						isCont = (Osi.ItemIsContainer(g) == 1)
+					end)
+					if isCont then
+						scan(g, false, depth + 1)
+					end
 				end
 			end
 		end
-		Log("[AutoLoot][HIDDEN-SCAN] end found=" .. tostring(found))
-	end)
+
+		for _, owner in ipairs(list) do
+			scan(owner, true, 0)
+		end
+		Log(string.format("[AutoLoot][HIDDEN][PROBE] done scanned=%d suspicious=%d", scanned, suspicious), true)
+	end
+	RegisterServerConsoleCommand("autoloot_scan_hidden", RunHiddenProbe)
+	RegisterServerConsoleCommand("autoloot_hiddenprobe", RunHiddenProbe)
 end
 
 -- Diagnostics. `!autoloot_status` prints a compact read-only report and
@@ -684,11 +731,11 @@ local DIAG_OSIRIS_FUNCS = {
 local function DiagLeader()
 	local leader = nil
 	pcall(function()
-		leader = Osi.GetHostCharacter()
+		leader = Osi.CharacterGetHostCharacter()
 	end)
 	if not leader or leader == "" then
 		pcall(function()
-			leader = Osi.GetPartyLeader()
+			leader = Osi.CharacterGetHostCharacter()
 		end)
 	end
 	if (not leader or leader == "") and GetCachedPlayers then
@@ -953,9 +1000,7 @@ local function ApplySettingToParty(field, value)
 	if #players == 0 then
 		local leader = nil
 		pcall(function()
-			leader = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
-				or (Osi.GetHostCharacter and Osi.GetHostCharacter())
-				or (Osi.GetPartyLeader and Osi.GetPartyLeader())
+			leader = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid()) or Osi.CharacterGetHostCharacter()
 		end)
 		if leader and leader ~= "" then
 			table.insert(players, leader)
@@ -995,14 +1040,21 @@ local function RunWaresAudit(fix)
 	local total, marked, protectedMarked, cleared = 0, 0, 0, 0
 	for _, p in ipairs(players) do
 		local cfg = GetPlayerConfig(p)
+		local barter = nil
+		if AutoLoot.GetBarterLevel then
+			pcall(function()
+				barter = AutoLoot.GetBarterLevel(p)
+			end)
+		end
 		Log(
 			string.format(
-				"%s player=%s markWares=%s shareParty=%s bagSorting=%s",
+				"%s player=%s markWares=%s shareParty=%s bagSorting=%s barter=%s",
 				prefix,
 				Short(p),
 				tostring(cfg and cfg.MARK_JUNK_AS_WARES ~= false),
 				tostring(cfg and cfg.SMART_PARTY_DISTRIBUTION ~= false),
-				tostring(cfg and cfg.SMART_BAG_SORTING == true)
+				tostring(cfg and cfg.SMART_BAG_SORTING == true),
+				tostring(barter)
 			)
 		)
 		local inv = nil
@@ -1021,7 +1073,9 @@ local function RunWaresAudit(fix)
 				marked = marked + 1
 				local protected, reason = false, nil
 				if AutoLoot.IsProtectedFromWaresTransfer then
-					protected, reason = AutoLoot.IsProtectedFromWaresTransfer(itemGuid)
+					-- Audit manual wares marks: unequipped equipment is eligible
+					-- now, while equipped gear is still blocked by the transfer.
+					protected, reason = AutoLoot.IsProtectedFromWaresTransfer(itemGuid, true)
 				end
 				if protected then
 					protectedMarked = protectedMarked + 1
@@ -1048,6 +1102,31 @@ local function RunWaresAudit(fix)
 						pcall(AutoLoot.ClearItemWaresState, itemGuid, reason)
 						cleared = cleared + 1
 					end
+				else
+					-- Show where a marked item currently is and which member the
+					-- transfer would choose. If owner == treasurer the item is
+					-- already on the party trader and no inventory move is needed.
+					local owner, treasurer = nil, nil
+					if AutoLoot.ResolveWaresOwner then
+						pcall(function()
+							owner = AutoLoot.ResolveWaresOwner(itemGuid)
+						end)
+					end
+					if AutoLoot.GetBestTreasurer and owner and owner ~= "" then
+						pcall(function()
+							treasurer = AutoLoot.GetBestTreasurer(owner)
+						end)
+					end
+					Log(
+						string.format(
+							"%s MARKED item=%s owner=%s treasurer=%s same=%s",
+							prefix,
+							Short(itemGuid),
+							Short(owner),
+							Short(treasurer),
+							tostring(owner and treasurer and owner == treasurer)
+						)
+					)
 				end
 			end
 		end
@@ -1106,19 +1185,6 @@ if Ext.RegisterConsoleCommand then
 			RunWaresAudit(true)
 		end)
 	end)
-	RegisterServerConsoleCommand("autoloot_debug_on", function()
-		if CONFIG then
-			CONFIG.DEBUG = true
-		end
-		Log("[AutoLoot] debug logging enabled", true)
-	end)
-	RegisterServerConsoleCommand("autoloot_debug_off", function()
-		if CONFIG then
-			CONFIG.DEBUG = false
-		end
-		Log("[AutoLoot] debug logging disabled", true)
-	end)
-
 	-- Test/support toggles. They change every cached party member, not just
 	-- the leader, so the share-party and mark-wares paths can be exercised
 	-- without raw Lua in the console.
@@ -1133,6 +1199,8 @@ if Ext.RegisterConsoleCommand then
 		{ "autoloot_allowowned_off", "ALLOW_OWNED_CONTAINERS_IN_NORMAL", false },
 		{ "autoloot_searchcontainers_on", "SEARCH_CONTAINERS", true },
 		{ "autoloot_searchcontainers_off", "SEARCH_CONTAINERS", false },
+		{ "autoloot_portablecontainers_on", "PICKUP_PORTABLE_CONTAINERS", true },
+		{ "autoloot_portablecontainers_off", "PICKUP_PORTABLE_CONTAINERS", false },
 		{ "autoloot_protectstory_on", "PROTECT_STORY_ITEMS", true },
 		{ "autoloot_protectstory_off", "PROTECT_STORY_ITEMS", false },
 		{ "autoloot_autowares_on", "AUTO_WARES_SELECTED_JUNK", true },
@@ -1530,7 +1598,7 @@ end
 local function GetHostCharacterGuid()
 	local host = nil
 	pcall(function()
-		host = Osi.CharacterGetHostCharacter() or Osi.GetHostCharacter()
+		host = Osi.CharacterGetHostCharacter()
 	end)
 	return host
 end
@@ -2030,6 +2098,10 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		cfg.PICKUP_PORTABLE_CONTAINERS = true
 	elseif flag == "AutoLoot_Off_PortableContainers" then
 		cfg.PICKUP_PORTABLE_CONTAINERS = false
+	elseif flag == "AutoLoot_On_SearchContainers" then
+		cfg.SEARCH_CONTAINERS = true
+	elseif flag == "AutoLoot_Off_SearchContainers" then
+		cfg.SEARCH_CONTAINERS = false
 	elseif flag == "AutoLoot_On_AllowOwned" then
 		cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL = true
 	elseif flag == "AutoLoot_Off_AllowOwned" then
@@ -2123,7 +2195,7 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		pcall(function()
 			Osi.ObjectClearFlag(char, "AutoLoot_Weight_ModDefault")
 		end)
-		HandleIndividualWeightChange(char, 900000, "Mod Default (+900 kg base)")
+		HandleIndividualWeightChange(char, 900000, "Mod Default (+900 kg base; 1000 kg at Strength 10)")
 	elseif flag == "AutoLoot_Weight_Standard" then
 		pcall(function()
 			Osi.ObjectClearFlag(char, "AutoLoot_Weight_Standard")
@@ -2514,14 +2586,14 @@ local function HandleToggleWares(payloadStr, userId)
 						else
 							local markFn = AutoLoot.MarkItemAsWares or _G.MarkItemAsWares
 							if markFn then
-								local okMark, result = pcall(markFn, guid, owner, it)
+								local okMark, result = pcall(markFn, guid, owner, it, nil, true)
 								marked = okMark and result == true
 							end
 						end
 						if marked then
 							local fn = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
 							if fn then
-								pcall(fn, guid)
+								pcall(fn, guid, nil, true)
 							end
 						end
 					else
@@ -2583,7 +2655,12 @@ local function HandleWaresTransferRequest(payloadStr, userId)
 	if not guid then
 		return
 	end
-	local protected, protectReason = (AutoLoot.IsProtectedFromWaresTransfer or _G.IsProtectedFromWaresTransfer)(guid)
+	-- A manual mark may include equipment and empty containers. The transfer
+	-- checks sharing and capacity before unequipping gear.
+	local protected, protectReason = (AutoLoot.IsProtectedFromWaresTransfer or _G.IsProtectedFromWaresTransfer)(
+		guid,
+		true
+	)
 	if protected then
 		Log(
 			string.format(
@@ -2612,13 +2689,13 @@ local function HandleWaresTransferRequest(payloadStr, userId)
 		local fn = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
 		if fn then
 			pcall(function()
-				moved = fn(guid)
+				moved = fn(guid, nil, true)
 			end)
 		end
 	else
 		local markFn = AutoLoot.MarkItemAsWares or _G.MarkItemAsWares
 		if markFn then
-			local okMark, result = pcall(markFn, guid, owner, itemEntity)
+			local okMark, result = pcall(markFn, guid, owner, itemEntity, nil, true)
 			moved = okMark and result == true
 		end
 	end
@@ -2635,7 +2712,7 @@ RegisterAuthNetListener("Features.InventoryMultiSelect.NetMsg.ToggleWares", Hand
 RegisterAuthNetListener("AutoLoot_RequestWaresTransfer", HandleWaresTransferRequest)
 
 local initLog = AutoLoot.Log or _G.Log or Ext.Utils.Print
-initLog("=== v9.80 INIT COMPLETE ===")
+initLog("=== v9.90 INIT COMPLETE ===")
 
 -- Manual wares from the vanilla context menu do not always reach the
 -- Pickup-only mode: wares are marked and transferred when the item is picked
@@ -2912,7 +2989,7 @@ local function GetBookRecipients()
 end
 
 GiveBookToParty = function()
-	pcall(RefreshPlayerCache)
+	pcall(RefreshPlayerCache, true)
 	local players = GetBookRecipients()
 
 	if #players == 0 then
@@ -2980,7 +3057,7 @@ Ext.Events.SessionLoaded:Subscribe(function()
 		if updateWeight then
 			updateWeight()
 		elseif Ext.ExtraData then
-			Ext.ExtraData["CarryWeightBase"] = 1000000
+			Ext.ExtraData["CarryWeightBase"] = 900000
 			if (Ext.ExtraData["CarryWeightPerStr"] or 0) < 10000 then
 				Ext.ExtraData["CarryWeightPerStr"] = 10000
 			end
@@ -3023,9 +3100,15 @@ Ext.Events.SessionLoaded:Subscribe(function()
 end)
 
 -- Prevent / remove encumbrance status for characters who have individual weight boost enabled
+-- These listeners are global in Osiris: without a party check they also fire
+-- for NPCs. GetPlayerConfig would lazily create a per-NPC settings entry with
+-- the default weight boost, and the status would be removed from that NPC.
 Ext.Osiris.RegisterListener("CharacterStatusAttempt", 5, "before", function(target, status, _, _, _)
 	if status == "ENCUMBERED" or status == "OVERENCUMBERED" then
-		local cfg = GetPlayerConfig(target)
+		if not (IsPlayerOrPartyMember and IsPlayerOrPartyMember(target)) then
+			return
+		end
+		local cfg = GetPlayerConfig(target, false)
 		if cfg and (cfg.CARRY_WEIGHT_BOOST or 0) > 0 then
 			pcall(function()
 				Osi.CharacterRemoveStatus(target, status)
@@ -3036,7 +3119,10 @@ end)
 
 Ext.Osiris.RegisterListener("CharacterStatusApplied", 4, "after", function(target, status, _, _)
 	if status == "ENCUMBERED" or status == "OVERENCUMBERED" then
-		local cfg = GetPlayerConfig(target)
+		if not (IsPlayerOrPartyMember and IsPlayerOrPartyMember(target)) then
+			return
+		end
+		local cfg = GetPlayerConfig(target, false)
 		if cfg and (cfg.CARRY_WEIGHT_BOOST or 0) > 0 then
 			pcall(function()
 				Osi.CharacterRemoveStatus(target, status)
@@ -3110,6 +3196,7 @@ if Ext.Events and Ext.Events.ResetCompleted then
 end
 
 Ext.Osiris.RegisterListener("CharacterJoinedParty", 1, "after", function(char)
+	pcall(RefreshPlayerCache, true)
 	ScheduleGiveBookToParty(2000)
 	ScheduleCheck(1500, RequestClientLanguages)
 end)

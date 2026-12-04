@@ -168,7 +168,115 @@ local CONFIG = {
 	},
 	USEFUL_BARREL_IGNORE_STORY = true,
 
-	PORTABLE_PICKUP_WHITELIST = { "crate", "chest", "basket", "barrel", "pouch", "backpack", "purse", "bag", "cont_" },
+	PORTABLE_PICKUP_WHITELIST = {
+		"crate",
+		"chest",
+		"basket",
+		"barrel",
+		"bucket",
+		"pouch",
+		"backpack",
+		"purse",
+		"bag",
+		"cont_",
+	},
+	PORTABLE_PICKUP_KNOWN_ROOTS = {
+		["cont_arena_humans_citz_barrel_a"] = true,
+		["cont_arena_humans_citz_crate_a"] = true,
+		["cont_arenachest_blue"] = true,
+		["cont_arenachest_green"] = true,
+		["cont_arenachest_red"] = true,
+		["cont_arenachest_teal"] = true,
+		["cont_arenachest_yellow"] = true,
+		["cont_barrel_a_blessed"] = true,
+		["cont_barrel_a_cursed"] = true,
+		["cont_barrel_a_deathfog"] = true,
+		["cont_barrel_a_water"] = true,
+		["cont_barrel_oil_a"] = true,
+		["cont_barrel_ooze_a"] = true,
+		["cont_basketbig_a"] = true,
+		["cont_basketbig_b"] = true,
+		["cont_basketbig_c"] = true,
+		["cont_gm_bag_biggold_a"] = true,
+		["cont_grain_sack_a"] = true,
+		["cont_humans_backpack_merchant_a"] = true,
+		["cont_humans_citz_bag_a"] = true,
+		["cont_humans_citz_bag_b"] = true,
+		["cont_humans_citz_bag_c"] = true,
+		["cont_humans_citz_barrel_a"] = true,
+		["cont_humans_citz_barrel_a_lid"] = true,
+		["cont_humans_citz_barrel_b"] = true,
+		["cont_humans_citz_barrel_c"] = true,
+		["cont_humans_citz_barrel_marked_a"] = true,
+		["cont_humans_citz_basket_a1"] = true,
+		["cont_humans_citz_basket_a2"] = true,
+		["cont_humans_citz_basket_a3"] = true,
+		["cont_humans_citz_basket_b"] = true,
+		["cont_humans_citz_basket_c"] = true,
+		["cont_humans_citz_basket_c2"] = true,
+		["cont_humans_citz_basket_c3"] = true,
+		["cont_humans_citz_basket_veggie_a"] = true,
+		["cont_humans_citz_basket_veggie_b"] = true,
+		["cont_humans_citz_chest_a"] = true,
+		["cont_humans_citz_chest_rich_a"] = true,
+		["cont_humans_citz_chest_used_a"] = true,
+		["cont_humans_citz_crate_a"] = true,
+		["cont_humans_citz_crate_a_metal_a"] = true,
+		["cont_humans_citz_crate_a_metal_a_skull"] = true,
+		["cont_humans_citz_crate_a_skull"] = true,
+		["cont_humans_citz_crate_b"] = true,
+		["cont_humans_citz_crate_b_metal_a"] = true,
+		["cont_humans_citz_crate_b_metal_a_skull"] = true,
+		["cont_humans_citz_crate_b_skull"] = true,
+		["cont_humans_citz_crate_marked_a"] = true,
+		["cont_humans_citz_package_a"] = true,
+		["cont_humans_citz_package_b"] = true,
+		["cont_jewellerybox"] = true,
+		["cont_vase_greek_a"] = true,
+		["cont_vase_greek_b"] = true,
+		["cont_vase_greek_c"] = true,
+		["cont_vase_greek_d"] = true,
+		["fur_bar_barrel_small_a"] = true,
+		["fur_humans_blacksmith_crate_a"] = true,
+		["fur_humans_blacksmith_crate_b"] = true,
+		["fur_humans_blacksmith_crate_c"] = true,
+		["fur_humans_blacksmith_crate_d"] = true,
+		["fur_humans_blacksmith_crate_e"] = true,
+		["fur_humans_citz_kitchen_barrel_a"] = true,
+		["fur_humans_citz_kitchen_barrel_b"] = true,
+		["fur_humans_fishcrate_a"] = true,
+		["fur_humans_fishfactory_bucket_a"] = true,
+		["fur_humans_fishfactory_bucket_b"] = true,
+		["fur_humans_fishfactory_bucket_voidwoken_a"] = true,
+		["fur_humans_fishfactory_bucket_voidwoken_b"] = true,
+		["fur_humans_pettoy_sleepingbasket"] = true,
+		["fur_lizards_citz_vase_a"] = true,
+		["fur_lizards_citz_vase_b"] = true,
+		["fur_lizards_citz_vase_c"] = true,
+		["fur_rich_chest_a"] = true,
+		["fur_rich_chest_a_steel"] = true,
+		["fur_rich_chest_b"] = true,
+		["fur_rich_chest_falling_a"] = true,
+		["gamemaster_rewardbag_smallgold"] = true,
+		["gamemaster_rewardchest_empty"] = true,
+		["gamemaster_rewardchest_gold"] = true,
+		["gamemaster_rewardchest_medium"] = true,
+		["gamemaster_rewardchest_small"] = true,
+		["gamemaster_rewardchest_tiny"] = true,
+		["loot_backpack_a"] = true,
+		["loot_backpack_a_sourcehunter"] = true,
+		["loot_coinpurse_a"] = true,
+		["loot_pouch_a"] = true,
+		["loot_pouch_a_purple"] = true,
+		["ndl_arenachest"] = true,
+		["quest_arx_doctorsbarrel"] = true,
+		["quest_cos_loot_coinpurse_a"] = true,
+		["quest_giftbox"] = true,
+		["quest_reward_big"] = true,
+		["quest_reward_small"] = true,
+		["unique_arx_toyscenery_barrel"] = true,
+		["con_gyh_seedling_bucket"] = true,
+	},
 	PORTABLE_PICKUP_BLACKLIST = {
 		"sack",
 		"grain",
@@ -491,8 +599,11 @@ local DEFAULT_PLAYER_CONFIG = {
 	AUTO_HARVEST_GARDEN = true,
 	GARDEN_INSTANT_HARVEST = true,
 	-- Base capacity in grams. The effective limit is this value plus
-	-- CarryWeightPerStr (10000 g) per point of Strength: 1 t + 10 kg * Str.
-	CARRY_WEIGHT_BOOST = 1000000,
+	-- CarryWeightPerStr (10000 g) per point of Strength. The engine uses
+	-- 900000 as the base, so Strength 10 gives 1000 kg and Strength 13
+	-- gives 1030 kg. Keep the default at 900000 or the displayed capacity
+	-- and the overload guard will disagree with the game.
+	CARRY_WEIGHT_BOOST = 900000,
 	AURA_MODE = 0,
 }
 AutoLoot.DEFAULT_PLAYER_CONFIG = DEFAULT_PLAYER_CONFIG
@@ -533,7 +644,7 @@ end
 AutoLoot.PlayerConfigs = AutoLoot.PlayerConfigs or {}
 _G.PlayerConfigs = AutoLoot.PlayerConfigs
 
-AutoLoot.GetPlayerConfig = function(charGuid)
+AutoLoot.GetPlayerConfig = function(charGuid, createIfMissing)
 	local key = ResolvePlayerGuid(charGuid)
 	if not key or key == "" then
 		local leader = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
@@ -541,6 +652,11 @@ AutoLoot.GetPlayerConfig = function(charGuid)
 		key = ResolvePlayerGuid(leader) or "default"
 	end
 	if not AutoLoot.PlayerConfigs[key] then
+		-- Read-only lookups (for example, the owner of a stolen wares item)
+		-- must not create a permanent settings entry for an NPC.
+		if createIfMissing == false then
+			return nil
+		end
 		local base = AutoLoot.PlayerConfigs["default"] or DEFAULT_PLAYER_CONFIG
 		local cfg = {}
 		for k, v in pairs(base) do
@@ -600,7 +716,7 @@ local function SanitizePlayerConfig(input)
 		end
 	end
 	cfg.RADIUS = math.max(0, math.min(30, tonumber(cfg.RADIUS) or 10))
-	cfg.CARRY_WEIGHT_BOOST = math.max(0, math.min(10000000, tonumber(cfg.CARRY_WEIGHT_BOOST) or 1000000))
+	cfg.CARRY_WEIGHT_BOOST = math.max(0, math.min(10000000, tonumber(cfg.CARRY_WEIGHT_BOOST) or 900000))
 	cfg.AURA_MODE = math.floor(math.max(0, math.min(2, tonumber(cfg.AURA_MODE) or 0)))
 	if not (AutoLoot.RARITY_FLAGS and AutoLoot.RARITY_FLAGS[1]) then
 		-- RARITY_FLAGS is defined below this loader; the whitelist literal is stable.

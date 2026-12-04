@@ -167,13 +167,7 @@
                 "waittime": {
                   "type": 6,
                   "value": -1.0
-                },
-                "checkflags": [
-                  {}
-                ],
-                "setflags": [
-                  {}
-                ]
+                }
               },
               {
                 "UUID": {
@@ -355,13 +349,7 @@
                 "waittime": {
                   "type": 6,
                   "value": -1.0
-                },
-                "checkflags": [
-                  {}
-                ],
-                "setflags": [
-                  {}
-                ]
+                }
               },
               {
                 "UUID": {
@@ -496,9 +484,6 @@
                   "type": 6,
                   "value": -1.0
                 },
-                "checkflags": [
-                  {}
-                ],
                 "setflags": [
                   {
                     "flaggroup": [
@@ -665,13 +650,7 @@
                 "waittime": {
                   "type": 6,
                   "value": -1.0
-                },
-                "checkflags": [
-                  {}
-                ],
-                "setflags": [
-                  {}
-                ]
+                }
               }
             ]
           }

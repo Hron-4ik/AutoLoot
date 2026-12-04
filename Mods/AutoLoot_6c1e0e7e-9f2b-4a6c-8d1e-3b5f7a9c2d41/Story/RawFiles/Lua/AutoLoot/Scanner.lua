@@ -98,11 +98,20 @@ local function RefreshLevelContainers(force)
 	end
 
 	for guid, _ in pairs(candidates) do
+		local isFlowerPot = AutoLoot.IsFlowerPotItem and AutoLoot.IsFlowerPotItem(guid)
 		local isCont = false
-		if not IsBedrollItem(guid) and not IsCookingPotItem(guid) and not IsProtectedContainer(guid) then
+		if
+			not isFlowerPot
+			and not IsBedrollItem(guid)
+			and not IsCookingPotItem(guid)
+			and not IsProtectedContainer(guid)
+		then
 			isCont = IsContainerLike(guid)
 		end
-		if isCont then
+		-- Placed flower pots are sometimes items that are not recognised by
+		-- IsContainerLike and are absent from the proximity item query. Keep
+		-- them in the level index so the portable-container pass can reach them.
+		if isCont or isFlowerPot then
 			local px, py, pz = Osi.GetPosition(guid)
 			if px then
 				LevelContainers[guid] = { x = px, y = py, z = pz }
@@ -278,7 +287,10 @@ function RunScan(charGuid, parts)
 	end
 
 	local cfg = GetPlayerConfig(charGuid)
-	local doCont = ((parts == nil) or parts.containers) and cfg.SEARCH_CONTAINERS ~= false and not cfg.GROUND_ONLY
+	local searchContainers = cfg.SEARCH_CONTAINERS ~= false
+	local doCont = ((parts == nil) or parts.containers)
+		and (searchContainers or cfg.PICKUP_PORTABLE_CONTAINERS)
+		and not cfg.GROUND_ONLY
 	local doItems = (parts == nil) or parts.items
 	local doCorpses = ((parts == nil) or parts.corpses) and cfg.PROCESS_CORPSES and not cfg.GROUND_ONLY
 
@@ -339,7 +351,7 @@ function RunScan(charGuid, parts)
 			return
 		end
 		if info.isContainer then
-			if not doCont then
+			if not doCont or (not searchContainers and not IsPortableContainer(guid)) then
 				return
 			end
 			seenContainers[guid] = true
@@ -377,7 +389,7 @@ function RunScan(charGuid, parts)
 				local dx, dy, dz = pos.x - px, pos.y - py, pos.z - pz
 				local dist2 = dx * dx + dy * dy + dz * dz
 				local isPortable = cfg.PICKUP_PORTABLE_CONTAINERS and IsPortableContainer(guid)
-				if dist2 <= r2 or (isPortable and dist2 <= rPortable2) then
+				if (searchContainers and dist2 <= r2) or (isPortable and dist2 <= rPortable2) then
 					if not (mode ~= MODE_STEAL and IsItemForbiddenInNormalMode(guid, charGuid)) then
 						EnqueueContainer(guid)
 					end
@@ -907,7 +919,7 @@ local function SyncAllPlayers()
 			updateWeight()
 		elseif Ext.ExtraData then
 			local defaultCfg = AutoLoot.DEFAULT_PLAYER_CONFIG or _G.DEFAULT_PLAYER_CONFIG
-			Ext.ExtraData["CarryWeightBase"] = tonumber(defaultCfg and defaultCfg.CARRY_WEIGHT_BOOST) or 1000000
+			Ext.ExtraData["CarryWeightBase"] = tonumber(defaultCfg and defaultCfg.CARRY_WEIGHT_BOOST) or 900000
 			if (Ext.ExtraData["CarryWeightPerStr"] or 0) < 10000 then
 				Ext.ExtraData["CarryWeightPerStr"] = 10000
 			end
@@ -947,7 +959,7 @@ local function SyncAllPlayers()
 	LevelContainersReady = false
 	lastLevelContainerRefresh = 0
 	AutoLoot.LoadSettingsFromFile()
-	local hasPlayers = RefreshPlayerCache()
+	local hasPlayers = RefreshPlayerCache(true)
 	if CONFIG and CONFIG.REMOVE_STUCK_NPC_LOOT and AutoLoot.RemoveStuckNpcLootFromParty then
 		local okCleanup, result = pcall(AutoLoot.RemoveStuckNpcLootFromParty)
 		if not okCleanup then

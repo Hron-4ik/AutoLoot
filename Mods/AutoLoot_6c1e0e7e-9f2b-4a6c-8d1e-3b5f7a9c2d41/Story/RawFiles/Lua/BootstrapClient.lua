@@ -658,6 +658,22 @@ local function ClientInventoryItemIsWares(ent)
 			end
 		end
 	end)
+	if not marked then
+		-- Some vanilla mark paths persist the PIP_ITEMTAGGING_WARES tag but
+		-- do not expose the bottom-bar flag on the client entity. The tag is
+		-- authoritative for wares; the server still rejects protected items.
+		local guid = nil
+		pcall(function()
+			guid = ent.MyGuid
+		end)
+		if guid and guid ~= "" then
+			pcall(function()
+				if Osi and Osi.IsTagged and Osi.IsTagged(guid, "PIP_ITEMTAGGING_WARES") == 1 then
+					marked = true
+				end
+			end)
+		end
+	end
 	return marked
 end
 
@@ -717,6 +733,40 @@ local function ScanClientWares()
 	local now = Ext.Utils.MonotonicTime()
 	local seenMarked = {}
 	local scannedChars = {}
+	local scannedContainers = {}
+
+	local function ScanItemEntity(ent, depth)
+		if not ent then
+			return
+		end
+		local guid = nil
+		pcall(function()
+			guid = ent.MyGuid
+		end)
+		if not guid or guid == "" then
+			return
+		end
+		local key = guid:lower()
+		if ClientInventoryItemIsWares(ent) then
+			seenMarked[key] = true
+			ReportClientWaresItem(ent, guid, now)
+		end
+		-- Wares can be marked while inside a bag. The direct-inventory scan
+		-- missed those items; walk containers a couple of levels deep.
+		if depth >= 2 or scannedContainers[key] then
+			return
+		end
+		scannedContainers[key] = true
+		local ok, items = pcall(function()
+			return ent:GetInventoryItems()
+		end)
+		if not ok or type(items) ~= "table" then
+			return
+		end
+		for _, ref in pairs(items) do
+			ScanItemEntity(ResolveInventoryItemClient(ref), depth + 1)
+		end
+	end
 
 	local function ScanCharacter(ch)
 		if not ch then
@@ -741,17 +791,7 @@ local function ScanClientWares()
 		end
 
 		for _, ref in pairs(items) do
-			local ent = ResolveInventoryItemClient(ref)
-			if ent and ClientInventoryItemIsWares(ent) then
-				local guid = nil
-				pcall(function()
-					guid = ent.MyGuid
-				end)
-				if guid and guid ~= "" then
-					seenMarked[guid:lower()] = true
-					ReportClientWaresItem(ent, guid, now)
-				end
-			end
+			ScanItemEntity(ResolveInventoryItemClient(ref), 0)
 		end
 	end
 
@@ -797,8 +837,166 @@ local function ScanClientWares()
 end
 
 local lastWaresScan = 0
+local pendingWares = nil
+local waresUIHooked = false
+local waresMenuHooked = false
+local lastPartyHoveredHandle = nil
+
+-- Shift is the vanilla IE UIMarkWares binding. The vanilla party inventory
+-- toggle is client-side, so wait one tick and report the item only if the
+-- client actually ended up with the wares flag/tag set. This also avoids
+-- re-marking an item when the same shortcut is used to unmark it.
+local function TryHookWaresUI()
+	if waresUIHooked then
+		return
+	end
+	local client = _G.Client
+	local partyInventory = client and client.UI and client.UI.PartyInventory
+	if not partyInventory or not partyInventory.RegisterCallListener then
+		return
+	end
+	local function hoveredItem()
+		local select = _G.MultiSelect
+		local handle = lastPartyHoveredHandle
+		if not handle or handle == 0 then
+			handle = select and select._CurrentHoveredItemHandle
+		end
+		if not handle or handle == 0 then
+			return nil
+		end
+		local isRange = false
+		pcall(function()
+			if select and select.HasSelection and select.IsSelectingRange then
+				isRange = select.HasSelection() and select.IsSelectingRange()
+			end
+		end)
+		if isRange then
+			return nil
+		end
+		local item = nil
+		pcall(function()
+			local api = _G.Item
+			if api and api.Get then
+				item = api.Get(handle)
+			end
+		end)
+		return item
+	end
+	local ok = pcall(function()
+		partyInventory:RegisterCallListener("slotOver", function(_, flashItemHandle)
+			if flashItemHandle and flashItemHandle ~= 0 then
+				lastPartyHoveredHandle = flashItemHandle
+			end
+		end)
+		partyInventory:RegisterCallListener("slotOut", function(_, _)
+			lastPartyHoveredHandle = nil
+		end)
+		partyInventory:RegisterCallListener("slotUp", function(_)
+			local input = _G.Input or (client and client.Input)
+			local shift = false
+			pcall(function()
+				if input and input.IsShiftPressed then
+					shift = input.IsShiftPressed() == true
+				end
+			end)
+			if not shift then
+				return
+			end
+			local item = hoveredItem()
+			local guid = nil
+			pcall(function()
+				guid = item and item.MyGuid
+			end)
+			if guid and guid ~= "" then
+				local wasMarked = false
+				pcall(function()
+					local ent = ResolveItemEntityClient(guid) or item
+					wasMarked = ClientInventoryItemIsWares(ent) == true
+				end)
+				pendingWares = { guid = guid, ent = item, wasMarked = wasMarked }
+				lastWaresScan = 0
+			end
+		end)
+	end)
+	if ok then
+		waresUIHooked = true
+	end
+end
+
+-- Vanilla context-menu action 50 is "Add to wares". EE exposes it through its
+-- ContextMenu wrapper; use the same deferred state check as the Shift path.
+local function TryHookWaresMenu()
+	if waresMenuHooked then
+		return
+	end
+	local client = _G.Client
+	local contextMenu = _G.ContextMenu or (client and client.UI and client.UI.ContextMenu)
+	if not contextMenu or not contextMenu.Events or not contextMenu.Events.EntryPressed then
+		return
+	end
+	local ok = pcall(function()
+		contextMenu.Events.EntryPressed:Subscribe(function(ev)
+			if tonumber(ev.ID) ~= 50 then
+				return
+			end
+			local item = nil
+			pcall(function()
+				if contextMenu.GetCurrentEntity then
+					item = contextMenu.GetCurrentEntity()
+				end
+			end)
+			local guid = nil
+			pcall(function()
+				guid = item and item.MyGuid
+			end)
+			if not guid or guid == "" then
+				return
+			end
+			local wasMarked = false
+			local ent = nil
+			pcall(function()
+				ent = ResolveItemEntityClient(guid) or item
+				wasMarked = ClientInventoryItemIsWares(ent) == true
+			end)
+			-- Action 50 is explicitly "Add to wares"; report it directly in
+			-- addition to the deferred state check so a client-only menu action
+			-- cannot leave the item on its owner.
+			if ent then
+				ReportClientWaresItem(ent, guid, Ext.Utils.MonotonicTime())
+			end
+			pendingWares = { guid = guid, ent = item, wasMarked = wasMarked }
+			lastWaresScan = 0
+		end)
+	end)
+	if ok then
+		waresMenuHooked = true
+	end
+end
+
 Ext.Events.Tick:Subscribe(function()
+	TryHookWaresUI()
+	TryHookWaresMenu()
 	local now = Ext.Utils.MonotonicTime()
+	if pendingWares then
+		local pending = pendingWares
+		pendingWares = nil
+		local ent = ResolveItemEntityClient(pending.guid) or pending.ent
+		local marked = false
+		if ent then
+			marked = ClientInventoryItemIsWares(ent)
+			if not marked and not pending.wasMarked then
+				-- Some shift-mark paths only expose DontAddToHotbar briefly.
+				-- Do not use this fallback when the item was already marked, so
+				-- an unmark action cannot be mistaken for a new mark.
+				pcall(function()
+					marked = ent.DontAddToHotbar == true
+				end)
+			end
+		end
+		if marked and ent then
+			ReportClientWaresItem(ent, pending.guid, now)
+		end
+	end
 	if (now - lastWaresScan) < WARES_SCAN_INTERVAL then
 		return
 	end

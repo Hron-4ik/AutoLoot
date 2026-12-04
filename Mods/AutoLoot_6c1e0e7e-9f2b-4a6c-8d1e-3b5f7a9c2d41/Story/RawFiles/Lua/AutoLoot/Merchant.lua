@@ -1,7 +1,7 @@
 -- AutoLoot/Merchant.lua
 -- Persistent junk merchant: Skeleton dressed in civilian rags with a bucket helmet
 -- 1 merchant per party, items saved permanently in savegame (kept in hidden void when not summoned),
--- gold scales with party level (1k -> 8k), immortal, cannot fight, cannot join combat,
+-- fixed 20k gold stock, immortal, cannot fight, cannot join combat,
 -- cannot be pickpocketed, neutral/friendly circle, dismisses cleanly on dialog or trade exit.
 
 local MERCHANT_TEMPLATE_FULL = "AutoLoot_Skeleton_Merchant_b0a71d9c-43e8-4f52-9c16-7a2d5e8f301b"
@@ -300,30 +300,7 @@ local function FindMerchantGuid()
 end
 
 local function GetTargetMerchantGold()
-	local maxLevel = 1
-	pcall(function()
-		local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
-			or (_G.GetCachedPlayers and _G.GetCachedPlayers())
-			or {}
-		for _, pg in ipairs(players) do
-			local lvl = Osi.CharacterGetLevel(pg)
-			if lvl and lvl > maxLevel then
-				maxLevel = lvl
-			end
-		end
-	end)
-
-	if maxLevel <= 4 then
-		return 1000
-	elseif maxLevel <= 8 then
-		return 2000
-	elseif maxLevel <= 12 then
-		return 4000
-	elseif maxLevel <= 15 then
-		return 6000
-	else
-		return 8000
-	end
+	return 20000
 end
 
 local function RestockMerchantGold(merchantGuid, force)
@@ -375,7 +352,7 @@ local function RestockMerchantGold(merchantGuid, force)
 			end
 			Log(
 				string.format(
-					"Junk merchant gold restocked: +%d gold (current purse: %d gold, target tier: %d gold)",
+					"Junk merchant gold restocked: +%d gold (current purse: %d gold, target: %d gold)",
 					toAdd,
 					newGold,
 					targetGold

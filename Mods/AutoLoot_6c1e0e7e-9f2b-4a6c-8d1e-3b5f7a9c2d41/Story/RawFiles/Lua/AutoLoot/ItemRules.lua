@@ -44,8 +44,13 @@ local HIDDEN_NPC_PREFIXES = {
 function ItemRules.IsHiddenNpcTemplateItem(statsId, template)
     local function matches(value)
         local text = ItemRules.LowerAscii(value)
+        local stripped = text:gsub("^[-_]+", "")
         for _, prefix in ipairs(HIDDEN_NPC_PREFIXES) do
             if text:sub(1, #prefix) == prefix then
+                return true
+            end
+            local bare = prefix:gsub("^[-_]+", "")
+            if bare ~= "" and stripped:sub(1, #bare) == bare then
                 return true
             end
         end
@@ -384,12 +389,12 @@ function ItemRules.IsCraftingMaterialText(text)
 end
 
 -- Template-name fallback for portable containers whose CanBePickedUp flag is
--- missing. Buckets are intentionally excluded; sleeping bags/bedrolls are
--- rejected earlier by IsBedrollItem.
+-- missing. Sleeping bags/bedrolls are rejected earlier by IsBedrollItem.
+-- Buckets are ordinary movable containers too; Filters.IsPortableContainer
+-- still rejects the armour bucket and the Herb Gardens seedling plot.
 function ItemRules.IsPortableBagName(tmpl)
     if not tmpl or tmpl == "" then return false end
     tmpl = tostring(tmpl):lower()
-    if tmpl:find("bucket", 1, true) then return false end
     if ContainsAny(tmpl, ItemRules.PORTABLE_BAG_KEYWORDS) then return true end
     return tmpl:find("bag", 1, true) ~= nil
         and not tmpl:find("sleeping", 1, true)
@@ -403,6 +408,7 @@ function ItemRules.IsMovableContainerName(tmpl)
         or tmpl:find("barrel", 1, true) ~= nil
         or tmpl:find("chest", 1, true) ~= nil
         or tmpl:find("basket", 1, true) ~= nil
+        or tmpl:find("bucket", 1, true) ~= nil
 end
 
 -- Official Larian Gift Bag "Herb Gardens" (AS_GrowYourHerbs). A planted

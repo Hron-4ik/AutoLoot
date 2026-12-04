@@ -138,6 +138,18 @@
                                             {
                                                 "UUID": {
                                                     "type": 22,
+                                                    "value": "autoloot-q-portable-current-off-0000-000000000001"
+                                                }
+                                            },
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-q-portable-current-on-0000-000000000001"
+                                                }
+                                            },
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
                                                     "value": "a3af81b3-q-merchant-0000-000000000001"
                                                 }
                                             },
@@ -3685,7 +3697,7 @@
                                                     {
                                                         "name": {
                                                             "type": 22,
-                                                            "value": "AutoLoot_On_PortableContainers"
+                                                            "value": "AutoLoot_On_SearchContainers"
                                                         },
                                                         "paramval": {
                                                             "type": 4,
@@ -3699,7 +3711,7 @@
                                                     {
                                                         "name": {
                                                             "type": 22,
-                                                            "value": "AutoLoot_Off_PortableContainers"
+                                                            "value": "AutoLoot_Off_SearchContainers"
                                                         },
                                                         "paramval": {
                                                             "type": 4,
@@ -3955,7 +3967,7 @@
                                                     {
                                                         "name": {
                                                             "type": 22,
-                                                            "value": "AutoLoot_On_PortableContainers"
+                                                            "value": "AutoLoot_On_SearchContainers"
                                                         },
                                                         "paramval": {
                                                             "type": 4,
@@ -3969,7 +3981,7 @@
                                                     {
                                                         "name": {
                                                             "type": 22,
-                                                            "value": "AutoLoot_Off_PortableContainers"
+                                                            "value": "AutoLoot_Off_SearchContainers"
                                                         },
                                                         "paramval": {
                                                             "type": 4,
@@ -4465,7 +4477,7 @@
                                                     {
                                                         "name": {
                                                             "type": 22,
-                                                            "value": "AutoLoot_Off_PortableContainers"
+                                                            "value": "AutoLoot_Off_SearchContainers"
                                                         },
                                                         "paramval": {
                                                             "type": 4,
@@ -16454,7 +16466,7 @@
                                                     {
                                                         "name": {
                                                             "type": 22,
-                                                            "value": "AutoLoot_On_PortableContainers"
+                                                            "value": "AutoLoot_On_SearchContainers"
                                                         },
                                                         "paramval": {
                                                             "type": 4,
@@ -34283,6 +34295,1204 @@
                                         ]
                                     }
                                 ]
+                            },
+                            {
+                                "UUID": {
+                                    "type": 22,
+                                    "value": "autoloot-q-portable-current-off-0000-000000000001"
+                                },
+                                "constructor": {
+                                    "type": 22,
+                                    "value": "TagQuestion"
+                                },
+                                "speaker": {
+                                    "type": 4,
+                                    "value": 1
+                                },
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "addressedspeaker": {
+                                    "type": 4,
+                                    "value": -1
+                                },
+                                "children": [
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-ans-portable-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "TaggedTexts": [
+                                    {
+                                        "TaggedText": [
+                                            {
+                                                "HasTagRule": {
+                                                    "type": 19,
+                                                    "value": true
+                                                },
+                                                "RuleGroup": [
+                                                    {
+                                                        "TagCombineOp": {
+                                                            "type": 1,
+                                                            "value": 0
+                                                        },
+                                                        "Rules": [
+                                                            {}
+                                                        ]
+                                                    }
+                                                ],
+                                                "TagTexts": [
+                                                    {
+                                                        "TagText": [
+                                                            {
+                                                                "TagText": {
+                                                                    "type": 28,
+                                                                    "value": "Искать контейнеры — сейчас: Выкл",
+                                                                    "handle": "hAutoLootContainers_CurrentOff"
+                                                                },
+                                                                "stub": {
+                                                                    "type": 19,
+                                                                    "value": true
+                                                                }
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "GameData": [
+                                    {
+                                        "CameraTarget": {
+                                            "type": 4,
+                                            "value": -1
+                                        },
+                                        "CustomMovie": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "Emotion": {
+                                            "type": 23,
+                                            "value": "Default"
+                                        },
+                                        "ExtraWaitTime": {
+                                            "type": 4,
+                                            "value": 0
+                                        },
+                                        "SoundEvent": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "AiPersonalities": [
+                                            {}
+                                        ],
+                                        "MusicInstrumentSounds": [
+                                            {}
+                                        ],
+                                        "OriginSound": [
+                                            {}
+                                        ]
+                                    }
+                                ],
+                                "ShowOnce": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "Tags": [
+                                    {}
+                                ],
+                                "exclusive": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "optional": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "transitionmode": {
+                                    "type": 1,
+                                    "value": 0
+                                },
+                                "waittime": {
+                                    "type": 6,
+                                    "value": -1
+                                },
+                                "checkflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_Off_PortableContainers"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "UUID": {
+                                    "type": 22,
+                                    "value": "autoloot-q-portable-current-on-0000-000000000001"
+                                },
+                                "constructor": {
+                                    "type": 22,
+                                    "value": "TagQuestion"
+                                },
+                                "speaker": {
+                                    "type": 4,
+                                    "value": 1
+                                },
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "addressedspeaker": {
+                                    "type": 4,
+                                    "value": -1
+                                },
+                                "children": [
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-ans-portable-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "TaggedTexts": [
+                                    {
+                                        "TaggedText": [
+                                            {
+                                                "HasTagRule": {
+                                                    "type": 19,
+                                                    "value": true
+                                                },
+                                                "RuleGroup": [
+                                                    {
+                                                        "TagCombineOp": {
+                                                            "type": 1,
+                                                            "value": 0
+                                                        },
+                                                        "Rules": [
+                                                            {}
+                                                        ]
+                                                    }
+                                                ],
+                                                "TagTexts": [
+                                                    {
+                                                        "TagText": [
+                                                            {
+                                                                "TagText": {
+                                                                    "type": 28,
+                                                                    "value": "Искать контейнеры — сейчас: Вкл",
+                                                                    "handle": "hAutoLootContainers_CurrentOn"
+                                                                },
+                                                                "stub": {
+                                                                    "type": 19,
+                                                                    "value": true
+                                                                }
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "GameData": [
+                                    {
+                                        "CameraTarget": {
+                                            "type": 4,
+                                            "value": -1
+                                        },
+                                        "CustomMovie": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "Emotion": {
+                                            "type": 23,
+                                            "value": "Default"
+                                        },
+                                        "ExtraWaitTime": {
+                                            "type": 4,
+                                            "value": 0
+                                        },
+                                        "SoundEvent": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "AiPersonalities": [
+                                            {}
+                                        ],
+                                        "MusicInstrumentSounds": [
+                                            {}
+                                        ],
+                                        "OriginSound": [
+                                            {}
+                                        ]
+                                    }
+                                ],
+                                "ShowOnce": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "Tags": [
+                                    {}
+                                ],
+                                "exclusive": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "optional": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "transitionmode": {
+                                    "type": 1,
+                                    "value": 0
+                                },
+                                "waittime": {
+                                    "type": 6,
+                                    "value": -1
+                                },
+                                "checkflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_On_PortableContainers"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "UUID": {
+                                    "type": 22,
+                                    "value": "autoloot-ans-portable-0000-000000000001"
+                                },
+                                "constructor": {
+                                    "type": 22,
+                                    "value": "TagAnswer"
+                                },
+                                "speaker": {
+                                    "type": 4,
+                                    "value": 0
+                                },
+                                "stub": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "addressedspeaker": {
+                                    "type": 4,
+                                    "value": -1
+                                },
+                                "children": [
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-ans-portable-on-0000-000000000001"
+                                                }
+                                            },
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-ans-portable-off-0000-000000000001"
+                                                }
+                                            },
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-ans-portable-back-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "GameData": [
+                                    {
+                                        "CameraTarget": {
+                                            "type": 4,
+                                            "value": -1
+                                        },
+                                        "CustomMovie": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "Emotion": {
+                                            "type": 23,
+                                            "value": "Default"
+                                        },
+                                        "ExtraWaitTime": {
+                                            "type": 4,
+                                            "value": 0
+                                        },
+                                        "SoundEvent": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "AiPersonalities": [
+                                            {}
+                                        ],
+                                        "MusicInstrumentSounds": [
+                                            {}
+                                        ],
+                                        "OriginSound": [
+                                            {}
+                                        ]
+                                    }
+                                ],
+                                "ShowOnce": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "Tags": [
+                                    {}
+                                ],
+                                "exclusive": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "optional": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "transitionmode": {
+                                    "type": 1,
+                                    "value": 0
+                                },
+                                "waittime": {
+                                    "type": 6,
+                                    "value": -1
+                                }
+                            },
+                            {
+                                "UUID": {
+                                    "type": 22,
+                                    "value": "autoloot-ans-portable-on-0000-000000000001"
+                                },
+                                "constructor": {
+                                    "type": 22,
+                                    "value": "TagQuestion"
+                                },
+                                "speaker": {
+                                    "type": 4,
+                                    "value": 1
+                                },
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "addressedspeaker": {
+                                    "type": 4,
+                                    "value": -1
+                                },
+                                "children": [
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-ans-portable-on2-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "TaggedTexts": [
+                                    {
+                                        "TaggedText": [
+                                            {
+                                                "HasTagRule": {
+                                                    "type": 19,
+                                                    "value": true
+                                                },
+                                                "RuleGroup": [
+                                                    {
+                                                        "TagCombineOp": {
+                                                            "type": 1,
+                                                            "value": 0
+                                                        },
+                                                        "Rules": [
+                                                            {}
+                                                        ]
+                                                    }
+                                                ],
+                                                "TagTexts": [
+                                                    {
+                                                        "TagText": [
+                                                            {
+                                                                "TagText": {
+                                                                    "type": 28,
+                                                                    "value": "Enable",
+                                                                    "handle": "hAutoLootOn"
+                                                                },
+                                                                "stub": {
+                                                                    "type": 19,
+                                                                    "value": true
+                                                                }
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "GameData": [
+                                    {
+                                        "CameraTarget": {
+                                            "type": 4,
+                                            "value": -1
+                                        },
+                                        "CustomMovie": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "Emotion": {
+                                            "type": 23,
+                                            "value": "Default"
+                                        },
+                                        "ExtraWaitTime": {
+                                            "type": 4,
+                                            "value": 0
+                                        },
+                                        "SoundEvent": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "AiPersonalities": [
+                                            {}
+                                        ],
+                                        "MusicInstrumentSounds": [
+                                            {}
+                                        ],
+                                        "OriginSound": [
+                                            {}
+                                        ]
+                                    }
+                                ],
+                                "ShowOnce": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "Tags": [
+                                    {}
+                                ],
+                                "exclusive": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "optional": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "transitionmode": {
+                                    "type": 1,
+                                    "value": 0
+                                },
+                                "waittime": {
+                                    "type": 6,
+                                    "value": -1
+                                },
+                                "setflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_On_PortableContainers"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_Off_PortableContainers"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": false
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "UUID": {
+                                    "type": 22,
+                                    "value": "autoloot-ans-portable-off-0000-000000000001"
+                                },
+                                "constructor": {
+                                    "type": 22,
+                                    "value": "TagQuestion"
+                                },
+                                "speaker": {
+                                    "type": 4,
+                                    "value": 1
+                                },
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "addressedspeaker": {
+                                    "type": 4,
+                                    "value": -1
+                                },
+                                "children": [
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-ans-portable-off2-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "TaggedTexts": [
+                                    {
+                                        "TaggedText": [
+                                            {
+                                                "HasTagRule": {
+                                                    "type": 19,
+                                                    "value": true
+                                                },
+                                                "RuleGroup": [
+                                                    {
+                                                        "TagCombineOp": {
+                                                            "type": 1,
+                                                            "value": 0
+                                                        },
+                                                        "Rules": [
+                                                            {}
+                                                        ]
+                                                    }
+                                                ],
+                                                "TagTexts": [
+                                                    {
+                                                        "TagText": [
+                                                            {
+                                                                "TagText": {
+                                                                    "type": 28,
+                                                                    "value": "Disable",
+                                                                    "handle": "hAutoLootOff"
+                                                                },
+                                                                "stub": {
+                                                                    "type": 19,
+                                                                    "value": true
+                                                                }
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "GameData": [
+                                    {
+                                        "CameraTarget": {
+                                            "type": 4,
+                                            "value": -1
+                                        },
+                                        "CustomMovie": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "Emotion": {
+                                            "type": 23,
+                                            "value": "Default"
+                                        },
+                                        "ExtraWaitTime": {
+                                            "type": 4,
+                                            "value": 0
+                                        },
+                                        "SoundEvent": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "AiPersonalities": [
+                                            {}
+                                        ],
+                                        "MusicInstrumentSounds": [
+                                            {}
+                                        ],
+                                        "OriginSound": [
+                                            {}
+                                        ]
+                                    }
+                                ],
+                                "ShowOnce": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "Tags": [
+                                    {}
+                                ],
+                                "exclusive": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "optional": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "transitionmode": {
+                                    "type": 1,
+                                    "value": 0
+                                },
+                                "waittime": {
+                                    "type": 6,
+                                    "value": -1
+                                },
+                                "setflags": [
+                                    {
+                                        "flaggroup": [
+                                            {
+                                                "type": {
+                                                    "type": 22,
+                                                    "value": "Character"
+                                                },
+                                                "flag": [
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_On_PortableContainers"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": false
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": {
+                                                            "type": 22,
+                                                            "value": "AutoLoot_Off_PortableContainers"
+                                                        },
+                                                        "paramval": {
+                                                            "type": 4,
+                                                            "value": 1
+                                                        },
+                                                        "value": {
+                                                            "type": 19,
+                                                            "value": true
+                                                        }
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "UUID": {
+                                    "type": 22,
+                                    "value": "autoloot-ans-portable-back-0000-000000000001"
+                                },
+                                "constructor": {
+                                    "type": 22,
+                                    "value": "TagQuestion"
+                                },
+                                "speaker": {
+                                    "type": 4,
+                                    "value": 1
+                                },
+                                "stub": {
+                                    "type": 19,
+                                    "value": true
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "addressedspeaker": {
+                                    "type": 4,
+                                    "value": -1
+                                },
+                                "children": [
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "autoloot-ans-portable-back2-0000-000000000001"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "TaggedTexts": [
+                                    {
+                                        "TaggedText": [
+                                            {
+                                                "HasTagRule": {
+                                                    "type": 19,
+                                                    "value": true
+                                                },
+                                                "RuleGroup": [
+                                                    {
+                                                        "TagCombineOp": {
+                                                            "type": 1,
+                                                            "value": 0
+                                                        },
+                                                        "Rules": [
+                                                            {}
+                                                        ]
+                                                    }
+                                                ],
+                                                "TagTexts": [
+                                                    {
+                                                        "TagText": [
+                                                            {
+                                                                "TagText": {
+                                                                    "type": 28,
+                                                                    "value": "[Back]",
+                                                                    "handle": "hAutoLootBack"
+                                                                },
+                                                                "stub": {
+                                                                    "type": 19,
+                                                                    "value": true
+                                                                }
+                                                            }
+                                                        ]
+                                                    }
+                                                ]
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "GameData": [
+                                    {
+                                        "CameraTarget": {
+                                            "type": 4,
+                                            "value": -1
+                                        },
+                                        "CustomMovie": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "Emotion": {
+                                            "type": 23,
+                                            "value": "Default"
+                                        },
+                                        "ExtraWaitTime": {
+                                            "type": 4,
+                                            "value": 0
+                                        },
+                                        "SoundEvent": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "AiPersonalities": [
+                                            {}
+                                        ],
+                                        "MusicInstrumentSounds": [
+                                            {}
+                                        ],
+                                        "OriginSound": [
+                                            {}
+                                        ]
+                                    }
+                                ],
+                                "ShowOnce": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "Tags": [
+                                    {}
+                                ],
+                                "exclusive": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "optional": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "transitionmode": {
+                                    "type": 1,
+                                    "value": 0
+                                },
+                                "waittime": {
+                                    "type": 6,
+                                    "value": -1
+                                }
+                            },
+                            {
+                                "UUID": {
+                                    "type": 22,
+                                    "value": "autoloot-ans-portable-on2-0000-000000000001"
+                                },
+                                "constructor": {
+                                    "type": 22,
+                                    "value": "TagAnswer"
+                                },
+                                "speaker": {
+                                    "type": 4,
+                                    "value": 0
+                                },
+                                "stub": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "addressedspeaker": {
+                                    "type": 4,
+                                    "value": -1
+                                },
+                                "children": [
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "20808ed2-c01a-421a-b9e2-fe01a130eab8"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "GameData": [
+                                    {
+                                        "CameraTarget": {
+                                            "type": 4,
+                                            "value": -1
+                                        },
+                                        "CustomMovie": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "Emotion": {
+                                            "type": 23,
+                                            "value": "Default"
+                                        },
+                                        "ExtraWaitTime": {
+                                            "type": 4,
+                                            "value": 0
+                                        },
+                                        "SoundEvent": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "AiPersonalities": [
+                                            {}
+                                        ],
+                                        "MusicInstrumentSounds": [
+                                            {}
+                                        ],
+                                        "OriginSound": [
+                                            {}
+                                        ]
+                                    }
+                                ],
+                                "ShowOnce": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "Tags": [
+                                    {}
+                                ],
+                                "exclusive": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "optional": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "transitionmode": {
+                                    "type": 1,
+                                    "value": 0
+                                },
+                                "waittime": {
+                                    "type": 6,
+                                    "value": -1
+                                }
+                            },
+                            {
+                                "UUID": {
+                                    "type": 22,
+                                    "value": "autoloot-ans-portable-off2-0000-000000000001"
+                                },
+                                "constructor": {
+                                    "type": 22,
+                                    "value": "TagAnswer"
+                                },
+                                "speaker": {
+                                    "type": 4,
+                                    "value": 0
+                                },
+                                "stub": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "addressedspeaker": {
+                                    "type": 4,
+                                    "value": -1
+                                },
+                                "children": [
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "20808ed2-c01a-421a-b9e2-fe01a130eab8"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "GameData": [
+                                    {
+                                        "CameraTarget": {
+                                            "type": 4,
+                                            "value": -1
+                                        },
+                                        "CustomMovie": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "Emotion": {
+                                            "type": 23,
+                                            "value": "Default"
+                                        },
+                                        "ExtraWaitTime": {
+                                            "type": 4,
+                                            "value": 0
+                                        },
+                                        "SoundEvent": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "AiPersonalities": [
+                                            {}
+                                        ],
+                                        "MusicInstrumentSounds": [
+                                            {}
+                                        ],
+                                        "OriginSound": [
+                                            {}
+                                        ]
+                                    }
+                                ],
+                                "ShowOnce": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "Tags": [
+                                    {}
+                                ],
+                                "exclusive": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "optional": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "transitionmode": {
+                                    "type": 1,
+                                    "value": 0
+                                },
+                                "waittime": {
+                                    "type": 6,
+                                    "value": -1
+                                }
+                            },
+                            {
+                                "UUID": {
+                                    "type": 22,
+                                    "value": "autoloot-ans-portable-back2-0000-000000000001"
+                                },
+                                "constructor": {
+                                    "type": 22,
+                                    "value": "TagAnswer"
+                                },
+                                "speaker": {
+                                    "type": 4,
+                                    "value": 0
+                                },
+                                "stub": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "endnode": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "addressedspeaker": {
+                                    "type": 4,
+                                    "value": -1
+                                },
+                                "children": [
+                                    {
+                                        "child": [
+                                            {
+                                                "UUID": {
+                                                    "type": 22,
+                                                    "value": "20808ed2-c01a-421a-b9e2-fe01a130eab8"
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ],
+                                "GameData": [
+                                    {
+                                        "CameraTarget": {
+                                            "type": 4,
+                                            "value": -1
+                                        },
+                                        "CustomMovie": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "Emotion": {
+                                            "type": 23,
+                                            "value": "Default"
+                                        },
+                                        "ExtraWaitTime": {
+                                            "type": 4,
+                                            "value": 0
+                                        },
+                                        "SoundEvent": {
+                                            "type": 23,
+                                            "value": ""
+                                        },
+                                        "AiPersonalities": [
+                                            {}
+                                        ],
+                                        "MusicInstrumentSounds": [
+                                            {}
+                                        ],
+                                        "OriginSound": [
+                                            {}
+                                        ]
+                                    }
+                                ],
+                                "ShowOnce": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "Tags": [
+                                    {}
+                                ],
+                                "exclusive": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "optional": {
+                                    "type": 19,
+                                    "value": false
+                                },
+                                "transitionmode": {
+                                    "type": 1,
+                                    "value": 0
+                                },
+                                "waittime": {
+                                    "type": 6,
+                                    "value": -1
+                                }
                             }
                         ]
                     }

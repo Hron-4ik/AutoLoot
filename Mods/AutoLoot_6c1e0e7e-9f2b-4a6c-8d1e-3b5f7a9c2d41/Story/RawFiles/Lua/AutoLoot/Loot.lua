@@ -3,7 +3,7 @@
 
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
-AutoLoot.LootBuild = "9.80"
+AutoLoot.LootBuild = "9.90"
 if Ext and Ext.Utils and Ext.Utils.Print then
 	Ext.Utils.Print("[AutoLoot] Loot module build: " .. AutoLoot.LootBuild)
 end
@@ -509,6 +509,16 @@ local function IsValidBagContainer(itemGuid)
 	if sId:find("sleepingbag") or tmpl:find("sleepingbag") or sId:find("bedroll") or tmpl:find("bedroll") then
 		return false
 	end
+	-- Flower pots are sale goods, not category bags. Without this exclusion a
+	-- junk flower pot in the treasurer's inventory could be selected as the
+	-- target "junk bag" for itself.
+	if
+		(IsFlowerPotItem and IsFlowerPotItem(norm))
+		or sId:find("flowerpot", 1, true)
+		or tmpl:find("flowerpot", 1, true)
+	then
+		return false
+	end
 	if
 		sId:find("barrel")
 		or tmpl:find("barrel")
@@ -976,16 +986,25 @@ local function HasEquippedShield(charGuid)
 	local norm = NormalizeGuid(charGuid) or charGuid
 
 	local shield = nil
+	local confirmedShieldSlot = false
 	pcall(function()
 		shield = Osi.CharacterGetEquippedShield(norm) or (norm ~= charGuid and Osi.CharacterGetEquippedShield(charGuid))
+		if shield and shield ~= "" and not IsNullGuid(shield) then
+			confirmedShieldSlot = true
+		end
 	end)
 	if not shield or shield == "" or IsNullGuid(shield) then
 		pcall(function()
 			shield = Osi.CharacterGetEquippedItem(norm, "Shield")
 				or (norm ~= charGuid and Osi.CharacterGetEquippedItem(charGuid, "Shield"))
 		end)
+		if shield and shield ~= "" and not IsNullGuid(shield) then
+			confirmedShieldSlot = true
+		end
 	end
 	if not shield or shield == "" or IsNullGuid(shield) then
+		-- Offhand may be a second weapon or a torch. Only a confirmed Shield
+		-- slot, shield stats type/slot, or a shield name may return true.
 		pcall(function()
 			shield = Osi.CharacterGetEquippedItem(norm, "Offhand")
 				or (norm ~= charGuid and Osi.CharacterGetEquippedItem(charGuid, "Offhand"))
@@ -993,6 +1012,10 @@ local function HasEquippedShield(charGuid)
 	end
 	if not shield or shield == "" or IsNullGuid(shield) then
 		return false
+	end
+
+	if confirmedShieldSlot then
+		return true
 	end
 
 	local sNorm = NormalizeGuid(shield) or shield
@@ -1019,11 +1042,11 @@ local function HasEquippedShield(charGuid)
 	end
 	if it then
 		local dn = tostring(it.CustomDisplayName or it.DisplayName or ""):lower()
-		if dn:find("щит", 1, true) then
+		if dn:find("щит", 1, true) or dn:find("shield", 1, true) then
 			return true
 		end
 	end
-	return true
+	return false
 end
 
 local function GetEquippedWeaponCategory(charGuid)
@@ -5043,12 +5066,16 @@ end
 -- (those are client-side game APIs). Capacity is therefore computed from the
 -- same numbers the game uses: CarryWeightBase + CarryWeightPerStr * Strength,
 -- both exposed through Ext.ExtraData (the mod raises Base for its carry-weight
--- boost). Item weight is the "Weight" field of the stats entry, in grams.
--- Anything we cannot read is "unknown" and the transfer proceeds exactly as
--- before: the guard must never block a pickup just because a stat is missing.
+-- boost). The engine default is 900000 g, so Strength 10 gives 1000 kg and
+-- Strength 13 gives 1030 kg. Item weight is the "Weight" field of the stats
+-- entry, in grams. Anything we cannot read is "unknown" and the transfer
+-- proceeds exactly as before: the guard must never block a pickup just because
+-- a stat is missing.
 local overloadItemWeights = {}
 local overloadCharWeights = {}
 local overloadLeftLogged = {}
+local overloadItemWeightCount = 0
+local OVERLOAD_ITEM_WEIGHT_CACHE_MAX = 4096
 local OVERLOAD_WEIGHT_CACHE_MS = 2000
 local OVERLOAD_LEFT_LOG_MS = 5000
 -- A scan can drain a large pile over several seconds. The batch floor below has
@@ -5181,6 +5208,13 @@ local function GetItemUnitWeight(itemGuid, fallbackStatsId)
 	end
 
 	-- Cache nil as false so an item without a Weight field is not re-probed.
+	-- The cache is bounded: a long session can see tens of thousands of world
+	-- item GUIDs, and keeping every one forever is an unnecessary leak.
+	if overloadItemWeightCount >= OVERLOAD_ITEM_WEIGHT_CACHE_MAX then
+		overloadItemWeights = {}
+		overloadItemWeightCount = 0
+	end
+	overloadItemWeightCount = overloadItemWeightCount + 1
 	overloadItemWeights[norm] = weight or false
 	return weight
 end
@@ -5189,27 +5223,34 @@ local function GetCarryCapacity(charGuid)
 	if not charGuid or charGuid == "" or tostring(charGuid):lower() == "s_player" then
 		return nil
 	end
-	local base, perStr = nil, nil
-	-- Prefer the character's own carry-weight setting. The mod stores the
-	-- party maximum in Ext.ExtraData for the engine, but that made the guard
-	-- believe every member had the largest boost in the party; a member set to
-	-- 0 could never look overloaded. Fall back to ExtraData when the per-player
-	-- config has no value.
+	local cfgBoost, engineBase, perStr = nil, nil, nil
+	-- The engine has one global CarryWeightBase for the whole party; the mod
+	-- keeps it at the party maximum (UpdatePartyCarryWeight /
+	-- ApplyIndividualWeightBoost). A lower per-character setting therefore
+	-- cannot actually cap that character in game. Use the real engine value
+	-- (or the larger configured boost while sync is pending) so the guard
+	-- never refuses a transfer the game would accept. The engine default is
+	-- 900000 g plus 10000 g per Strength: Strength 10 gives 1000 kg and
+	-- Strength 13 gives 1030 kg. Using only the personal setting made a
+	-- companion with a stale 0 boost look full at 30 kg while the engine
+	-- still gave them the party base.
 	local GetCfg = AutoLoot.GetPlayerConfig or _G.GetPlayerConfig
 	if GetCfg then
 		local ok, cfg = pcall(GetCfg, charGuid)
 		if ok and cfg then
-			base = tonumber(cfg.CARRY_WEIGHT_BOOST)
+			cfgBoost = tonumber(cfg.CARRY_WEIGHT_BOOST)
 		end
 	end
 	pcall(function()
 		if Ext.ExtraData then
+			engineBase = tonumber(Ext.ExtraData["CarryWeightBase"])
 			perStr = tonumber(Ext.ExtraData["CarryWeightPerStr"])
-			if base == nil then
-				base = tonumber(Ext.ExtraData["CarryWeightBase"])
-			end
 		end
 	end)
+	local base = engineBase
+	if cfgBoost and (base == nil or cfgBoost > base) then
+		base = cfgBoost
+	end
 	if base == nil then
 		base = 0
 	end
@@ -5583,6 +5624,80 @@ local function GetPartyCandidates(pickerGuid)
 	return list
 end
 
+-- An overload sink is a member who is already over capacity, not merely a
+-- member who lacks room for this particular item. This helper is used only
+-- after every normal candidate has been exhausted.
+local function GetOverloadInfo(charGuid)
+	if not charGuid or charGuid == "" or tostring(charGuid):lower() == "s_player" then
+		return false, nil
+	end
+	local carried = GetCarriedWeight(charGuid)
+	local capacity = GetCarryCapacity(charGuid)
+	local statusOver = false
+	pcall(function()
+		statusOver = (Osi.CharacterHasStatus and Osi.CharacterHasStatus(charGuid, "OVERENCUMBERED") == 1)
+	end)
+	if type(carried) ~= "number" or type(capacity) ~= "number" then
+		if statusOver then
+			return true, { carried = carried, capacity = capacity, excess = 1 }
+		end
+		return false, nil
+	end
+	if carried > capacity then
+		return true, {
+			carried = carried,
+			capacity = capacity,
+			excess = carried - capacity,
+		}
+	end
+	-- The engine status is authoritative when the cached inventory total is
+	-- exactly at, or temporarily behind, the displayed capacity.
+	if statusOver then
+		return true, { carried = carried, capacity = capacity, excess = 1 }
+	end
+	return false, nil
+end
+
+local function FindOverloadedSink(pickerGuid, exclude, opts)
+	opts = opts or {}
+	local pickerNorm = pickerGuid and (NormalizeGuid(pickerGuid) or pickerGuid) or nil
+	local best, bestInfo = nil, nil
+	for _, g in ipairs(GetPartyCandidates(pickerGuid)) do
+		local skip = false
+		if exclude then
+			local key = NormalizeGuid(g) or g
+			if exclude[g] or exclude[key] then
+				skip = true
+			end
+		end
+		if not skip and (opts.onlyLiving or opts.onlyUndead) then
+			local undead = false
+			pcall(function()
+				undead = IsCharacterUndead(g)
+			end)
+			if opts.onlyLiving and undead then
+				skip = true
+			end
+			if opts.onlyUndead and not undead then
+				skip = true
+			end
+		end
+		if not skip then
+			local over, info = GetOverloadInfo(g)
+			if over and info then
+				local better = (best == nil) or (info.excess > bestInfo.excess)
+				if not better and best and info.excess == bestInfo.excess and g == pickerNorm then
+					better = true
+				end
+				if better then
+					best, bestInfo = g, info
+				end
+			end
+		end
+	end
+	return best, bestInfo
+end
+
 -- Ranked list of party members that can actually carry the item, best free
 -- capacity first, picker winning ties. opts.onlyLiving/onlyUndead restrict the
 -- list for food (non-poisoned food must never end up on an undead member).
@@ -5830,6 +5945,24 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 					)
 					return alternative, "overload-rerouted"
 				end
+				-- If every normal candidate is full and one member is already
+				-- over capacity, that member is the designated sink. Do not use
+				-- a merely full member: only an actual carried > capacity
+				-- character qualifies.
+				local sink, sinkInfo = FindOverloadedSink(effectivePicker, excludeSet, { amount = amount })
+				if sink then
+					Log(
+						string.format(
+							"[AutoLoot][OVERLOAD] container %s: %s -> %s (overloaded sink, %.0f g over)",
+							Short(itemGuid),
+							CharLabel(effectivePicker),
+							CharLabel(sink),
+							sinkInfo and sinkInfo.excess or 0
+						),
+						true
+					)
+					return sink, "overload-sink"
+				end
 				Log(
 					string.format(
 						"[AutoLoot][OVERLOAD] container %s: %s cannot carry it (%.0f/%.0f g, item %.0f g); no free member, leaving it in the world",
@@ -5895,9 +6028,11 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 	target = (target and target ~= "" and target) or effectivePicker
 
 	-- Overload guard: if the routed recipient cannot carry the item, walk the
-	-- rest of the party in free-capacity order. When nobody fits, return nil so
-	-- CollectItem leaves the item in the world instead of dropping it at the
-	-- picker's feet. Settings books and containers returned above unchanged.
+	-- rest of the party in free-capacity order. If nobody fits and one member is
+	-- already above capacity, that member becomes the overload sink; otherwise
+	-- return nil so CollectItem leaves the item in the world instead of dropping
+	-- it at the picker's feet. Settings books and containers returned above
+	-- unchanged.
 	local guard = not ((CONFIG and CONFIG.OVERLOAD_GUARD == false) or (cfg and cfg.OVERLOAD_GUARD == false))
 	-- The engine also flags ordinary mod items as story items (seen in game:
 	-- TOOL_Market_Wagon_Wheel_A, FUR_CraftingStation_Event_A), so a story flag
@@ -6007,7 +6142,8 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 					true
 				)
 			elseif isStoryItem then
-				-- Quest safety: a story item is never left in the world.
+				-- Quest safety: a story item is never left in the world, and it
+				-- is never moved to an overload sink either.
 				target = primary
 				status = "overload-story-kept"
 				LogOverloadLeft(
@@ -6019,15 +6155,35 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 					)
 				)
 			else
-				target = nil
-				status = "overload"
-				LogOverloadLeft(
-					itemGuid,
-					string.format(
-						"[AutoLoot][OVERLOAD] %s: no party member can carry it; leaving it in the world",
-						Short(itemGuid)
+				-- If all normal candidates are full, route ordinary loot to a
+				-- member who is already over capacity. This keeps the rest of
+				-- the party from crossing the limit; a member who merely lacks
+				-- room for this item is not a sink.
+				local sink, sinkInfo = FindOverloadedSink(effectivePicker, excludeSet, { amount = amount })
+				if sink then
+					target = sink
+					status = "overload-sink"
+					Log(
+						string.format(
+							"[AutoLoot][OVERLOAD] %s: %s -> %s (overloaded sink, %.0f g over)",
+							Short(itemGuid),
+							CharLabel(primary),
+							CharLabel(sink),
+							sinkInfo and sinkInfo.excess or 0
+						),
+						true
 					)
-				)
+				else
+					target = nil
+					status = "overload"
+					LogOverloadLeft(
+						itemGuid,
+						string.format(
+							"[AutoLoot][OVERLOAD] %s: no party member can carry it; leaving it in the world",
+							Short(itemGuid)
+						)
+					)
+				end
 			end
 		end
 	end
@@ -6039,6 +6195,8 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 		routeReason = routeReason .. " | overloaded: story item kept"
 	elseif status == "overload-rerouted" then
 		routeReason = routeReason .. " | overload fallback"
+	elseif status == "overload-sink" then
+		routeReason = routeReason .. " | overloaded sink"
 	end
 	AutoLoot.LastRoute = {
 		item = Short(itemGuid),
@@ -6390,7 +6548,18 @@ end
 -- looks as if the item was deleted. Equipment is protected too: a client-side
 -- wares flag (or a stale flag from an older build) must never teleport a
 -- weapon or armour off the character who has it equipped or is using it.
-local function IsProtectedFromWaresTransfer(itemGuid)
+local function IsWaresContainer(guid)
+	local container = false
+	pcall(function()
+		container = Osi.ItemIsContainer(guid) == 1
+	end)
+	return container
+		or (IsContainerLike and IsContainerLike(guid))
+		or (IsValidBagContainer and IsValidBagContainer(guid))
+		or (IsFlowerPotItem and IsFlowerPotItem(guid))
+end
+
+local function IsProtectedFromWaresTransfer(itemGuid, allowManual)
 	if not itemGuid or itemGuid == "" then
 		return false, nil
 	end
@@ -6423,12 +6592,26 @@ local function IsProtectedFromWaresTransfer(itemGuid)
 		return true, "quest_item"
 	end
 
-	local isContainer = false
-	pcall(function()
-		isContainer = (Osi.ItemIsContainer(norm) == 1)
-	end)
-	if isContainer then
-		return true, "container"
+	if IsWaresContainer(norm) then
+		local flowerPot = (IsFlowerPotItem and IsFlowerPotItem(norm)) or false
+		local contents = nil
+		pcall(function()
+			local getter = AutoLoot.GetContainerContents or _G.GetContainerContents
+			if getter then
+				contents = getter(norm, false)
+			end
+		end)
+		local empty = type(contents) == "table" and #contents == 0
+		if not empty then
+			return true, "container_contents"
+		end
+		-- Empty flower pots are automatic sale goods. Other empty containers
+		-- are allowed only when the player explicitly marked them as wares;
+		-- non-empty containers are always protected because the native wares
+		-- refresh can spill their contents.
+		if not allowManual and not flowerPot then
+			return true, "container"
+		end
 	end
 
 	local isEquip = false
@@ -6440,7 +6623,7 @@ local function IsProtectedFromWaresTransfer(itemGuid)
 			isEquip = (IsEquipmentItem(norm) == true)
 		end)
 	end
-	if isEquip then
+	if isEquip and not allowManual then
 		return true, "equipment"
 	end
 
@@ -6486,21 +6669,23 @@ local function IsProtectedFromWaresTransfer(itemGuid)
 	then
 		return true, "quest_item"
 	end
-	if
-		sIdLower:match("^key_")
-		or tmplLower:match("^key_")
-		or sIdLower:find("_key_", 1, true)
-		or tmplLower:find("_key_", 1, true)
-	then
-		return true, "key_item"
-	end
-	if AutoLoot.ItemRules and AutoLoot.ItemRules.IsKeyItem then
-		local isKey = false
-		pcall(function()
-			isKey = AutoLoot.ItemRules.IsKeyItem(sIdLower, tmplLower) == true
-		end)
-		if isKey then
+	if not allowManual then
+		if
+			sIdLower:match("^key_")
+			or tmplLower:match("^key_")
+			or sIdLower:find("_key_", 1, true)
+			or tmplLower:find("_key_", 1, true)
+		then
 			return true, "key_item"
+		end
+		if AutoLoot.ItemRules and AutoLoot.ItemRules.IsKeyItem then
+			local isKey = false
+			pcall(function()
+				isKey = AutoLoot.ItemRules.IsKeyItem(sIdLower, tmplLower) == true
+			end)
+			if isKey then
+				return true, "key_item"
+			end
 		end
 	end
 
@@ -6562,14 +6747,9 @@ local function ClearItemWaresState(itemGuid, reason)
 	-- The native refresh removes/re-adds the item through ItemToInventory. For
 	-- a bag that detaches the container and spills its whole contents, so never
 	-- run it on a container. Clearing only the flags/tag is safe.
-	local isContainer = false
-	pcall(function()
-		isContainer = (Osi.ItemIsContainer(norm) == 1)
-			or (Osi.ItemIsContainer(itemGuid) == 1)
-			or (IsContainerLike and IsContainerLike(norm) == true)
-			or (IsValidBagContainer and IsValidBagContainer(norm) == true)
-	end)
-	if not isContainer and native and type(native.SetMarkedAsWares) == "function" then
+	local isContainer = IsWaresContainer(norm)
+	local isEquipment = IsEquipmentItem and IsEquipmentItem(norm)
+	if not isContainer and not isEquipment and native and type(native.SetMarkedAsWares) == "function" then
 		pcall(native.SetMarkedAsWares, ent or norm, false)
 	else
 		if ent then
@@ -6604,53 +6784,37 @@ end
 -- settings (party sharing) are read from the actual character rather than a
 -- container GUID that would fall back to default settings.
 local function ResolveWaresOwner(itemGuid)
-	-- Current containment must win over ItemGetOwner: the latter is only the
-	-- last character that owned the item and is stale for items inside a bag
-	-- traded to another player. Using it for authorization lets one player pull
-	-- items out of another player's bag.
-	local owner = nil
-	pcall(function()
-		owner = Osi.GetInventoryOwner(itemGuid)
-	end)
-	if not owner or owner == "" then
-		pcall(function()
-			owner = Osi.ItemGetOwner(itemGuid)
-		end)
-	end
-	local norm = NormalizeGuid(owner)
-	if not norm or norm == "" then
-		return owner
-	end
-
-	local current = norm
+	local current = itemGuid
 	local visited = {}
-	for _ = 1, 4 do
-		if not current or current == "" or visited[current] then
-			break
-		end
+	while not IsNullGuid(current) and not visited[current] do
 		visited[current] = true
-		if IsPlayerOrPartyMember and IsPlayerOrPartyMember(current) then
-			return current
-		end
 		local parent = nil
 		pcall(function()
 			parent = Osi.GetInventoryOwner(current)
 		end)
-		if not parent or parent == "" then
-			pcall(function()
-				parent = Osi.ItemGetOwner(current)
-			end)
+		current = NormalizeGuid(parent) or parent
+		if not IsNullGuid(current) and IsPlayerOrPartyMember and IsPlayerOrPartyMember(current) then
+			return current
 		end
-		local normParent = NormalizeGuid(parent)
-		if not normParent or normParent == "" or normParent == current then
-			break
-		end
-		current = normParent
 	end
-	return current or norm
 end
 
-local function TransferWaresItemToTreasurer(itemGuid, force)
+local function GetWaresEquippedSlot(guid, item)
+	local slot
+	pcall(function()
+		slot = Osi.ItemGetEquippedSlot(guid)
+	end)
+	if type(slot) ~= "number" then
+		pcall(function()
+			slot = item.Slot
+		end)
+	end
+	if type(slot) == "number" and slot >= 0 and slot <= 14 then
+		return slot
+	end
+end
+
+local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
 	local isReady = (WorldReady == true or _G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
 	local hasLvl = (AutoLoot and AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
 		or (_G.HasActiveLevel and _G.HasActiveLevel())
@@ -6668,9 +6832,10 @@ local function TransferWaresItemToTreasurer(itemGuid, force)
 	if (IsModSettingsBook and IsModSettingsBook(norm)) or (IsAutoLootTemplate and IsAutoLootTemplate(nil, norm)) then
 		return false
 	end
-	local protected, protectReason = IsProtectedFromWaresTransfer(norm)
+	local protected, protectReason = IsProtectedFromWaresTransfer(norm, allowManual)
 	if protected then
-		-- Equipment is left marked (the player may have marked it manually);
+		-- Equipment is left marked when the caller did not explicitly allow a
+		-- manual wares transfer; an equipped item is still never moved below.
 		-- it simply stays on its owner. Story/quest books are unmarked so they
 		-- return to the normal inventory instead of the "For Sale" category.
 		if protectReason ~= "equipment" then
@@ -6685,19 +6850,34 @@ local function TransferWaresItemToTreasurer(itemGuid, force)
 	-- Server-side authority: only items that carry an actual wares mark may be
 	-- moved. The client flag alone is not trusted; callers that accept a client
 	-- request mark the item first via MarkItemAsWares.
-	if not force then
-		local marked = (AutoLoot.MarkedWares and (AutoLoot.MarkedWares[norm] or AutoLoot.MarkedWares[itemGuid]))
-			or (AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(norm))
-		if not marked then
-			Log("[AutoLoot] Wares transfer skipped (not marked): " .. Short(norm))
-			return false
-		end
+	local marked = (AutoLoot.MarkedWares and (AutoLoot.MarkedWares[norm] or AutoLoot.MarkedWares[itemGuid]))
+		or (AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(norm))
+	if not marked then
+		Log("[AutoLoot] Wares transfer skipped (not marked): " .. Short(norm))
+		return false
 	end
-	-- When explicitly transferring wares to trader, clear manual lock
-	if AutoLoot.ManualPlayerItems then
-		AutoLoot.ManualPlayerItems[norm] = nil
-		AutoLoot.ManualPlayerItems[itemGuid] = nil
+	local normOwner = ResolveWaresOwner(norm)
+	if not normOwner then
+		return false
 	end
+	local treasurer = (AutoLoot.GetBestTreasurer and AutoLoot.GetBestTreasurer(normOwner))
+		or (_G.GetBestTreasurer and _G.GetBestTreasurer(normOwner))
+		or (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
+	local normTreasurer = NormalizeGuid(treasurer)
+	if IsNullGuid(normTreasurer) or tostring(normTreasurer):lower() == "s_player" then
+		local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
+			or (_G.GetCachedPlayers and _G.GetCachedPlayers())
+			or {}
+		normTreasurer = NormalizeGuid(players[1]) or normOwner
+	end
+	if normOwner == normTreasurer then
+		return true
+	end
+	local ownerCfg = GetPlayerConfig(normOwner, false)
+	if not force and ownerCfg and ownerCfg.SMART_PARTY_DISTRIBUTION == false then
+		return false
+	end
+
 	local itEnt = SafeGetItemEntity(norm)
 	if not itEnt and AutoLoot.NativeItem and AutoLoot.NativeItem.Get then
 		pcall(function()
@@ -6707,87 +6887,53 @@ local function TransferWaresItemToTreasurer(itemGuid, force)
 	if not itEnt then
 		return false
 	end
-
-	-- Never transfer equipped items
-	local isEquipped = false
-	pcall(function()
-		if Osi.ItemIsEquipable and Osi.ItemIsEquipable(norm) == 1 then
-			local slot = Osi.ItemGetEquippedSlot(norm)
-			if slot and slot >= 0 and slot <= 14 then
-				isEquipped = true
-			end
-		end
-	end)
-	if isEquipped then
-		return false
-	end
-
-	local normOwner = NormalizeGuid(ResolveWaresOwner(norm))
-
-	-- "Share with party" (SMART_PARTY_DISTRIBUTION) is per-character. When it
-	-- is off, marking an item as wares must leave it on its current owner; the
-	-- old path silently teleported books and junk to the highest-Barter member.
-	if not force and normOwner and normOwner ~= "" then
-		local ownerCfg = GetPlayerConfig(normOwner)
-		if ownerCfg and ownerCfg.SMART_PARTY_DISTRIBUTION == false then
-			return false
-		end
-	end
-
-	local treasurer = (AutoLoot.GetBestTreasurer and AutoLoot.GetBestTreasurer(normOwner))
-		or (_G.GetBestTreasurer and _G.GetBestTreasurer(normOwner))
-		or (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
-	local normTreasurer = NormalizeGuid(treasurer)
-
-	if not normTreasurer or normTreasurer == "" or tostring(normTreasurer):lower() == "s_player" then
-		local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
-			or (_G.GetCachedPlayers and _G.GetCachedPlayers())
-			or {}
-		normTreasurer = NormalizeGuid(players[1]) or normOwner
-	end
-
 	local amt = 1
 	pcall(function()
 		amt = itEnt.Amount or Osi.ItemGetAmount(norm) or 1
 	end)
-	if amt <= 0 then
-		amt = 1
+	amt = math.max(1, tonumber(amt) or 1)
+	local guard = (not CONFIG or CONFIG.OVERLOAD_GUARD ~= false) and (not ownerCfg or ownerCfg.OVERLOAD_GUARD ~= false)
+	if guard and not CanCharacterCarryItem(normTreasurer, norm, amt) then
+		-- Wares already have a home. If the trader is full, keep them there.
+		return false
 	end
 
-	local cfg = GetPlayerConfig(normTreasurer)
+	local equippedSlot = GetWaresEquippedSlot(norm, itEnt)
+	if equippedSlot ~= nil then
+		if not allowManual then
+			return false
+		end
+		local ok = pcall(Osi.CharacterUnequipItem, normOwner, norm)
+		if not ok or GetWaresEquippedSlot(norm, itEnt) ~= nil then
+			return false
+		end
+	end
+	if AutoLoot.ManualPlayerItems then
+		AutoLoot.ManualPlayerItems[norm] = nil
+		AutoLoot.ManualPlayerItems[itemGuid] = nil
+	end
+
+	local cfg = GetPlayerConfig(normTreasurer, false)
 	local targetBag = nil
 	if cfg and cfg.SMART_BAG_SORTING == true then
 		local bag = FindBagForCategory(normTreasurer, "junk")
-		if bag and bag ~= "" and bag ~= normTreasurer then
+		if not IsNullGuid(bag) and bag ~= normTreasurer and ResolveWaresOwner(bag) == normTreasurer then
 			targetBag = bag
 		end
 	end
 
-	-- Do not pull the item back out of its wares bag: if it already sits in
-	-- the target bag (or already on the treasurer when there is no bag),
-	-- the item is in the right place.
-	if targetBag and normOwner == targetBag then
-		return true
-	end
-	if not targetBag and normOwner == normTreasurer then
-		return true
-	end
-
-	local moved = false
-	if targetBag and normOwner ~= targetBag then
-		moved = SafeTransferItem(norm, targetBag, amt)
-	end
-	if not moved and normOwner ~= normTreasurer then
+	local moved = targetBag and SafeTransferItem(norm, targetBag, amt)
+		and (ItemInContainer(targetBag, norm, false) or ResolveWaresOwner(norm) == normTreasurer)
+	if not moved then
 		moved = SafeTransferItem(norm, normTreasurer, amt)
 	end
-	if not moved and (normOwner == normTreasurer or normOwner == targetBag) then
-		moved = true
-	end
-
-	if moved and normOwner ~= normTreasurer then
+	if moved then
+		NoteMovedWeight(normTreasurer, norm, amt)
 		Log(
 			string.format("[AutoLoot] Wares transferred to party trader %s: item %s", Short(normTreasurer), Short(norm))
 		)
+	elseif equippedSlot ~= nil and ResolveWaresOwner(norm) == normOwner then
+		pcall(Osi.CharacterEquipItem, normOwner, norm)
 	end
 	return moved
 end
@@ -6987,7 +7133,7 @@ end
 _G.IsItemMarkedAsWares = IsItemMarkedAsWares
 AutoLoot.IsItemMarkedAsWares = IsItemMarkedAsWares
 
-MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force)
+MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 	if not itemGuid or itemGuid == "" then
 		return false
 	end
@@ -6995,7 +7141,7 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force)
 	if (IsModSettingsBook and IsModSettingsBook(norm)) or (IsAutoLootTemplate and IsAutoLootTemplate(nil, norm)) then
 		return false
 	end
-	local protected = IsProtectedFromWaresTransfer(norm)
+	local protected = IsProtectedFromWaresTransfer(norm, allowManual)
 	if protected then
 		return false
 	end
@@ -7011,19 +7157,9 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force)
 		return false
 	end
 
-	-- Bags and containers must never be marked as wares. The native wares
-	-- refresh detaches the container from the party inventory, which spills its
-	-- entire contents on the ground; those items then used to be blacklisted
-	-- as "dropped" and auto-collection stopped.
-	local isBag = false
-	pcall(function()
-		isBag = (IsContainerLike and IsContainerLike(norm) == true)
-			or (IsValidBagContainer and IsValidBagContainer(norm) == true)
-	end)
-	if isBag then
-		return false
-	end
-
+	-- Automatic wares must never mark containers: the native wares refresh
+	-- detaches a container and can spill its contents. A manual mark may move an
+	-- emptied container, but never a non-empty one.
 	-- Explicit force is used only by the targeted auto-wares feature. It may be
 	-- true (re-check the entity) or one of the narrow categories returned by
 	-- ItemRules.ClassifyAutoWaresJunk. Never pass anything else here.
@@ -7046,16 +7182,17 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force)
 		end
 	end
 
-	-- STRICT PROTECTION: Equipment, fish bones, cups, mugs, food, and drinks are NEVER automatically marked as wares!
-	local isProt = (IsEquipmentItem and IsEquipmentItem(norm))
+	-- Equipment and consumables require a manual mark or an eligible junk rule.
+	local isEquipmentProtected = (IsEquipmentItem and IsEquipmentItem(norm))
 		or (AutoLoot.IsEquipmentItem and AutoLoot.IsEquipmentItem(norm))
-		or (IsFishBoneItem and IsFishBoneItem(norm))
+		or GetWaresEquippedSlot(norm, itEnt) ~= nil
+	local isConsumableProtected = (IsFishBoneItem and IsFishBoneItem(norm))
 		or (AutoLoot.IsFishBoneItem and AutoLoot.IsFishBoneItem(norm))
 		or (IsCupOrMugItem and IsCupOrMugItem(norm))
 		or (AutoLoot.IsCupOrMugItem and AutoLoot.IsCupOrMugItem(norm))
 		or (IsFoodOrDrink and IsFoodOrDrink(norm))
 		or (AutoLoot.IsFoodOrDrink and AutoLoot.IsFoodOrDrink(norm))
-	if isProt and not forceKind then
+	if (isEquipmentProtected and not allowManual) or (isConsumableProtected and not forceKind and not allowManual) then
 		return false
 	end
 
@@ -7068,8 +7205,14 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force)
 		AutoLoot.ManualPlayerItems[itemGuid] = nil
 	end
 
-	-- Native wares flag + inventory refresh (works without EpipEncounters).
-	if native and type(native.SetMarkedAsWares) == "function" then
+	-- Re-adding containers can spill them. Re-adding equipped gear can unequip
+	-- it before the transfer path checks the owner's sharing and capacity.
+	if
+		not IsWaresContainer(norm)
+		and not isEquipmentProtected
+		and native
+		and type(native.SetMarkedAsWares) == "function"
+	then
 		pcall(native.SetMarkedAsWares, itEnt, true)
 	end
 	-- Native Osiris fallbacks for installs where the entity refresh is a no-op.
@@ -7080,30 +7223,8 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force)
 		Osi.SetTag(norm, "PIP_ITEMTAGGING_WARES")
 	end)
 
-	-- Transfer to party trader, but only when party distribution is enabled
-	-- for the character this item belongs to. Otherwise marking a junk item as
-	-- wares would silently teleport it to another party member.
-	local cfg = nil
-	local ownerGuid = charGuid
-	if not ownerGuid or ownerGuid == "" then
-		ownerGuid = ResolveWaresOwner(norm)
-	end
-	if ownerGuid and ownerGuid ~= "" then
-		cfg = GetPlayerConfig(ownerGuid)
-	end
-	local allowTransfer = (cfg == nil) or (cfg.SMART_PARTY_DISTRIBUTION ~= false)
-	if allowTransfer then
-		local transferred = TransferWaresItemToTreasurer(norm)
-		if not transferred then
-			pcall(function()
-				local curOwner = Osi.GetInventoryOwner(norm) or Osi.ItemGetOwner(norm)
-				if curOwner and curOwner ~= "" then
-					local amt = itEnt.Amount or Osi.ItemGetAmount(norm) or 1
-					Osi.ItemToInventory(norm, curOwner, amt, 0, 0)
-				end
-			end)
-		end
-	end
+	-- The transfer rechecks sharing on the current inventory owner.
+	TransferWaresItemToTreasurer(norm, nil, allowManual)
 
 	-- Notify client
 	pcall(function()
@@ -7120,6 +7241,76 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force)
 	end)
 
 	return true
+end
+
+-- Wares marking paths that set PIP_ITEMTAGGING_WARES on the item should route
+-- immediately, without waiting for the client-side scan (nested bags, a slow UI
+-- tick, or a different client). This is event-driven, not a periodic inventory
+-- sweep. The client scan remains the fallback for client-only vanilla marks.
+local waresTagHandling = false
+local function HandleWaresTag(object, tag)
+	if waresTagHandling or tag ~= "PIP_ITEMTAGGING_WARES" then
+		return
+	end
+	if not object or object == "" then
+		return
+	end
+	local norm = NormalizeGuid(object) or object
+	local current = nil
+	pcall(function()
+		current = Osi.GetInventoryOwner(norm)
+	end)
+	-- Ignore world containers and dropped items; only a party inventory item
+	-- may be transferred. This is the same ownership boundary as the network
+	-- path.
+	if not current or current == "" then
+		return
+	end
+	local owner = NormalizeGuid(ResolveWaresOwner(norm))
+	if not owner or owner == "" then
+		return
+	end
+	if IsPlayerOrPartyMember and not IsPlayerOrPartyMember(owner) then
+		return
+	end
+	-- A wares tag is a player-facing wares mark. Treat it as the explicit manual
+	-- path even when AutoLoot previously recorded a MarkedWares entry for the
+	-- same item. Automatic marking only uses safe junk categories, so this does
+	-- not bypass the automatic equipment/key/food protections.
+	local allowManual = true
+	if IsProtectedFromWaresTransfer(norm, allowManual) then
+		return
+	end
+	-- Automatic tableware tags are allowed through the normal MarkItemAsWares
+	-- path; manual consumables are explicitly requested and must be allowed.
+	local consumableProtected = false
+	pcall(function()
+		consumableProtected = (IsFishBoneItem and IsFishBoneItem(norm))
+			or (IsCupOrMugItem and IsCupOrMugItem(norm))
+			or (IsFoodOrDrink and IsFoodOrDrink(norm))
+	end)
+	if consumableProtected and not allowManual then
+		return
+	end
+	local cfg = GetPlayerConfig and GetPlayerConfig(owner, false) or nil
+	if cfg and cfg.SMART_PARTY_DISTRIBUTION == false then
+		return
+	end
+
+	waresTagHandling = true
+	local ok, err = pcall(function()
+		AutoLoot.MarkedWares = AutoLoot.MarkedWares or {}
+		AutoLoot.MarkedWares[norm] = true
+		TransferWaresItemToTreasurer(norm, nil, allowManual)
+	end)
+	waresTagHandling = false
+	if not ok then
+		Log("[AutoLoot][WARES] tag transfer error for " .. Short(norm) .. ": " .. tostring(err))
+	end
+end
+
+if Ext.Osiris and Ext.Osiris.RegisterListener then
+	Ext.Osiris.RegisterListener("ObjectWasTagged", 2, "after", HandleWaresTag)
 end
 
 -- Targeted post-pickup wares. Runs immediately after a successful CollectItem,
@@ -7466,6 +7657,26 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		end
 	end
 
+	-- Containers are cargo, never junk/wares. Osi.ItemIsContainer can be
+	-- unreliable for world containers, so use the same portable-container
+	-- predicate that authorised the pickup.
+	local isPortableContainerItem = false
+	if cfg and cfg.PICKUP_PORTABLE_CONTAINERS and AutoLoot.IsPortableContainer then
+		local okPC, resPC = pcall(AutoLoot.IsPortableContainer, itemGuid)
+		isPortableContainerItem = okPC and resPC or false
+	end
+	if not isPortableContainerItem and IsContainerLike then
+		local okCL, resCL = pcall(IsContainerLike, itemGuid)
+		isPortableContainerItem = okCL and resCL or false
+	end
+	local isFlowerPotItem = (IsFlowerPotItem and IsFlowerPotItem(itemGuid)) or false
+	if isPortableContainerItem then
+		isJunk = false
+		if cat == "junk" and not isFlowerPotItem then
+			cat = "misc"
+		end
+	end
+
 	local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
 		or (_G.GetCachedPlayers and _G.GetCachedPlayers())
 		or AutoLoot.CachedPlayers
@@ -7504,9 +7715,10 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		end
 	end
 
-	-- Nobody in the party has capacity. Leave the item exactly where it is
-	-- (world or container); the scanner retries after weight frees up. Do not
-	-- fall through to the picker and do not mark it uncollectable.
+	-- Nobody in the party has capacity and no overloaded sink was found. Leave
+	-- the item exactly where it is (world or container); the scanner retries
+	-- after weight frees up. Do not fall through to the picker and do not mark
+	-- it uncollectable.
 	if okEx and best == nil and exStatus == "container-overload" then
 		-- FindBestPartyMemberForItemEx already logged the specific container
 		-- weight; leave it exactly where it is.
@@ -7647,14 +7859,30 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 					)
 					recipientChar = replacement
 				else
-					LogOverloadLeft(
-						itemGuid,
-						string.format(
-							"[AutoLoot][OVERLOAD] food %s left in the world: no suitable member has capacity",
-							Short(itemGuid)
+					-- Food follows the same sink rule, but only a sink that
+					-- satisfies the living/undead food restriction qualifies.
+					local sink, sinkInfo = FindOverloadedSink(effectivePicker, nil, foodOpts)
+					if sink then
+						recipientChar = sink
+						Log(
+							string.format(
+								"[AutoLoot][OVERLOAD] food %s: -> %s (overloaded sink, %.0f g over)",
+								Short(itemGuid),
+								Short(sink),
+								sinkInfo and sinkInfo.excess or 0
+							),
+							true
 						)
-					)
-					return false
+					else
+						LogOverloadLeft(
+							itemGuid,
+							string.format(
+								"[AutoLoot][OVERLOAD] food %s left in the world: no suitable member has capacity",
+								Short(itemGuid)
+							)
+						)
+						return false
+					end
 				end
 			end
 		end
@@ -7675,11 +7903,16 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	end
 
 	local isFish = IsFishItem(itemGuid, sIdLower, tmplLower)
+	local isModSettingsBookItem = (IsModSettingsBook and IsModSettingsBook(itemGuid, sIdLower, tmplLower))
+		or sIdLower:find("autoloot_settings", 1, true)
+		or tmplLower:find("autoloot_settings", 1, true)
 	local targetBag = nil
-	if cfg and cfg.SMART_BAG_SORTING == true and not isFish and cat then
+	local targetBagOwner = nil
+	if cfg and cfg.SMART_BAG_SORTING == true and not isFish and cat and not isModSettingsBookItem then
 		local bag = FindBagForCategory(recipientChar, cat)
 		if bag and bag ~= "" and bag ~= recipientChar then
 			targetBag = bag
+			targetBagOwner = recipientChar
 			Log(
 				string.format(
 					"[AutoLoot] Bag search: found bag %s for category '%s' on %s",
@@ -7708,6 +7941,7 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 						-- skip placing non-poisoned food in undead character's bag
 					else
 						targetBag = partyBag
+						targetBagOwner = bagOwner or recipientChar
 						Log(
 							string.format(
 								"[AutoLoot] Bag search (party): found bag %s for category '%s' on %s",
@@ -7724,6 +7958,29 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 
 	local movedToBag = false
 	local okMove = false
+
+	-- A party bag may belong to a different member than the routed recipient.
+	-- The inventory weight belongs to the bag owner, so do not accept the move
+	-- if the owner has no free capacity.
+	if targetBag and targetBagOwner and targetBagOwner ~= recipientChar then
+		local bagOwnerFits, bagOwnerInfo = CanCharacterCarryItem(targetBagOwner, itemGuid, amount)
+		if bagOwnerFits == false and bagOwnerInfo and bagOwnerInfo.known then
+			Log(
+				string.format(
+					"[AutoLoot][OVERLOAD] party bag %s belongs to %s, who cannot carry %s (%.0f/%.0f g); falling back to %s",
+					Short(targetBag),
+					Short(targetBagOwner),
+					Short(itemGuid),
+					bagOwnerInfo.carried or 0,
+					bagOwnerInfo.capacity or 0,
+					Short(recipientChar)
+				),
+				true
+			)
+			targetBag = nil
+			targetBagOwner = nil
+		end
+	end
 
 	-- 1. If a matching category bag was found, transfer directly into that bag!
 	if targetBag and targetBag ~= "" and targetBag ~= recipientChar then
@@ -7829,8 +8086,19 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	-- where it was unless one of these transfers really succeeds. A transfer
 	-- that reported success but is not visible yet is left to the next scan
 	-- instead of being bounced between characters.
-	local overloadPending = false
-	if not collected and not destroyed and not okMove and not overloadStory then
+	if not collected and not destroyed then
+		Log(
+			string.format(
+				"[AutoLoot][TRANSFER] verify failed item=%s recipient=%s okMove=%s movedToBag=%s",
+				Short(itemGuid),
+				Short(recipientChar),
+				tostring(okMove),
+				tostring(movedToBag)
+			),
+			true
+		)
+	end
+	if not collected and not destroyed and not overloadStory then
 		local failed = {}
 		local function markFailed(g)
 			if not g or g == "" then
@@ -7848,7 +8116,6 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 			retryOpts.onlyLiving = not poisoned
 		end
 		local retryList = RankCandidatesForItem(itemGuid, effectivePicker, failed, retryOpts)
-		overloadPending = (#retryList == 0)
 		local attempts = 0
 		for _, candidate in ipairs(retryList) do
 			if attempts >= 3 then
@@ -7884,7 +8151,11 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	-- inventory read has not caught up yet (see overloadMoved). Without it a
 	-- whole pile collected in one scan is judged against the pre-batch weight.
 	if collected and not destroyed then
-		NoteMovedWeight(recipientChar, itemGuid, amount)
+		local weightOwner = recipientChar
+		if movedToBag and targetBagOwner and targetBagOwner ~= "" then
+			weightOwner = targetBagOwner
+		end
+		NoteMovedWeight(weightOwner, itemGuid, amount)
 	end
 
 	if collected then
@@ -7922,12 +8193,23 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 
 		-- Mark Junk as Wares: if item is junk or tagged as junk by the game, tag it for quick selling
 		local autoWares = (cfg == nil) or (cfg.MARK_JUNK_AS_WARES ~= false)
-		local isJunkForWares = (cat == "junk")
-			or (autoWares and IsGameJunkItem and IsGameJunkItem(itemGuid, sId, tmpl))
-			or (autoWares and IsJunkItem and IsJunkItem(itemGuid, sId, tmpl))
+		local isJunkForWares = (isFlowerPotItem or not isPortableContainerItem)
+			and (
+				(cat == "junk")
+				or (autoWares and IsGameJunkItem and IsGameJunkItem(itemGuid, sId, tmpl))
+				or (autoWares and IsJunkItem and IsJunkItem(itemGuid, sId, tmpl))
+			)
 		if isJunkForWares and not destroyed then
-			MarkItemAsWares(itemGuid, charGuid)
-			Log("Marked as wares (junk): " .. tostring(sId) .. " for " .. Short(charGuid))
+			local marked = MarkItemAsWares(itemGuid, charGuid)
+			if marked then
+				Log("Marked as wares (junk): " .. tostring(sId) .. " for " .. Short(charGuid))
+			elseif isFlowerPotItem then
+				Log(
+					"[AutoLoot][WARES] flower pot kept in inventory (contents not drained or protected): "
+						.. Short(itemGuid),
+					true
+				)
+			end
 		end
 
 		-- Targeted auto-wares: plates/forks/bowls/dishes/platters, non-ruby
@@ -7974,15 +8256,6 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 				tostring(ok)
 			)
 		)
-		-- A full party is not a permanent failure: leave the item where it is so
-		-- the next scan can retry once weight frees up.
-		local stillInContainer = false
-		if isFromContainer and containerGuid then
-			stillInContainer = ItemInContainer(containerGuid, itemGuid, containerIsChar)
-		end
-		if stillInContainer and not destroyed and not overloadPending then
-			MarkUncollectable(itemGuid)
-		end
 	end
 	return collected
 end
@@ -8391,7 +8664,7 @@ local function RemoveStuckNpcLootFromParty()
 			removed
 		)
 	)
-	return removed
+	return dryRun and wouldRemove or removed
 end
 
 -- Structural classification for items that are already in an inventory. The
@@ -8428,13 +8701,7 @@ local function GetHiddenNpcReason(statsId, template, itemGuid)
 		if tab and tab:lower() == "hidden" then
 			return "inventory-tab-hidden"
 		end
-		local group = nil
-		pcall(function()
-			group = tostring(stat.ItemGroup or "")
-		end)
-		if group and group:upper() == "EMPTY" then
-			return "empty-item-group"
-		end
+		-- ItemGroup == "EMPTY" is intentionally not used: too broad, can match real items.
 	end
 
 	local item = nil
@@ -8448,7 +8715,10 @@ local function GetHiddenNpcReason(statsId, template, itemGuid)
 		end)
 		local tmplLower = tostring(template or ""):lower()
 		local sidLower = tostring(statsId or ""):lower()
-		local internal = tmplLower:sub(1, 1) == "_" or sidLower:sub(1, 1) == "_"
+		local internal = tmplLower:sub(1, 1) == "_"
+			or sidLower:sub(1, 1) == "_"
+			or tmplLower:sub(1, 1) == "-"
+			or sidLower:sub(1, 1) == "-"
 		if internal and canMove == false then
 			return "internal-cannot-move"
 		end
@@ -8460,9 +8730,14 @@ AutoLoot.GetHiddenNpcReason = GetHiddenNpcReason
 -- Hidden NPC natural weapons (`_Animals_*`) already sitting in a party
 -- inventory are invisible, cannot be dropped or equipped, and still count
 -- toward carry weight. Delete them on load and on demand. Story items, keys and
--- containers are always kept; one bag level is scanned.
-local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid)
-	if CONFIG and CONFIG.REMOVE_ANIMAL_TEMPLATE_ITEMS == false then
+-- containers are always kept; two bag levels are scanned.
+local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid, dryRun)
+	local cfg = (GetPlayerConfig and GetPlayerConfig(pickerGuid)) or nil
+	local enabled = cfg and cfg.REMOVE_ANIMAL_TEMPLATE_ITEMS
+	if enabled == nil then
+		enabled = not (CONFIG and CONFIG.REMOVE_ANIMAL_TEMPLATE_ITEMS == false)
+	end
+	if enabled == false then
 		Log("[AutoLoot][HIDDEN] cleanup disabled by REMOVE_ANIMAL_TEMPLATE_ITEMS")
 		return 0
 	end
@@ -8503,9 +8778,9 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid)
 		end)
 	end
 
-	local scanned, matched, removed, kept = 0, 0, 0, 0
+	local scanned, matched, removed, kept, wouldRemove = 0, 0, 0, 0, 0
 	local function scanOwner(ownerGuid, isCharacter, depth)
-		if depth > 1 then
+		if depth > 2 then
 			return
 		end
 		local ok, contents = pcall(GetContainerContents, ownerGuid, isCharacter)
@@ -8560,48 +8835,63 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid)
 							.. ": protected"
 					)
 				else
-					local okRemove, err = pcall(function()
-						Osi.ItemRemove(g)
-					end)
-					local gone = false
-					if okRemove then
-						pcall(function()
-							gone = (Osi.ObjectExists(g) == 0)
-						end)
-						if not gone then
-							local still = false
-							pcall(function()
-								still = (Osi.ItemIsInInventory(g) == 1)
-							end)
-							gone = not still
-						end
-					end
-					if gone then
-						removed = removed + 1
+					if dryRun then
+						wouldRemove = wouldRemove + 1
 						Log(
-							"[AutoLoot][HIDDEN] removed "
+							"[AutoLoot][HIDDEN] would remove "
 								.. Short(g)
 								.. " ("
 								.. tostring(tmpl)
 								.. ", "
 								.. tostring(reason)
 								.. ") from "
-								.. Short(ownerGuid)
+								.. Short(ownerGuid),
+							true
 						)
 					else
-						kept = kept + 1
-						Log(
-							"[AutoLoot][HIDDEN] failed to remove "
-								.. Short(g)
-								.. " ("
-								.. tostring(tmpl)
-								.. ", "
-								.. tostring(reason)
-								.. ") from "
-								.. Short(ownerGuid)
-								.. ": "
-								.. tostring(err or "still present")
-						)
+						local okRemove, err = pcall(function()
+							Osi.ItemRemove(g)
+						end)
+						local gone = false
+						if okRemove then
+							pcall(function()
+								gone = (Osi.ObjectExists(g) == 0)
+							end)
+							if not gone then
+								local still = false
+								pcall(function()
+									still = (Osi.ItemIsInInventory(g) == 1)
+								end)
+								gone = not still
+							end
+						end
+						if gone then
+							removed = removed + 1
+							Log(
+								"[AutoLoot][HIDDEN] removed "
+									.. Short(g)
+									.. " ("
+									.. tostring(tmpl)
+									.. ", "
+									.. tostring(reason)
+									.. ") from "
+									.. Short(ownerGuid)
+							)
+						else
+							kept = kept + 1
+							Log(
+								"[AutoLoot][HIDDEN] failed to remove "
+									.. Short(g)
+									.. " ("
+									.. tostring(tmpl)
+									.. ", "
+									.. tostring(reason)
+									.. ") from "
+									.. Short(ownerGuid)
+									.. ": "
+									.. tostring(err or "still present")
+							)
+						end
 					end
 				end
 			elseif isCharacter then
@@ -8620,7 +8910,7 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid)
 	end
 	Log(
 		string.format(
-			"[AutoLoot][HIDDEN] cleanup complete: players=%d scanned=%d matched=%d removed=%d kept=%d",
+			"[AutoLoot][HIDDEN] cleanup complete: players=%d scanned=%d matched=%d removed=%d kept=%d would=%d",
 			#players,
 			scanned,
 			matched,
@@ -8680,22 +8970,22 @@ end
 
 local function ExtractFromContainer(cg, g, mode, cfg)
 	if IsProtectedContainer(cg) then
-		return 0
+		return 0, 0
 	end
 	if IsStoryContainer(cg) then
-		return 0
+		return 0, 0
 	end
 	if IsContainerOwnedByOtherPartyMember(cg, g) then
-		return 0
+		return 0, 0
 	end
 	local normCg = NormalizeGuid(cg)
 	if normCg and normCg ~= cg and IsProtectedContainer(normCg) then
-		return 0
+		return 0, 0
 	end
 
 	-- NEVER extract items from a locked container!
 	if IsContainerLocked(cg) or (normCg and IsContainerLocked(normCg)) then
-		return 0
+		return 0, 0
 	end
 
 	cfg = cfg or GetPlayerConfig(g)
@@ -8705,11 +8995,12 @@ local function ExtractFromContainer(cg, g, mode, cfg)
 			IsItemForbiddenInNormalMode(cg, g) or (normCg and normCg ~= cg and IsItemForbiddenInNormalMode(normCg, g))
 		then
 			Log("skip owned container: " .. Short(cg))
-			return 0
+			return 0, 0
 		end
 	end
 
 	local count = 0
+	local failed = 0
 	local contents = GetContainerContents(cg, false)
 	if #contents == 0 and normCg and normCg ~= cg then
 		contents = GetContainerContents(normCg, false)
@@ -8740,10 +9031,12 @@ local function ExtractFromContainer(cg, g, mode, cfg)
 		if IsValidPickupItem(cg2, g, mode, true, cfg) then
 			if CollectItem(cg2, g, mode, true, cg) then
 				count = count + 1
+			else
+				failed = failed + 1
 			end
 		end
 	end
-	return count
+	return count, failed
 end
 
 local function ExtractNearbyContainer(cg, g, mode, cfg)
@@ -9103,6 +9396,102 @@ GenerateFullTreasure = function(guid, charGuid)
 	return genCount > 0 or afterCount > beforeCount
 end
 
+local function LootContainerContents(guid, originalGuid, picker, mode, cfg)
+	local count, failed = ExtractFromContainer(guid, picker, mode, cfg)
+	if count == 0 and failed == 0 and guid ~= originalGuid then
+		count, failed = ExtractFromContainer(originalGuid, picker, mode, cfg)
+	end
+	if count == 0 and failed == 0 and cfg.SEARCH_CONTAINERS ~= false then
+		count = ExtractNearbyContainer(guid, picker, mode, cfg)
+	end
+	return count, failed
+end
+
+local function RemoveConvertedPot(guid)
+	local ok, exists = pcall(function()
+		return Osi.ObjectExists(guid)
+	end)
+	if ok and exists == 0 then
+		return true
+	end
+	if not (ok and exists == 1) or #GetContainerContents(guid, false, true) > 0 then
+		return false
+	end
+	pcall(function()
+		Osi.ItemRemove(guid)
+	end)
+	ok, exists = pcall(function()
+		return Osi.ObjectExists(guid)
+	end)
+	return ok and exists == 0
+end
+
+local function PickupPortableContainer(guid, picker, mode, cfg)
+	-- If rollback was refused, retry cleanup first. Never construct another
+	-- pot while the previous copy may still exist.
+	local rollbacks = AutoLoot.FlowerPotRollbacks
+	local leftover = rollbacks and rollbacks[guid]
+	if leftover then
+		if not RemoveConvertedPot(leftover) then
+			return false
+		end
+		rollbacks[guid] = nil
+	end
+	if not IsValidPickupItem(guid, picker, mode, false, cfg) then
+		return false
+	end
+	local guard = (not CONFIG or CONFIG.OVERLOAD_GUARD ~= false) and cfg.OVERLOAD_GUARD ~= false
+	if guard and cfg.SMART_PARTY_DISTRIBUTION == false and not CanCharacterCarryItem(picker, guid, 1) then
+		return false
+	end
+	if CollectItem(guid, picker, mode, false, nil) then
+		return true
+	end
+	if not (IsFlowerPotItem and IsFlowerPotItem(guid) and Ext.CreateItemConstructor) then
+		return false
+	end
+
+	-- Construct from the root rather than copying the placed object's inventory.
+	-- The new GUID lets us verify or roll back this specific item.
+	if Osi.ItemIsInInventory(guid) ~= 0 or not SafeGetItemEntity(guid) or #GetContainerContents(guid, false, true) > 0 then
+		return false
+	end
+	local template = Osi.GetTemplate(guid)
+	if IsNullGuid(template) then
+		return false
+	end
+	local recipient, status =
+		FindBestPartyMemberForItemEx(guid, picker, "junk", "", template:lower(), cfg, nil, 1)
+	if not recipient or (guard and status ~= "overload-sink" and not CanCharacterCarryItem(recipient, guid, 1)) then
+		return false
+	end
+	local ok, spawned = pcall(function()
+		local constructor = Ext.CreateItemConstructor(template)
+		local pot = constructor and constructor:Construct()
+		return pot and pot.MyGuid
+	end)
+	if not ok or IsNullGuid(spawned) then
+		return false
+	end
+	SafeTransferItem(spawned, recipient, 1)
+	if
+		ResolveWaresOwner(spawned) == NormalizeGuid(recipient)
+		and Osi.ItemIsInInventory(guid) == 0
+		and RemoveConvertedPot(guid)
+	then
+		NoteMovedWeight(recipient, spawned, 1)
+		pcall(MarkItemAsWares, spawned, recipient)
+		return true
+	end
+	if not RemoveConvertedPot(spawned) then
+		AutoLoot.FlowerPotRollbacks = rollbacks or {}
+		AutoLoot.FlowerPotRollbacks[guid] = spawned
+		Log("[AutoLoot][FLOWER] could not roll back conversion of " .. Short(guid), true)
+	end
+	InvalidateCarriedWeight()
+	return false
+end
+
 local function ProcessContainer(guid, charGuid, mode, cfg)
 	cfg = cfg or GetPlayerConfig(charGuid)
 	local workGuid = NormalizeGuid(guid)
@@ -9139,6 +9528,9 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 	end
 
 	local isPortable = cfg.PICKUP_PORTABLE_CONTAINERS and IsPortableContainer(workGuid)
+	if cfg.GROUND_ONLY or (cfg.SEARCH_CONTAINERS == false and not isPortable) then
+		return 0
+	end
 
 	if cfg.PICKUP_PORTABLE_CONTAINERS then
 		local nowP = Ext.Utils.MonotonicTime()
@@ -9150,13 +9542,24 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 			local pTmpl = tostring(Osi.GetTemplate(workGuid) or "")
 			local pPick = pIt and pIt.CanBePickedUp
 			local pFlags = pIt and pIt.Flags and pIt.Flags.CanBePickedUp
+			local pCont = false
+			local pEquip = false
+			local pInv = 0
+			pcall(function()
+				pCont = (Osi.ItemIsContainer(workGuid) == 1)
+				pEquip = (Osi.ItemIsEquipable(workGuid) == 1)
+				pInv = Osi.ItemIsInInventory(workGuid) or 0
+			end)
 			Log(
 				string.format(
-					"[AutoLoot][PORTABLE] %s tmpl=%s canPick=%s flags=%s -> %s",
+					"[AutoLoot][PORTABLE] %s tmpl=%s canPick=%s flags=%s cont=%s equip=%s inInv=%s -> %s",
 					Short(workGuid),
 					pTmpl,
 					tostring(pPick),
 					tostring(pFlags),
+					tostring(pCont),
+					tostring(pEquip),
+					tostring(pInv),
 					tostring(isPortable)
 				)
 			)
@@ -9167,16 +9570,11 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 		or IsEmptyMarked(guid)
 		or IsContainerOpened(workGuid)
 		or IsEmptyMarked(workGuid)
-	if alreadyProcessed and isPortable then
-		if
-			IsValidPickupItem(workGuid, charGuid, mode, false, cfg)
-			and CollectItem(workGuid, charGuid, mode, false, nil)
-		then
+	if alreadyProcessed then
+		if isPortable and PickupPortableContainer(workGuid, charGuid, mode, cfg) then
 			Log("Collected container/barrel: " .. Short(workGuid) .. " for " .. Short(charGuid))
 			return 1
 		end
-	end
-	if alreadyProcessed then
 		return 0
 	end
 
@@ -9205,53 +9603,52 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 		pcall(GenerateFullTreasure, workGuid, charGuid)
 	end
 
-	local extracted = ExtractFromContainer(workGuid, charGuid, mode, cfg)
-	if extracted == 0 and workGuid ~= guid then
-		extracted = ExtractFromContainer(guid, charGuid, mode, cfg)
+	local extracted, failed = LootContainerContents(workGuid, guid, charGuid, mode, cfg)
+	if failed > 0 then
+		ContainerAttempts[workGuid] = nil
+		EmptyContainers[workGuid] = nil
+		return extracted
 	end
 
 	if extracted == 0 then
-		local nearby = ExtractNearbyContainer(workGuid, charGuid, mode, cfg)
-		if nearby > 0 then
-			extracted = nearby
-			ContainerAttempts[workGuid] = nil
-		end
-	end
-
-	if extracted == 0 then
-		local sg = workGuid
-		local sc = charGuid
-		local sm = mode
-		local scfg = cfg
 		for _, d in ipairs({ CONFIG.OPEN_RECHECK_DELAY, CONFIG.OPEN_RECHECK_DELAY * 3 }) do
 			ScheduleCheck(d, function()
-				if IsProtectedContainer(sg) then
+				if AutoLoot.CollectionArmed ~= true or AutoLoot.State[charGuid] ~= mode then
 					return
 				end
-				if IsContainerOpened(sg) or IsEmptyMarked(sg) then
+				if IsContainerOpened(workGuid) or IsEmptyMarked(workGuid) then
 					return
 				end
-				MarkContainerKnown(sg)
-				local late = ExtractFromContainer(sg, sc, sm, scfg)
-				if late > 0 then
-					MarkContainerOpened(sg)
-					ContainerAttempts[sg] = nil
-					EmptyContainers[sg] = nil
+				local currentCfg = GetPlayerConfig(charGuid)
+				if
+					currentCfg.GROUND_ONLY
+					or (currentCfg.SEARCH_CONTAINERS == false
+						and not (currentCfg.PICKUP_PORTABLE_CONTAINERS and IsPortableContainer(workGuid)))
+				then
+					return
+				end
+				local late, lateFailed = ExtractFromContainer(workGuid, charGuid, mode, currentCfg)
+				if late > 0 or lateFailed > 0 then
+					ContainerAttempts[workGuid] = nil
+					EmptyContainers[workGuid] = nil
+				end
+				if late > 0 and lateFailed == 0 then
+					MarkContainerOpened(workGuid)
 				end
 			end)
 		end
 	end
 
-	local pickedUp = false
-	if isPortable then
-		if IsValidPickupItem(workGuid, charGuid, mode, false, cfg) then
-			if CollectItem(workGuid, charGuid, mode, false, nil) then
-				pickedUp = true
-				Log("Collected portable container: " .. Short(workGuid) .. " for " .. Short(charGuid))
-			end
+	if not isPortable and cfg.PICKUP_PORTABLE_CONTAINERS then
+		-- Re-evaluate after opening/extraction. Several world containers only
+		-- become pickable once their contents have been removed.
+		local okP, resP = pcall(IsPortableContainer, workGuid)
+		if okP then
+			isPortable = resP
 		end
 	end
 
+	local pickedUp = isPortable and PickupPortableContainer(workGuid, charGuid, mode, cfg)
 	if extracted > 0 or pickedUp then
 		MarkContainerOpened(workGuid)
 		ContainerAttempts[workGuid] = nil
@@ -9274,7 +9671,7 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 			ContainerAttempts[workGuid] = 0
 		end
 	end
-	return extracted
+	return extracted + (pickedUp and 1 or 0)
 end
 
 local function OnContainerOpenedDelayed(cg, opener)
@@ -9313,13 +9710,15 @@ local function OnContainerOpenedDelayed(cg, opener)
 	local cfg = GetPlayerConfig(g)
 	local isPortable = cfg.PICKUP_PORTABLE_CONTAINERS and IsPortableContainer(normGuid)
 	local isUsefulBarrel = cfg.PICKUP_USEFUL_BARRELS and IsUsefulBarrel and IsUsefulBarrel(normGuid)
+	if cfg.GROUND_ONLY or (cfg.SEARCH_CONTAINERS == false and not (isPortable or isUsefulBarrel)) then
+		return 0
+	end
 	local alreadyProcessed = IsContainerOpened(cg)
 		or IsEmptyMarked(cg)
 		or IsContainerOpened(normGuid)
 		or IsEmptyMarked(normGuid)
-
 	if alreadyProcessed and (isPortable or isUsefulBarrel) then
-		if IsValidPickupItem(normGuid, g, mode, false, cfg) and CollectItem(normGuid, g, mode, false, nil) then
+		if PickupPortableContainer(normGuid, g, mode, cfg) then
 			MarkContainerOpened(normGuid)
 			Log("Collected container/barrel: " .. Short(normGuid) .. " for " .. Short(g))
 			return 1
@@ -9330,24 +9729,22 @@ local function OnContainerOpenedDelayed(cg, opener)
 	end
 	MarkContainerKnown(normGuid)
 
-	local extracted = ExtractFromContainer(normGuid, g, mode, cfg)
-	if extracted == 0 and normGuid ~= cg then
-		extracted = ExtractFromContainer(cg, g, mode, cfg)
+	local extracted, failed = LootContainerContents(normGuid, cg, g, mode, cfg)
+	if failed > 0 then
+		ContainerAttempts[normGuid] = nil
+		EmptyContainers[normGuid] = nil
+		return extracted
 	end
-	if extracted == 0 then
-		local nearby = ExtractNearbyContainer(normGuid, g, mode, cfg)
-		if nearby > 0 then
-			extracted = nearby
+
+	if not isPortable and cfg.PICKUP_PORTABLE_CONTAINERS then
+		local okP, resP = pcall(IsPortableContainer, normGuid)
+		if okP then
+			isPortable = resP
 		end
 	end
 
-	if isPortable then
-		if IsValidPickupItem(normGuid, g, mode, false, cfg) then
-			if CollectItem(normGuid, g, mode, false, nil) then
-				MarkContainerOpened(normGuid)
-				return extracted + 1
-			end
-		end
+	if isPortable and PickupPortableContainer(normGuid, g, mode, cfg) then
+		extracted = extracted + 1
 	end
 
 	if extracted > 0 then
@@ -9848,7 +10245,7 @@ local function SweepLegacyFoodFromUndead(triggerCharGuid)
 			return
 		end
 
-		pcall(RefreshPlayerCache)
+		pcall(RefreshPlayerCache, true)
 		local party = nil
 		if GetPartyMembers then
 			pcall(function()
@@ -10061,7 +10458,7 @@ local function SortPartyInventories(triggerCharGuid, force)
 
 	local totalSorted = 0
 	local okTotal, err = pcall(function()
-		pcall(RefreshPlayerCache)
+		pcall(RefreshPlayerCache, true)
 		local party = nil
 		if GetPartyMembers then
 			pcall(function()

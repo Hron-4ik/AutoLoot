@@ -198,6 +198,73 @@ local function IsItemProxy(e)
 	return true
 end
 
+-- Flower pots are decorative containers in vanilla. Their shared stats entry is
+-- FUR_FlowerPot, and the root templates are named FUR_FlowerPot_* /
+-- FUR_Lizards_Citz_Vase_* / FUR_Incense_Pot_* / FUR_Pot_B. They are intentionally
+-- collected only when portable-container pickup is enabled and are sold as wares.
+local function IsFlowerPotName(sId, tmpl)
+	local combined = tostring(sId or ""):lower() .. " " .. tostring(tmpl or ""):lower()
+	return combined:find("flowerpot", 1, true) ~= nil
+		or combined:find("flower_pot", 1, true) ~= nil
+		or combined:find("plantpot", 1, true) ~= nil
+		or combined:find("plant_pot", 1, true) ~= nil
+		or combined:find("pot_flower", 1, true) ~= nil
+		or combined:find("pot_plant", 1, true) ~= nil
+		or combined:find("lizards_citz_vase", 1, true) ~= nil
+		or combined:find("fur_pot_b", 1, true) ~= nil
+		or (combined:find("flower", 1, true) ~= nil and combined:find("pot", 1, true) ~= nil)
+		or (combined:find("цветочн", 1, true) ~= nil and combined:find("горш", 1, true) ~= nil)
+end
+
+local function IsFlowerPotItem(guid)
+	if not guid or guid == "" then
+		return false
+	end
+	local tmpl = ""
+	pcall(function()
+		tmpl = tostring(Osi.GetTemplate(guid) or "")
+	end)
+	-- The template name is authoritative and does not depend on the item proxy
+	-- exposing StatsId/RootTemplate. Placed pots have been seen with a valid
+	-- template but an incomplete proxy.
+	if IsFlowerPotName("", tmpl) then
+		return true
+	end
+	local it = SafeGetItemEntity(guid)
+	local sId = it and tostring(it.StatsId or "") or ""
+	local rootName = ""
+	if it and it.RootTemplate and it.RootTemplate.Name then
+		rootName = tostring(it.RootTemplate.Name)
+	end
+	local tObj = nil
+	if tmpl ~= "" and Ext.Template and Ext.Template.GetTemplate then
+		pcall(function()
+			tObj = Ext.Template.GetTemplate(tmpl)
+		end)
+	end
+	local extra = ""
+	if tObj then
+		extra = tostring(tObj.Name or "") .. " " .. tostring(tObj.Stats or "")
+	end
+	local disp = ""
+	if it then
+		disp = tostring(it.CustomDisplayName or it.DisplayName or "")
+		if disp ~= "" and Ext.L10N and Ext.L10N.GetTranslatedString then
+			local resolved = nil
+			pcall(function()
+				resolved = Ext.L10N.GetTranslatedString(disp, disp)
+			end)
+			if resolved and resolved ~= "" then
+				disp = tostring(resolved)
+			end
+		end
+	end
+	return IsFlowerPotName(sId, tmpl .. " " .. rootName .. " " .. extra .. " " .. disp)
+end
+
+_G.IsFlowerPotItem = IsFlowerPotItem
+AutoLoot.IsFlowerPotItem = IsFlowerPotItem
+
 local function GetContainerEntity(cg)
 	if not cg or cg == "" then
 		return nil, nil
@@ -666,6 +733,12 @@ local function IsProtectedContainer(guid)
 	if IsBuriedOrDirtMound(guid) then
 		return true
 	end
+	-- Flower pots are in PROTECTED_CONTAINER_KEYWORDS because they are scenery.
+	-- They are explicitly collectable as portable wares, including pots whose
+	-- item proxy does not expose the root CanBePickedUp flag.
+	if IsFlowerPotItem(guid) then
+		return false
+	end
 	if #CONFIG.PROTECTED_CONTAINER_KEYWORDS == 0 then
 		return false
 	end
@@ -678,52 +751,129 @@ local function IsPortableContainer(guid)
 	if not guid or guid == "" then
 		return false
 	end
-	if IsBedrollItem(guid, nil, nil) then
-		return false
-	end
-	if IsCookingPotItem(guid, nil, nil) then
-		return false
+	local tmpl = tostring(Osi.GetTemplate(guid) or ""):lower()
+	-- Flower pots are explicitly portable. Some placed pots are containers whose
+	-- item proxy reports CanBePickedUp=false even though the root template is a
+	-- normal item; do not let that flag hide them from portable pickup.
+	local flowerPot = IsFlowerPotItem(guid) or IsFlowerPotName("", tmpl)
+	if not flowerPot then
+		if IsBedrollItem(guid, nil, nil) then
+			return false
+		end
+		if IsCookingPotItem(guid, nil, nil) then
+			return false
+		end
 	end
 	if IsBuriedOrDirtMound(guid) then
 		return false
 	end
+	local isEquip = false
+	pcall(function()
+		isEquip = (Osi.ItemIsEquipable(guid) == 1)
+	end)
+	if isEquip and not flowerPot then
+		return false
+	end
+
+	local it = SafeGetItemEntity(guid)
+	local dynamicFtj = tmpl:find("donotuse_ftj_cont_", 1, true) ~= nil
+	local knownRoot = flowerPot
+		or dynamicFtj
+		or (CONFIG and CONFIG.PORTABLE_PICKUP_KNOWN_ROOTS and CONFIG.PORTABLE_PICKUP_KNOWN_ROOTS[tmpl] == true)
+	if not knownRoot then
+		knownRoot = (tmpl:find("gyh_seedling", 1, true) ~= nil) or (tmpl:find("seedling_bucket", 1, true) ~= nil)
+	end
+	local explicitName = tmpl:find("cont_", 1, true)
+		or tmpl:find("chest", 1, true)
+		or tmpl:find("crate", 1, true)
+		or tmpl:find("basket", 1, true)
+		or tmpl:find("barrel", 1, true)
+		or tmpl:find("bucket", 1, true)
+		or tmpl:find("flowerpot", 1, true)
+		or tmpl:find("flower_pot", 1, true)
+	local pickFlag = nil
+	local rootPick = nil
+	if it then
+		pcall(function()
+			if it.RootTemplate and it.RootTemplate.CanBePickedUp ~= nil then
+				rootPick = it.RootTemplate.CanBePickedUp
+			elseif it.RootTemplate and it.RootTemplate.Flags and it.RootTemplate.Flags.CanBePickedUp ~= nil then
+				rootPick = it.RootTemplate.Flags.CanBePickedUp
+			end
+			if it.CanBePickedUp ~= nil then
+				pickFlag = it.CanBePickedUp
+			elseif it.Flags and it.Flags.CanBePickedUp ~= nil then
+				pickFlag = it.Flags.CanBePickedUp
+			elseif rootPick ~= nil then
+				pickFlag = rootPick
+			end
+		end)
+	end
+	-- The item proxy can report CanBePickedUp=false for a world container
+	-- even when its root template is pickable. Trust the root flag for
+	-- explicit container names; static props have root flag false/nil.
+	if pickFlag == false and rootPick == true and explicitName then
+		pickFlag = true
+	end
+	if knownRoot then
+		-- Some world containers do not expose CanBePickedUp or their root
+		-- template flags through the item proxy. Known movable root templates
+		-- are authoritative here; static props are not in this table.
+		pickFlag = true
+	end
+	if pickFlag == false then
+		return false
+	end
+	local rules = AutoLoot.ItemRules
+	if rules and rules.IsGardenSeedling then
+		local gsId = it and tostring(it.StatsId or ""):lower() or ""
+		local gRoot = ""
+		if it and it.RootTemplate and it.RootTemplate.Name then
+			gRoot = tostring(it.RootTemplate.Name):lower()
+		end
+		if rules.IsGardenSeedling(gsId, tmpl, gRoot) then
+			local emptyPlot = false
+			if AutoLoot.IsEmptyGardenPlot then
+				local okEmpty, isEmpty = pcall(AutoLoot.IsEmptyGardenPlot, guid)
+				emptyPlot = okEmpty and isEmpty == true
+			end
+			if not emptyPlot then
+				return false
+			end
+			knownRoot = true
+			pickFlag = true
+		end
+	end
+
 	local isCont = false
 	pcall(function()
 		isCont = (Osi.ItemIsContainer(guid) == 1)
 	end)
 	if not isCont then
-		return false
+		local flagCont = false
+		if it then
+			pcall(function()
+				flagCont = (it.IsContainer == true)
+			end)
+		end
+		if not flagCont then
+			-- Osi.ItemIsContainer is unreliable for some world containers.
+			-- Only fall back for explicit container templates that the engine
+			-- marks as pickable; static containers keep CanBePickedUp false/nil
+			-- and must stay in the world.
+			if not ((explicitName or knownRoot) and pickFlag == true) then
+				return false
+			end
+			-- Osi.ItemIsContainer is unreliable for some world containers.
+			-- Pickable bucket props are included deliberately; the equipable
+			-- guard above keeps the bucket-helmet on the normal equipment path.
+		end
 	end
 	if Osi.ItemIsInInventory(guid) == 1 then
 		return false
 	end
 
-	local it = SafeGetItemEntity(guid)
-	local pickFlag = nil
-	if it then
-		pcall(function()
-			if it.CanBePickedUp ~= nil then
-				pickFlag = it.CanBePickedUp
-			elseif it.Flags and it.Flags.CanBePickedUp ~= nil then
-				pickFlag = it.Flags.CanBePickedUp
-			elseif it.RootTemplate and it.RootTemplate.CanBePickedUp ~= nil then
-				pickFlag = it.RootTemplate.CanBePickedUp
-			elseif it.RootTemplate and it.RootTemplate.Flags and it.RootTemplate.Flags.CanBePickedUp ~= nil then
-				pickFlag = it.RootTemplate.Flags.CanBePickedUp
-			end
-		end)
-	end
-	if pickFlag == false then
-		return false
-	end
-
-	local tmpl = tostring(Osi.GetTemplate(guid) or ""):lower()
-	if tmpl:find("bucket", 1, true) then
-		return false
-	end
-
-	local rules = AutoLoot.ItemRules
-	local canPick = (pickFlag == true)
+	local canPick = (pickFlag == true) or knownRoot
 	if not canPick and rules and rules.IsPortableBagName(tmpl) then
 		canPick = true
 	end
@@ -737,7 +887,7 @@ local function IsPortableContainer(guid)
 		return false
 	end
 
-	if MatchesKeywordSet(guid, CONFIG.PORTABLE_PICKUP_BLACKLIST) then
+	if not dynamicFtj and MatchesKeywordSet(guid, CONFIG.PORTABLE_PICKUP_BLACKLIST) then
 		return false
 	end
 	if #CONFIG.PORTABLE_PICKUP_WHITELIST > 0 then
@@ -1394,10 +1544,6 @@ local function IsContainerLike(entityGuid)
 	local sId = (it and tostring(it.StatsId or ""):lower()) or ""
 	local combined = rawTmpl .. " " .. sId
 
-	if rawTmpl:find("fishfactory", 1, true) or rawTmpl:find("fish_bucket", 1, true) then
-		return true
-	end
-
 	local isKnownContainerName = combined:find("cont_", 1, true)
 		or combined:find("chest", 1, true)
 		or combined:find("crate", 1, true)
@@ -1412,8 +1558,6 @@ local function IsContainerLike(entityGuid)
 		or combined:find("pouch", 1, true)
 		or combined:find("purse", 1, true)
 		or combined:find("sack", 1, true)
-		or combined:find("fishfactory", 1, true)
-		or combined:find("bucket", 1, true)
 		or (
 			combined:find("bag", 1, true)
 			and not combined:find("sleeping", 1, true)
@@ -1483,6 +1627,13 @@ local function IsContainerLike(entityGuid)
 	if isEquip then
 		return false
 	end
+	if rawTmpl:find("donotuse_ftj_cont_", 1, true) then
+		return true
+	end
+	local knownRoot = CONFIG and CONFIG.PORTABLE_PICKUP_KNOWN_ROOTS
+	if knownRoot and knownRoot[rawTmpl] then
+		return true
+	end
 	if norm and norm ~= entityGuid then
 		pcall(function()
 			isEquip = (Osi.ItemIsEquipable(norm) == 1)
@@ -1535,15 +1686,19 @@ local function IsContainerLike(entityGuid)
 				or tmplLower:find("pouch", 1, true)
 				or tmplLower:find("purse", 1, true)
 				or tmplLower:find("sack", 1, true)
-				or tmplLower:find("fishfactory", 1, true)
-				or tmplLower:find("bucket", 1, true)
 				or (
 					tmplLower:find("bag", 1, true)
 					and not tmplLower:find("sleeping", 1, true)
 					and not tmplLower:find("bedroll", 1, true)
 				)
 			if not isExplicitCont then
-				return false
+				local actualCont = false
+				pcall(function()
+					actualCont = (Osi.ItemIsContainer(entityGuid) == 1)
+				end)
+				if not actualCont then
+					return false
+				end
 			end
 		end
 	end
@@ -2541,6 +2696,12 @@ local function IsBannedFurniture(guidOrSId, sIdOrTmpl, tmplMaybe)
 	end
 	local sIdL = sIdStr:lower()
 	local tmplL = tmplStr:lower()
+	-- Flower pots are portable wares, not banned furniture. Without this guard
+	-- BANNED_STAT_KEYWORDS' broad "pot" keyword rejected them after the
+	-- portable check had already failed on an incomplete item proxy.
+	if IsFlowerPotName(sIdL, tmplL) then
+		return false
+	end
 	if IsTableware(guid, sIdL, tmplL) then
 		return false
 	end
@@ -3938,6 +4099,11 @@ local function DetermineItemCategory(guid, sIdL, tmplL, cfg)
 		return "questitems"
 	end
 
+	-- 2.05 Flower pots: decorative portable containers sold as wares.
+	if IsFlowerPotName(sIdL, tmplL) or (IsFlowerPotItem and IsFlowerPotItem(guid)) then
+		return "junk"
+	end
+
 	-- 2.1 The Passion of Lucian and Paintings
 	-- USER DIRECTIVE: Картины тоже помечаются как мусор (junk/wares), за исключением The Passion of Lucian!
 	if IsPaintingItem and IsPaintingItem(guid, sIdL, tmplL) then
@@ -4485,7 +4651,12 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg)
 	end
 	local _itPick = SafeGetItemEntity(guid)
 	if _itPick and _itPick.CanBePickedUp == false then
-		return false
+		-- Some world containers report false on the item proxy even though
+		-- their root template is pickable. Let the portable-container check
+		-- decide before rejecting outright.
+		if not IsPortableContainer(guid) then
+			return false
+		end
 	end
 	if IsBuriedOrDirtMound(guid) then
 		return false
@@ -4823,8 +4994,9 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg)
 	end
 
 	local isLootCandidate = isTableware or isFood or isBookOrScroll or isUtility or isEquipment or isMaterialOrClutter
+	local isPortable = cfg.PICKUP_PORTABLE_CONTAINERS and IsPortableContainer(guid)
 
-	if not isFromContainer and not isUsefulBarrel and not isLootCandidate then
+	if not isFromContainer and not isUsefulBarrel and not isLootCandidate and not isPortable then
 		local canPick = true
 		pcall(function()
 			canPick = (item.CanBePickedUp ~= false)
@@ -4838,7 +5010,6 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg)
 		end
 	end
 
-	local isPortable = cfg.PICKUP_PORTABLE_CONTAINERS and IsPortableContainer(guid)
 	if not isFromContainer and isPortable then
 		return true
 	end
@@ -4846,7 +5017,9 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg)
 	-- Ground containers should be searched, NEVER vacuumed into inventory as items
 	-- (unless portable pickup is enabled and it's a portable container, or it's a useful barrel)
 	if not isFromContainer and not isUsefulBarrel and not isPortable and not isTableware then
-		if IsContainerLike(guid) then
+		-- Equipment must never be dropped just because its template name looks
+		-- like a container (for example the FUR_Bucket_A bucket-helmet).
+		if IsContainerLike(guid) and not isEquipment then
 			DebugLog(
 				"cont_ground_" .. guid,
 				string.format("Item %s (%s) skipped: is container (not portable pickup)", Short(guid), tostring(tmpl))
@@ -5088,6 +5261,12 @@ local function IsForbiddenJunkItem(sId, tmpl)
 		return false
 	end
 	if s:match("^DONOTUSE_") or t:match("^DONOTUSE_") then
+		-- Dynamic FTJ containers are real lootable world containers whose
+		-- template names carry a per-instance GUID suffix. Keep the rest of
+		-- the DONOTUSE_ guard intact.
+		if s:match("^DONOTUSE_FTJ_CONT_") or t:match("^DONOTUSE_FTJ_CONT_") then
+			return false
+		end
 		return true
 	end
 	if s:match("^HELPER_") or t:match("^HELPER_") then

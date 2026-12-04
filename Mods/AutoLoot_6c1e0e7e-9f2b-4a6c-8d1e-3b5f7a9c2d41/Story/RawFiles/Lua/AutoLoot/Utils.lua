@@ -377,7 +377,7 @@ end
 _G.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 AutoLoot.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 
-Log("=== v9.80 SCRIPT LOADED ===")
+Log("=== v9.90 SCRIPT LOADED ===")
 FlushLogToFile()
 
 local WorldReady = false
@@ -489,6 +489,9 @@ local function ClearDroppedItems()
 		AutoLoot.DroppedItems,
 		_G.DroppedItems,
 		DroppedItems,
+		AutoLoot.PlayerDropped,
+		_G.PlayerDropped,
+		PlayerDropped,
 		AutoLoot.RecentlyRemovedFromPlayer,
 		_G.RecentlyRemovedFromPlayer,
 		RecentlyRemovedFromPlayer,
@@ -533,10 +536,24 @@ local function MarkDeadGuid(g)
 	DeadGuids[g] = Ext.Utils.MonotonicTime()
 end
 
-local function RefreshPlayerCache()
+local PLAYER_CACHE_TTL_MS = 500
+
+local function RefreshPlayerCache(force)
 	local isReady = IsWorldReady and IsWorldReady()
 	if not isReady then
 		return false
+	end
+
+	-- Routing asks for the party list once per item. Querying the Osiris DBs on
+	-- every call made large containers unnecessarily expensive; a short cache
+	-- is enough for normal play, while explicit party-change paths pass force.
+	local now = Ext.Utils.MonotonicTime()
+	if
+		not force
+		and AutoLoot.CachedPlayers ~= nil
+		and (now - (AutoLoot.LastPlayerCacheRefresh or 0)) < PLAYER_CACHE_TTL_MS
+	then
+		return #AutoLoot.CachedPlayers > 0
 	end
 
 	local list = {}
@@ -603,8 +620,8 @@ local function RefreshPlayerCache()
 		"S_Player_Fane_02a77f1f-872b-49ca-91ab-32098c443beb",
 		"S_Player_Ifan_ad9a3327-4456-42a7-9bf4-7ad60cc9e54f",
 		"S_Player_Lohse_bb932b13-8ebf-4ab4-aac0-83e6924e4295",
-		"S_Player_RedPrince_a26a1efb-cdc8-4cf3-a7b2-b2f9544a4755",
-		"S_Player_Sebille_c8d55eaf-e4eb-466a-8f0d-6a9447b5b2c9",
+		"S_Player_RedPrince_a26a1efb-cdc8-4cf3-a7b2-b2f9544add6f",
+		"S_Player_Sebille_c8d55eaf-e4eb-466a-8f0d-6a9447b5b24c",
 		"S_Player_Beast_f25ca124-a4d2-427b-af62-df66df41a978",
 	}
 	for _, og in ipairs(origins) do
@@ -654,6 +671,7 @@ local function RefreshPlayerCache()
 		end)
 	end
 
+	AutoLoot.LastPlayerCacheRefresh = now
 	AutoLoot.CachedPlayers = list
 	return #list > 0
 end
@@ -996,31 +1014,22 @@ local function NativeItemGet(guidOrNetID)
 end
 
 local function NativeItemOwner(ent, guid)
-	-- Prefer the current container/holder. ItemGetOwner is the last character
-	-- owner and becomes stale when a bag is traded; the refresh must re-add the
-	-- item to the inventory that actually holds it now.
+	-- GetInventoryOwner may return the top-level character, so prefer the
+	-- immediate parent when refreshing an item inside a bag.
 	local owner = nil
-	if ent then
+	if guid then
 		pcall(function()
-			owner = Osi.GetInventoryOwner(ent)
+			owner = Osi.NRD_ItemGetParent(guid)
 		end)
-		if not owner or owner == "" then
-			pcall(function()
-				owner = Osi.ItemGetOwner(ent)
-			end)
-		end
 	end
-	if (not owner or owner == "") and guid then
+	if IsNullGuid(owner) then
 		pcall(function()
-			owner = Osi.GetInventoryOwner(guid)
+			owner = Osi.GetInventoryOwner(guid or ent)
 		end)
-		if not owner or owner == "" then
-			pcall(function()
-				owner = Osi.ItemGetOwner(guid)
-			end)
-		end
 	end
-	return owner
+	if not IsNullGuid(owner) then
+		return owner
+	end
 end
 
 -- Mirrors Epip's native wares implementation:
