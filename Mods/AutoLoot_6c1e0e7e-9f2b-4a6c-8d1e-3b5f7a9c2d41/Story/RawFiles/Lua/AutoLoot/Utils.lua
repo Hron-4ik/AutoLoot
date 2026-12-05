@@ -445,6 +445,7 @@ local function NormalizeGuid(cg)
 end
 
 local function ClearDroppedItems()
+	AutoLoot.DropTrackingGeneration = (AutoLoot.DropTrackingGeneration or 0) + 1
 	local tables = {
 		AutoLoot.DroppedItems,
 		_G.DroppedItems,

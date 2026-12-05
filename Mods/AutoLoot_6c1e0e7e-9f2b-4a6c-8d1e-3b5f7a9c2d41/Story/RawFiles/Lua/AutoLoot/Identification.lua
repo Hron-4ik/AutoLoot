@@ -167,9 +167,9 @@ local function HasMagnifyingGlass(allItems, partyChars)
 
     for _, pg in ipairs(partyChars) do
         local count = 0
-        pcall(function() count = Osi.CharacterGetItemTemplateCount(pg, "32288ce4-3d8d-46b3-a655-598350a96201", 0) end)
+        pcall(function() count = Osi.CharacterGetItemTemplateCount(pg, "32288ce4-3d8d-46b3-a655-598350a96201") end)
         if count and count > 0 then return true end
-        pcall(function() count = Osi.CharacterGetItemTemplateCount(pg, "TOOL_IdentifyingGlass_32288ce4-3d8d-46b3-a655-598350a96201", 0) end)
+        pcall(function() count = Osi.CharacterGetItemTemplateCount(pg, "TOOL_IdentifyingGlass_32288ce4-3d8d-46b3-a655-598350a96201") end)
         if count and count > 0 then return true end
     end
 

@@ -719,7 +719,7 @@ local function DismissJunkMerchant()
 	merchantRevision = merchantRevision + 1
 	local revision = merchantRevision
 	AutoLoot.MerchantIsSummoned = false
-	AutoLoot.MerchantOpeningTrade = false
+	AutoLoot.MerchantTrade = nil
 
 	local m = FindMerchantGuid()
 	if not m or m == "" then
@@ -757,9 +757,13 @@ Ext.Osiris.RegisterListener("DialogStartRequested", 2, "before", function(target
 end)
 
 local lastTradeEndTime = 0
-Ext.Osiris.RegisterListener("TradeEnds", 2, "after", function(arg1, arg2)
+Ext.Osiris.RegisterListener("TradeEnds", 2, "after", function(player, trader)
+	local trade = AutoLoot.MerchantTrade
+	if trade and NormalizeGuid(player) == trade.player and NormalizeGuid(trader) == trade.merchant then
+		AutoLoot.MerchantTrade = nil
+	end
 	local isM = false
-	if IsJunkMerchant(arg1) or IsJunkMerchant(arg2) then
+	if IsJunkMerchant(player) or IsJunkMerchant(trader) then
 		isM = true
 	end
 	if isM then
@@ -768,7 +772,6 @@ Ext.Osiris.RegisterListener("TradeEnds", 2, "after", function(arg1, arg2)
 			lastTradeEndTime = now
 			Log("Junk merchant trade window closed; returning to dialogue")
 		end
-		AutoLoot.MerchantOpeningTrade = false
 	end
 end)
 

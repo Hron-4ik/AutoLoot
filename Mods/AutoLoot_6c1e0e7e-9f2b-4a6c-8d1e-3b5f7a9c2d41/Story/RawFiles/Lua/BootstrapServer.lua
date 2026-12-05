@@ -126,6 +126,15 @@ local function AutoLootIsMovingItem(item)
 	return moving and moving[NormalizeGuid(item) or item] == true
 end
 
+local function ScheduleDropCheck(callback)
+	local generation = AutoLoot.DropTrackingGeneration
+	ScheduleCheck(50, function()
+		if generation == AutoLoot.DropTrackingGeneration then
+			callback()
+		end
+	end)
+end
+
 Ext.Osiris.RegisterListener("ItemRemovedFromCharacter", 2, "after", function(item, char)
 	if not item or item == "" or not char or char == "" then
 		return
@@ -149,14 +158,7 @@ Ext.Osiris.RegisterListener("ItemRemovedFromCharacter", 2, "after", function(ite
 		RecentlyRemovedFromPlayer[norm] = now
 	end
 
-	local normChar = NormalizeGuid(char) or char
-	AutoLoot.LastPartyItemRemoved = AutoLoot.LastPartyItemRemoved or {}
-	AutoLoot.LastPartyItemRemoved[item] = { char = normChar, time = now }
-	if norm and norm ~= item then
-		AutoLoot.LastPartyItemRemoved[norm] = AutoLoot.LastPartyItemRemoved[item]
-	end
-
-	ScheduleCheck(50, function()
+	ScheduleDropCheck(function()
 		local inInv = 1
 		pcall(function()
 			inInv = Osi.ItemIsInInventory(item) or 1
@@ -213,7 +215,7 @@ Ext.Osiris.RegisterListener("ItemDropped", 1, "after", function(item)
 		local tDropped = Ext.Utils.MonotonicTime()
 		-- A transfer to another inventory briefly fires ItemDropped. Settle for
 		-- 50 ms and only blacklist items that really ended up in the world.
-		ScheduleCheck(50, function()
+		ScheduleDropCheck(function()
 			local inInv = 1
 			pcall(function()
 				inInv = Osi.ItemIsInInventory(item) or 1
@@ -250,7 +252,7 @@ Ext.Osiris.RegisterListener("CharacterMovedItem", 2, "after", function(char, ite
 		local wasRemoved = (RecentlyRemovedFromPlayer[item] and (now - RecentlyRemovedFromPlayer[item]) < 5000)
 			or (norm and RecentlyRemovedFromPlayer[norm] and (now - RecentlyRemovedFromPlayer[norm]) < 5000)
 		if wasRemoved then
-			ScheduleCheck(50, function()
+			ScheduleDropCheck(function()
 				local inInv = 1
 				pcall(function()
 					inInv = Osi.ItemIsInInventory(item) or 1
@@ -391,14 +393,10 @@ local function ResetCollectionArm()
 			AutoLoot.MarkedWares[g] = nil
 		end
 	end
-	AutoLoot.MerchantOpeningTrade = nil
+	AutoLoot.MerchantTrade = nil
 	-- Player-dropped items are ignored until the current mode is toggled or a
 	-- fresh save/load starts. A clean ignore list keeps collection predictable.
-	if AutoLoot.PlayerDropped then
-		for g in pairs(AutoLoot.PlayerDropped) do
-			AutoLoot.PlayerDropped[g] = nil
-		end
-	end
+	ClearDroppedItems()
 end
 
 -- Console commands are server-authoritative. A client-side console must not be
@@ -2239,21 +2237,21 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		end)
 		AutoLoot.InFlagSync = false
 		local merchant = AutoLoot.FindMerchantGuid and AutoLoot.FindMerchantGuid()
-		if merchant and AutoLoot.MerchantIsSummoned and Osi.CharacterIsPlayer(char) == 1 then
+		if merchant and AutoLoot.MerchantIsSummoned and not AutoLoot.MerchantTrade
+			and Osi.CharacterIsPlayer(char) == 1
+		then
 			if AutoLoot.RestockMerchantGold then
 				AutoLoot.RestockMerchantGold(merchant)
 			end
-			local attempt = {}
-			AutoLoot.MerchantOpeningTrade = attempt
+			local trade = {
+				player = NormalizeGuid(char) or char,
+				merchant = NormalizeGuid(merchant) or merchant,
+				dialog = instance,
+			}
+			AutoLoot.MerchantTrade = trade
 			local ok, result = pcall(Osi.ActivateTrade, char, merchant, 1, 1, 1)
-			if not ok or result == false then
-				AutoLoot.MerchantOpeningTrade = nil
-			else
-				ScheduleCheck(1000, function()
-					if AutoLoot.MerchantOpeningTrade == attempt then
-						AutoLoot.MerchantOpeningTrade = nil
-					end
-				end)
+			if (not ok or result == false) and AutoLoot.MerchantTrade == trade then
+				AutoLoot.MerchantTrade = nil
 			end
 		end
 		return
@@ -2271,8 +2269,9 @@ end)
 
 Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
 	if dlg == "AutoLoot_MerchantDialog" then
-		if AutoLoot.MerchantOpeningTrade then
-			Log("Merchant dialog ended during trade transition -> keeping merchant active")
+		local trade = AutoLoot.MerchantTrade
+		if trade and (not trade.dialog or trade.dialog == 0 or trade.dialog == instance) then
+			Log("Merchant dialog ended while trade was active -> keeping merchant active")
 			return
 		end
 		Log("Merchant dialog ended -> dismissing junk merchant")
@@ -2319,23 +2318,31 @@ Ext.Events.Tick:Subscribe(function()
 				local any = false
 				if (now - (AutoLoot.LastScanContainer[g] or 0)) >= CONFIG.SCAN_INTERVAL_CONTAINER then
 					parts.containers = true
-					AutoLoot.LastScanContainer[g] = now
 					any = true
 				end
 				if (now - (AutoLoot.LastScanItem[g] or 0)) >= CONFIG.SCAN_INTERVAL_ITEM then
 					parts.items = true
-					AutoLoot.LastScanItem[g] = now
 					any = true
 				end
 				if (now - (AutoLoot.LastScanCorpse[g] or 0)) >= CONFIG.SCAN_INTERVAL_CORPSE then
 					parts.corpses = true
-					AutoLoot.LastScanCorpse[g] = now
 					any = true
 				end
 				if any then
-					local ok, err = pcall(scanFn, g, parts)
+					local ok, accepted = pcall(scanFn, g, parts)
 					if not ok then
-						Log("RunScan(split) error: " .. tostring(err))
+						Log("RunScan(split) error: " .. tostring(accepted))
+					end
+					if not ok or accepted ~= false then
+						if parts.containers then
+							AutoLoot.LastScanContainer[g] = now
+						end
+						if parts.items then
+							AutoLoot.LastScanItem[g] = now
+						end
+						if parts.corpses then
+							AutoLoot.LastScanCorpse[g] = now
+						end
 					end
 				end
 			else
@@ -2424,7 +2431,6 @@ Ext.Events.Tick:Subscribe(function()
 	end
 	pruneTimed(AutoLoot.LastBookReadTime, 3600000)
 	pruneTimed(RecentlyRemovedFromPlayer, 10000)
-	pruneTimed(LastPartyItemRemoved, 10000)
 	if AutoLoot.UnlockedContainers then
 		for k in pairs(AutoLoot.UnlockedContainers) do
 			AutoLoot.UnlockedContainers[k] = nil
@@ -3067,37 +3073,28 @@ Ext.Events.SessionLoaded:Subscribe(function()
 	end)
 end)
 
--- Prevent / remove encumbrance status for characters who have individual weight boost enabled
--- These listeners are global in Osiris: without a party check they also fire
--- for NPCs. GetPlayerConfig would lazily create a per-NPC settings entry with
--- the default weight boost, and the status would be removed from that NPC.
-Ext.Osiris.RegisterListener("CharacterStatusAttempt", 5, "before", function(target, status, _, _, _)
-	if status == "ENCUMBERED" or status == "OVERENCUMBERED" then
-		if not (IsPlayerOrPartyMember and IsPlayerOrPartyMember(target)) then
-			return
-		end
-		local cfg = GetPlayerConfig(target, false)
-		if cfg and (cfg.CARRY_WEIGHT_BOOST or 0) > 0 then
-			pcall(function()
-				Osi.CharacterRemoveStatus(target, status)
-			end)
-		end
+-- Remove obsolete encumbrance only after confirming the player still fits
+-- under the active capacity. Unknown weights and genuine overload stay intact.
+local function ClearObsoleteEncumbrance(target, status)
+	if status ~= "ENCUMBERED" and status ~= "OVERENCUMBERED" then
+		return
 	end
-end)
-
-Ext.Osiris.RegisterListener("CharacterStatusApplied", 4, "after", function(target, status, _, _)
-	if status == "ENCUMBERED" or status == "OVERENCUMBERED" then
-		if not (IsPlayerOrPartyMember and IsPlayerOrPartyMember(target)) then
-			return
-		end
-		local cfg = GetPlayerConfig(target, false)
-		if cfg and (cfg.CARRY_WEIGHT_BOOST or 0) > 0 then
-			pcall(function()
-				Osi.CharacterRemoveStatus(target, status)
-			end)
-		end
+	if not IsPlayerOrPartyMember(target, true) then
+		return
 	end
-end)
+	local cfg = GetPlayerConfig(target, false)
+	if not cfg or (cfg.CARRY_WEIGHT_BOOST or 0) <= 0 then
+		return
+	end
+	AutoLoot.InvalidateCarriedWeight()
+	local carried = AutoLoot.GetCarriedWeight(target)
+	local capacity = AutoLoot.GetCarryCapacity(target)
+	if carried and capacity and carried <= capacity then
+		pcall(Osi.RemoveStatus, target, status)
+	end
+end
+Ext.Osiris.RegisterListener("CharacterStatusAttempt", 3, "before", ClearObsoleteEncumbrance)
+Ext.Osiris.RegisterListener("CharacterStatusApplied", 3, "after", ClearObsoleteEncumbrance)
 
 Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
 	SetWorldReady(false)

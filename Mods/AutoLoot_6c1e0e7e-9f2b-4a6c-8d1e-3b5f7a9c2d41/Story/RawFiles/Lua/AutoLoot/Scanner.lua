@@ -329,6 +329,10 @@ function RunScan(charGuid, parts)
 		scanWork[charGuid] = nil
 	end
 	if ctx then
+		-- The scheduler can retry this requested pass after the existing queue drains.
+		if parts then
+			return false
+		end
 		DrainScanWork(ctx, px, py, pz)
 		return
 	end
@@ -559,6 +563,7 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 			return
 		end
 		local curCfg = GetPlayerConfig(targetPlayer)
+		local collectCorpses = curCfg.PROCESS_CORPSES and not curCfg.GROUND_ONLY
 
 		-- 1. Process specific reward objects
 		for g, _ in pairs(targets) do
@@ -569,7 +574,9 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 						isDead = (Osi.CharacterIsDead(g) == 1)
 					end)
 					if isDead then
-						ExtractFromCharacter(g, targetPlayer, curMode, curCfg)
+						if collectCorpses and not IsPlayerOrPartyMember(g, true) then
+							ExtractFromCharacter(g, targetPlayer, curMode, curCfg)
+						end
 					else
 						local isCont = IsContainerLike(g)
 						if isCont then
@@ -618,7 +625,10 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 				end
 			end
 
-			local okCh, nearbyChars = pcall(Ext.Entity.GetCharacterGuidsAroundPosition, mx, my, mz, 2.5)
+			local okCh, nearbyChars
+			if collectCorpses then
+				okCh, nearbyChars = pcall(Ext.Entity.GetCharacterGuidsAroundPosition, mx, my, mz, 2.5)
+			end
 			if okCh and nearbyChars then
 				for _, cg in pairs(nearbyChars) do
 					if not targets[cg] and not IsPlayerOrPartyMember(cg) then

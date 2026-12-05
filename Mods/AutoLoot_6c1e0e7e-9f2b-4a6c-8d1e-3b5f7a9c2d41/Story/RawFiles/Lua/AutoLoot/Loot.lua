@@ -5286,14 +5286,14 @@ local function GetCarriedWeight(charGuid)
 		return cached.g
 	end
 
-	local contents, confirmedEmpty
+	local contents, confirmedEmpty, confirmedSnapshot
 	pcall(function()
 		local getter = AutoLoot.GetContainerContents or _G.GetContainerContents
 		if getter then
-			contents, confirmedEmpty = getter(charGuid, true, true)
+			contents, confirmedEmpty, confirmedSnapshot = getter(charGuid, true, true)
 		end
 	end)
-	if type(contents) ~= "table" or (#contents == 0 and not confirmedEmpty) then
+	if type(contents) ~= "table" or not (confirmedSnapshot or confirmedEmpty) then
 		overloadCharWeights[norm] = { t = now, g = nil }
 		return nil
 	end
@@ -5304,6 +5304,7 @@ local function GetCarriedWeight(charGuid)
 	-- OVERLOAD_BAG_DEPTH levels with a visited set so a container loop can never
 	-- spiral, and count every container's own weight exactly once.
 	local visited = {}
+	local incomplete = false
 	local function addWeight(guid, depth)
 		if not guid or guid == "" then
 			return
@@ -5331,9 +5332,6 @@ local function GetCarriedWeight(charGuid)
 			total = total + unit * amt
 			counted = counted + 1
 		end
-		if (depth or 1) >= OVERLOAD_BAG_DEPTH then
-			return
-		end
 		local isCont = false
 		pcall(function()
 			isCont = (Osi.ItemIsContainer(guid) == 1)
@@ -5341,22 +5339,31 @@ local function GetCarriedWeight(charGuid)
 		if not isCont then
 			return
 		end
-		local nested = nil
+		local nested, empty, confirmed
 		pcall(function()
 			local getter = AutoLoot.GetContainerContents or _G.GetContainerContents
 			if getter then
-				nested = getter(guid, false, true)
+				nested, empty, confirmed = getter(guid, false, true)
 			end
 		end)
-		if type(nested) == "table" then
-			for _, ng in ipairs(nested) do
-				addWeight(ng, (depth or 1) + 1)
-			end
+		if type(nested) ~= "table" or not (confirmed or empty)
+			or (depth >= OVERLOAD_BAG_DEPTH and #nested > 0)
+		then
+			incomplete = true
+			return
+		end
+		for _, ng in ipairs(nested) do
+			addWeight(ng, depth + 1)
 		end
 	end
 
 	for _, guid in ipairs(contents) do
 		addWeight(guid, 1)
+	end
+
+	if incomplete then
+		overloadCharWeights[norm] = { t = now, g = nil }
+		return nil
 	end
 
 	-- Apply our own not-yet-visible transfers before the empty/unknown early
@@ -5422,6 +5429,7 @@ end
 local function ItemInclusiveWeight(itemGuid, rootWeight)
 	local total = rootWeight
 	local visited = {}
+	local incomplete = false
 	local function walk(guid, depth)
 		if not guid or guid == "" then
 			return
@@ -5442,9 +5450,6 @@ local function ItemInclusiveWeight(itemGuid, rootWeight)
 			end)
 			total = total + unit * amt
 		end
-		if depth >= OVERLOAD_BAG_DEPTH then
-			return
-		end
 		local isCont = false
 		pcall(function()
 			isCont = (Osi.ItemIsContainer(guid) == 1)
@@ -5452,21 +5457,27 @@ local function ItemInclusiveWeight(itemGuid, rootWeight)
 		if not isCont then
 			return
 		end
-		local nested = nil
+		local nested, empty, confirmed
 		pcall(function()
 			local getter = AutoLoot.GetContainerContents or _G.GetContainerContents
 			if getter then
-				nested = getter(guid, false, true)
+				nested, empty, confirmed = getter(guid, false, true)
 			end
 		end)
-		if type(nested) == "table" then
-			for _, ng in ipairs(nested) do
-				walk(ng, depth + 1)
-			end
+		if type(nested) ~= "table" or not (confirmed or empty)
+			or (depth >= OVERLOAD_BAG_DEPTH and #nested > 0)
+		then
+			incomplete = true
+			return
+		end
+		for _, ng in ipairs(nested) do
+			walk(ng, depth + 1)
 		end
 	end
 	walk(itemGuid, 1)
-	return total
+	if not incomplete then
+		return total
+	end
 end
 
 -- Records weight the mod just moved into a character inventory. The capacity
@@ -5482,6 +5493,9 @@ local function NoteMovedWeight(charGuid, itemGuid, amount)
 		amount = 1
 	end
 	local grams = ItemInclusiveWeight(itemGuid, (GetItemUnitWeight(itemGuid) or 10000) * amount)
+	if not grams then
+		return
+	end
 	local state = overloadMoved[norm]
 	if not state then
 		local base = overloadLastTotal[norm]
@@ -5553,6 +5567,10 @@ local function CanCharacterCarryItem(charGuid, itemGuid, amount)
 	end
 
 	local weight = ItemInclusiveWeight(itemGuid, unit * amount)
+	if not weight then
+		info.fits = false
+		return false, info
+	end
 	info.weight = weight
 	info.carried = carried
 	info.capacity = capacity
@@ -6384,103 +6402,57 @@ local function MarkItemPickedUp(itemGuid)
 end
 
 local function SafeTransferItem(itemGuid, targetGuid, amount)
-	if not itemGuid or not targetGuid or targetGuid == "" or tostring(targetGuid):lower() == "s_player" then
+	if IsNullGuid(itemGuid) or IsNullGuid(targetGuid) or tostring(targetGuid):lower() == "s_player" then
 		return false
 	end
-	amount = amount or 1
-	if amount <= 0 then
-		amount = 1
-	end
-
+	amount = math.max(1, amount or 1)
 	local normItem = NormalizeGuid(itemGuid) or itemGuid
 	local normTarget = NormalizeGuid(targetGuid) or targetGuid
-
-	local currentOwner = nil
-	pcall(function()
-		currentOwner = Osi.GetInventoryOwner(normItem) or Osi.GetInventoryOwner(itemGuid)
-	end)
-	if
-		currentOwner
-		and (currentOwner == normTarget or currentOwner == targetGuid or (NormalizeGuid(currentOwner) == normTarget))
-	then
+	local ownerOk, owner = pcall(Osi.GetInventoryOwner, normItem)
+	if ownerOk and not IsNullGuid(owner) and NormalizeGuid(owner) == normTarget then
 		return false
 	end
-
-	local ok = AutoLoot.RunItemInventoryMove(normItem, function()
-		Osi.ItemToInventory(normItem, normTarget, amount, 0, 0)
-	end)
-	if not ok then
-		ok = AutoLoot.RunItemInventoryMove(normItem, function()
-			Osi.ItemToInventory(itemGuid, targetGuid, amount, 0, 0)
-		end)
-	end
-	if not ok then
-		ok = AutoLoot.RunItemInventoryMove(normItem, function()
-			Osi.ItemToInventory(normItem, normTarget, amount)
-		end)
-	end
-	if not ok then
-		ok = AutoLoot.RunItemInventoryMove(normItem, function()
-			Osi.ItemToInventory(normItem, normTarget)
-		end)
-	end
-
-	-- A successful pcall only means Osiris did not raise: a full inventory can
-	-- make ItemToInventory a silent no-op. Verify placement before reporting
-	-- success. Character targets use ItemIsInCharacterInventory when the
-	-- binding exists, then the inventory owner (accepting a bag owned by the
-	-- target). Container targets keep the legacy behaviour; CollectItem
-	-- verifies the bag contents before treating the move as collected.
-	if ok then
-		local isTargetContainer = false
-		pcall(function()
-			isTargetContainer = (Osi.ItemIsContainer(normTarget) == 1)
-		end)
-		if not isTargetContainer then
-			local inChar = nil
-			pcall(function()
-				if Osi.ItemIsInCharacterInventory then
-					local v = Osi.ItemIsInCharacterInventory(normItem, normTarget)
-					if v ~= nil then
-						inChar = (v == 1)
-					end
-				end
-			end)
-			if inChar == nil then
-				local placed = nil
-				pcall(function()
-					placed = Osi.GetInventoryOwner(normItem) or Osi.GetInventoryOwner(itemGuid)
-				end)
-				if placed and placed ~= "" then
-					local placedNorm = NormalizeGuid(placed) or placed
-					local targetNorm = NormalizeGuid(normTarget) or normTarget
-					local matches = (string.lower(placedNorm) == string.lower(targetNorm))
-						or (string.lower(placed) == string.lower(targetGuid))
-					if not matches then
-						-- The item may have gone into a bag owned by the target.
-						local bagOwner = nil
-						pcall(function()
-							bagOwner = Osi.GetInventoryOwner(placedNorm)
-						end)
-						if bagOwner and bagOwner ~= "" then
-							local bagNorm = NormalizeGuid(bagOwner) or bagOwner
-							matches = (string.lower(bagNorm) == string.lower(targetNorm))
-								or (string.lower(bagOwner) == string.lower(targetGuid))
-						end
-					end
-					inChar = matches
-				end
+	local existed, before = pcall(Osi.ObjectExists, normItem)
+	local containerOk, container = pcall(Osi.ItemIsContainer, normTarget)
+	local targetIsBag = containerOk and container == 1
+	local function VerifyMove()
+		if targetIsBag then
+			if ItemInContainer(normTarget, normItem, false, true) then
+				return true, false
 			end
-			if inChar == false then
-				ok = false
+		else
+			local checked, inInventory = pcall(Osi.ItemIsInCharacterInventory, normItem, normTarget)
+			if checked and (inInventory == 1 or inInventory == true) then
+				return true, false
+			end
+			local read, placed = pcall(Osi.GetInventoryOwner, normItem)
+			if read and not IsNullGuid(placed) and NormalizeGuid(placed) == normTarget then
+				return true, false
 			end
 		end
+		-- A stack can lose its GUID when the engine merges it into the destination.
+		-- Only infer a merge after a synchronous call on a previously visible item.
+		if existed and before == 1 then
+			local checked, after = pcall(Osi.ObjectExists, normItem)
+			if checked and after == 0 then
+				return true, true
+			end
+		end
+		return false
 	end
-
-	if ok then
+	local ok, result = AutoLoot.RunItemInventoryMove(normItem, function()
+		return Osi.ItemToInventory(normItem, normTarget, amount, 0, 0)
+	end)
+	if not ok and (itemGuid ~= normItem or targetGuid ~= normTarget) and not VerifyMove() then
+		ok, result = AutoLoot.RunItemInventoryMove(normItem, function()
+			return Osi.ItemToInventory(itemGuid, targetGuid, amount, 0, 0)
+		end)
+	end
+	local moved, merged = VerifyMove()
+	if moved or (ok and result ~= false) then
 		InvalidateCarriedWeight()
 	end
-	return ok
+	return moved, merged
 end
 
 -- Items that must never be moved by the automatic wares pipeline. Story and
@@ -6676,7 +6648,6 @@ local function ClearItemWaresState(itemGuid, reason, flagsOnly)
 
 	if AutoLoot.MarkedWares then
 		AutoLoot.MarkedWares[norm] = nil
-		AutoLoot.MarkedWares[itemGuid] = nil
 	end
 
 	local ent = SafeGetItemEntity(norm)
@@ -6776,7 +6747,7 @@ local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
 		-- it simply stays on its owner. Story/quest books are unmarked so they
 		-- return to the normal inventory instead of the "For Sale" category.
 		if protectReason ~= "equipment" then
-			local marked = (AutoLoot.MarkedWares and (AutoLoot.MarkedWares[norm] or AutoLoot.MarkedWares[itemGuid]))
+			local marked = (AutoLoot.MarkedWares and AutoLoot.MarkedWares[norm])
 				or (AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(norm))
 			if marked then
 				ClearItemWaresState(norm, protectReason)
@@ -6787,7 +6758,7 @@ local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
 	-- Server-side authority: only items that carry an actual wares mark may be
 	-- moved. The client flag alone is not trusted; callers that accept a client
 	-- request mark the item first via MarkItemAsWares.
-	local marked = (AutoLoot.MarkedWares and (AutoLoot.MarkedWares[norm] or AutoLoot.MarkedWares[itemGuid]))
+	local marked = (AutoLoot.MarkedWares and AutoLoot.MarkedWares[norm])
 		or (AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(norm))
 	if not marked then
 		Log("[AutoLoot] Wares transfer skipped (not marked): " .. Short(norm))
@@ -6859,13 +6830,17 @@ local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
 		end
 	end
 
-	local moved = targetBag and SafeTransferItem(norm, targetBag, amt)
-		and (ItemInContainer(targetBag, norm, false) or ResolveWaresOwner(norm) == normTreasurer)
+	local moved, merged
+	if targetBag then
+		moved, merged = SafeTransferItem(norm, targetBag, amt)
+	end
 	if not moved then
-		moved = SafeTransferItem(norm, normTreasurer, amt)
+		moved, merged = SafeTransferItem(norm, normTreasurer, amt)
 	end
 	if moved then
-		NoteMovedWeight(normTreasurer, norm, amt)
+		if not merged then
+			NoteMovedWeight(normTreasurer, norm, amt)
+		end
 		Log(
 			string.format("[AutoLoot] Wares transferred to party trader %s: item %s", Short(normTreasurer), Short(norm))
 		)
@@ -6929,7 +6904,7 @@ local function IsItemMarkedAsWares(itemGuid)
 		return false
 	end
 	local norm = NormalizeGuid(itemGuid) or itemGuid
-	if AutoLoot.MarkedWares and (AutoLoot.MarkedWares[norm] or AutoLoot.MarkedWares[itemGuid]) then
+	if AutoLoot.MarkedWares and AutoLoot.MarkedWares[norm] then
 		return true
 	end
 	local itEnt = SafeGetItemEntity(norm)
@@ -7010,7 +6985,6 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 
 	AutoLoot.MarkedWares = AutoLoot.MarkedWares or {}
 	AutoLoot.MarkedWares[norm] = true
-	AutoLoot.MarkedWares[itemGuid] = true
 
 	if AutoLoot.ManualPlayerItems then
 		AutoLoot.ManualPlayerItems[norm] = nil
@@ -7326,44 +7300,24 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 			amount = 1
 		end
 
-		local save = AutoLoot.GetSaveState()
-		local ledger = save.CreditedGold or {}
-		save.CreditedGold = ledger
+		-- Old builds could leave a paid stack behind after an interrupted removal.
+		local ledger = AutoLoot.GetSaveState().CreditedGold
 		local key = norm or itemGuid
-		local collected = false
-		if not ledger[key] then
-			local okBefore, goldBefore = pcall(Osi.CharacterGetGold, treasurer)
-			if not okBefore or type(goldBefore) ~= "number" then
-				return false
-			end
-			SafeTransferItem(itemGuid, treasurer, amount)
-			local okAfter, goldAfter = pcall(Osi.CharacterGetGold, treasurer)
-			if not okAfter or type(goldAfter) ~= "number" then
-				return false
-			end
-			if goldAfter > goldBefore then
-				amount = goldAfter - goldBefore
-				collected = true
-				Log(string.format("Gold collected via ItemToInventory: %d coins for %s", amount, Short(treasurer)))
-			elseif Osi.ObjectExists(itemGuid) == 1 and Osi.ItemIsDestroyed(itemGuid) == 0
-				and AddGoldToCharacter(treasurer, amount)
-			then
-				ledger[key] = amount
-			end
-		end
-
-		if ledger[key] then
-			-- The balance is already credited. Retry only removal until the
-			-- engine confirms the original item is gone.
+		local collected
+		if ledger and ledger[key] then
 			amount = ledger[key]
 			pcall(Osi.ItemRemove, itemGuid)
-			local ok, gone = pcall(function()
+			local checked, gone = pcall(function()
 				return Osi.ObjectExists(itemGuid) == 0 or Osi.ItemIsDestroyed(itemGuid) == 1
 			end)
-			if ok and gone then
+			if checked and gone then
 				ledger[key] = nil
 				collected = true
 			end
+		else
+			-- Move the original stack. Never mint a second stack when the
+			-- inventory or balance cannot yet confirm what happened.
+			collected = SafeTransferItem(itemGuid, treasurer, amount)
 		end
 
 		if collected then
@@ -7396,29 +7350,7 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		return true
 	end
 
-	local containerIsChar = false
-	if isFromContainer and containerGuid then
-		local isCont = false
-		pcall(function()
-			isCont = (Osi.ItemIsContainer(containerGuid) == 1)
-		end)
-		if isCont then
-			containerIsChar = false
-		else
-			local isDead = false
-			pcall(function()
-				isDead = (Osi.CharacterIsDead(containerGuid) == 1)
-			end)
-			containerIsChar = isDead
-		end
-	end
-
-	local beforeInCont = false
-	if isFromContainer and containerGuid then
-		beforeInCont = ItemInContainer(containerGuid, itemGuid, containerIsChar)
-	end
-
-	-- Smart routing: wares/junk go to party treasurer if available, otherwise stay with looter
+	-- Smart routing: wares/junk go to the party treasurer when available.
 	local sIdLower = sId:lower()
 	local tmplLower = tostring(tmpl or ""):lower()
 	local cfg = GetPlayerConfig(charGuid)
@@ -7741,7 +7673,6 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	end
 
 	local movedToBag = false
-	local okMove = false
 
 	-- A party bag may belong to a different member than the routed recipient.
 	-- The inventory weight belongs to the bag owner, so do not accept the move
@@ -7766,111 +7697,23 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		end
 	end
 
-	-- 1. If a matching category bag was found, transfer directly into that bag!
-	if targetBag and targetBag ~= "" and targetBag ~= recipientChar then
-		if SafeTransferItem(itemGuid, targetBag, amount) then
-			-- Verify the bag really contains the item; a full bag can reject
-			-- the move without raising an Osiris error. The owner check covers
-			-- containers whose contents list is not refreshed synchronously.
-			local inBag = ItemInContainer(targetBag, itemGuid)
-			if not inBag then
-				local bagOwnerOfItem = nil
-				pcall(function()
-					bagOwnerOfItem = Osi.GetInventoryOwner(itemGuid)
-				end)
-				if bagOwnerOfItem and bagOwnerOfItem ~= "" then
-					inBag = (
-						(NormalizeGuid(bagOwnerOfItem) or bagOwnerOfItem)
-						== (NormalizeGuid(targetBag) or targetBag)
-					)
-				end
-			end
-			if inBag then
-				movedToBag = true
-				okMove = true
-				Log(
-					string.format(
-						"[AutoLoot] Bag sorting: successfully placed item %s -> bag %s (cat: %s)",
-						Short(itemGuid),
-						Short(targetBag),
-						tostring(cat)
-					)
-				)
-			else
-				Log(
-					string.format(
-						"[AutoLoot][OVERLOAD] bag %s did not accept item %s; falling back to character",
-						Short(targetBag),
-						Short(itemGuid)
-					)
-				)
-			end
-		else
-			Log(
-				string.format(
-					"[AutoLoot] Bag sorting: direct to bag %s failed, falling back to character inventory",
-					Short(targetBag)
-				)
-			)
-		end
+	-- SafeTransferItem verifies the destination or a consumed stack for both paths.
+	local collected, destroyed
+	if targetBag and targetBag ~= recipientChar then
+		collected, destroyed = SafeTransferItem(itemGuid, targetBag, amount)
+		movedToBag = collected == true
 	end
-
-	-- 2. Fallback to recipient character's root inventory if no bag or if bag transfer didn't succeed
-	if not okMove then
-		okMove = SafeTransferItem(itemGuid, recipientChar, amount)
+	if not collected then
+		collected, destroyed = SafeTransferItem(itemGuid, recipientChar, amount)
 	end
 	item = nil
 
-	local function VerifyCollectionState()
-		local afterInCont = false
-		local afterInInv = 0
-		local wasDestroyed = false
-		if isFromContainer and containerGuid then
-			afterInCont = ItemInContainer(containerGuid, itemGuid, containerIsChar)
-		else
-			afterInInv = Osi.ItemIsInInventory(itemGuid) or 0
-		end
-		pcall(function()
-			wasDestroyed = (Osi.ItemIsDestroyed(itemGuid) == 1)
-		end)
-		if not wasDestroyed then
-			pcall(function()
-				if Osi.ObjectExists(itemGuid) == 0 then
-					wasDestroyed = true
-				end
-			end)
-		end
-
-		local ok
-		if isFromContainer and containerGuid then
-			ok = (beforeInCont and not afterInCont) or (afterInInv == 1) or wasDestroyed
-		else
-			ok = (afterInInv == 1) or wasDestroyed
-		end
-		return ok, wasDestroyed
-	end
-
-	local collected, destroyed = VerifyCollectionState()
-	if not collected and movedToBag then
-		-- SafeTransferItem already verified owner/inventory for this move, and
-		-- the bag contained the item right after it.
-		collected = true
-	end
-
-	-- The routed recipient refused the move (full inventory or a rejected
-	-- transfer). Ask the rest of the party, excluding the already-tried
-	-- recipients, and retry directly into a character inventory. The item stays
-	-- where it was unless one of these transfers really succeeds. A transfer
-	-- that reported success but is not visible yet is left to the next scan
-	-- instead of being bounced between characters.
 	if not collected and not destroyed then
 		Log(
 			string.format(
-				"[AutoLoot][TRANSFER] verify failed item=%s recipient=%s okMove=%s movedToBag=%s",
+				"[AutoLoot][TRANSFER] verify failed item=%s recipient=%s",
 				Short(itemGuid),
-				Short(recipientChar),
-				tostring(okMove),
-				tostring(movedToBag)
+				Short(recipientChar)
 			),
 			true
 		)
@@ -7907,19 +7750,11 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 				),
 				true
 			)
-			if SafeTransferItem(itemGuid, candidate, amount) then
+			local moved, merged = SafeTransferItem(itemGuid, candidate, amount)
+			if moved then
 				recipientChar = candidate
-				collected, destroyed = VerifyCollectionState()
-				if not collected then
-					-- SafeTransferItem verified the new owner (including a bag
-					-- owned by the candidate), while ItemIsInInventory may not
-					-- report bag contents synchronously. Trust the verified
-					-- move instead of bouncing the item to another character.
-					collected = true
-				end
-				if collected then
-					break
-				end
+				collected, destroyed = true, merged
+				break
 			end
 		end
 	end
@@ -8026,10 +7861,9 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		DebugLog(
 			"fail_collect_" .. itemGuid,
 			string.format(
-				"Item %s (%s) transfer failed (initial move accepted=%s)",
+				"Item %s (%s) transfer failed",
 				Short(itemGuid),
-				tostring(tmpl or ""),
-				tostring(okMove)
+				tostring(tmpl or "")
 			)
 		)
 	end
@@ -8817,6 +8651,19 @@ local function ExtractFromContainer(cg, g, mode, cfg)
 	return count, confirmed and failed or math.max(failed, 1)
 end
 
+local function IsWithinLootRadius(guid, charGuid, cfg, allowPortableMargin)
+	local ok, x, y, z = pcall(Osi.GetPosition, guid)
+	local playerOk, px, py, pz = pcall(Osi.GetPosition, charGuid)
+	if not ok or not playerOk or not x or not y or not z or not px or not py or not pz then
+		return false
+	end
+	local radius = cfg.RADIUS
+	if allowPortableMargin and cfg.PICKUP_PORTABLE_CONTAINERS and IsPortableContainer(guid) then
+		radius = radius + (CONFIG.NEARBY_CONTAINER_RADIUS or 4.0)
+	end
+	return (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 <= radius ^ 2
+end
+
 local function ExtractNearbyContainer(cg, g, mode, cfg)
 	if IsProtectedContainer(cg) then
 		return 0
@@ -8856,7 +8703,7 @@ local function ExtractNearbyContainer(cg, g, mode, cfg)
 	end
 	local count = 0
 	for _, gi in pairs(items) do
-		if gi ~= cg then
+		if gi ~= cg and IsWithinLootRadius(gi, g, cfg, false) then
 			if IsValidPickupItem(gi, g, mode, false, cfg) then
 				if CollectItem(gi, g, mode, false, nil) then
 					count = count + 1
@@ -9174,6 +9021,11 @@ GenerateFullTreasure = function(guid, charGuid)
 	return genCount > 0 or afterCount > beforeCount
 end
 
+local function HasConfirmedEmptyContents(guid)
+	local _, empty = GetContainerContents(guid, false, true)
+	return empty == true
+end
+
 local function LootContainerContents(guid, originalGuid, picker, mode, cfg)
 	local count, failed = ExtractFromContainer(guid, picker, mode, cfg)
 	if count == 0 and failed == 0 and guid ~= originalGuid then
@@ -9189,11 +9041,11 @@ local function RemoveConvertedPot(guid)
 	local ok, exists = pcall(function()
 		return Osi.ObjectExists(guid)
 	end)
-	if ok and exists == 0 then
-		return true
-	end
-	if not (ok and exists == 1) then
-		return false
+	local wasVisible = ok and exists == 1
+	if not wasVisible and not SafeGetItemEntity(guid) then
+		-- Absence from the current level does not prove the copy was deleted.
+		local checked, destroyed = pcall(Osi.ItemIsDestroyed, guid)
+		return checked and destroyed == 1
 	end
 	local _, confirmedEmpty = GetContainerContents(guid, false, true)
 	if not confirmedEmpty then
@@ -9202,10 +9054,11 @@ local function RemoveConvertedPot(guid)
 	pcall(function()
 		Osi.ItemRemove(guid)
 	end)
-	ok, exists = pcall(function()
-		return Osi.ObjectExists(guid)
-	end)
-	return ok and exists == 0
+	ok, exists = pcall(Osi.ObjectExists, guid)
+	if not ok then
+		return false, true
+	end
+	return exists == 0 and (wasVisible or not SafeGetItemEntity(guid))
 end
 
 local function PickupPortableContainer(guid, picker, mode, cfg)
@@ -9261,15 +9114,18 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 	end
 	rollbacks[key] = spawned
 	SafeTransferItem(spawned, recipient, 1)
-	if
-		ResolveWaresOwner(spawned) == NormalizeGuid(recipient)
-		and Osi.ItemIsInInventory(guid) == 0
-		and RemoveConvertedPot(guid)
-	then
-		rollbacks[key] = nil
-		NoteMovedWeight(recipient, spawned, 1)
-		pcall(MarkItemAsWares, spawned, recipient)
-		return true
+	if ResolveWaresOwner(spawned) == NormalizeGuid(recipient) and Osi.ItemIsInInventory(guid) == 0 then
+		local removed, uncertain = RemoveConvertedPot(guid)
+		if removed then
+			rollbacks[key] = nil
+			NoteMovedWeight(recipient, spawned, 1)
+			pcall(MarkItemAsWares, spawned, recipient)
+			return true
+		end
+		if uncertain then
+			-- The original may already have been removed. Keep the copy.
+			return false
+		end
 	end
 	if RemoveConvertedPot(spawned) then
 		rollbacks[key] = nil
@@ -9278,19 +9134,6 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 	end
 	InvalidateCarriedWeight()
 	return false
-end
-
-local function IsContainerWithinLootRadius(guid, charGuid, cfg)
-	local ok, x, y, z = pcall(Osi.GetPosition, guid)
-	local playerOk, px, py, pz = pcall(Osi.GetPosition, charGuid)
-	if not ok or not playerOk or not x or not y or not z or not px or not py or not pz then
-		return false
-	end
-	local radius = cfg.RADIUS
-	if cfg.PICKUP_PORTABLE_CONTAINERS and IsPortableContainer(guid) then
-		radius = radius + (CONFIG.NEARBY_CONTAINER_RADIUS or 4.0)
-	end
-	return (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 <= radius ^ 2
 end
 
 local function ProcessContainer(guid, charGuid, mode, cfg)
@@ -9431,7 +9274,7 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 				end
 				local currentCfg = GetPlayerConfig(charGuid)
 				if currentCfg.GROUND_ONLY or currentCfg.SEARCH_CONTAINERS == false
-					or not IsContainerWithinLootRadius(workGuid, charGuid, currentCfg)
+					or not IsWithinLootRadius(workGuid, charGuid, currentCfg, true)
 				then
 					return
 				end
@@ -9440,7 +9283,7 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 					ContainerAttempts[workGuid] = nil
 					EmptyContainers[workGuid] = nil
 				end
-				if late > 0 and lateFailed == 0 then
+				if late > 0 and lateFailed == 0 and HasConfirmedEmptyContents(workGuid) then
 					MarkContainerOpened(workGuid)
 				end
 			end)
@@ -9456,14 +9299,15 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 		end
 	end
 
-	local pickedUp = isPortable and PickupPortableContainer(workGuid, charGuid, mode, cfg)
-	if extracted > 0 or pickedUp then
+	local empty = HasConfirmedEmptyContents(workGuid)
+	local pickedUp = isPortable and empty and PickupPortableContainer(workGuid, charGuid, mode, cfg)
+	if pickedUp or (extracted > 0 and empty) then
 		MarkContainerOpened(workGuid)
 		ContainerAttempts[workGuid] = nil
 		EmptyContainers[workGuid] = nil
 		MarkContainerKnown(workGuid)
 	else
-		if not justUnlocked then
+		if not justUnlocked and empty then
 			local n = (ContainerAttempts[workGuid] or 0) + 1
 			ContainerAttempts[workGuid] = n
 			if n >= CONFIG.EMPTY_RECHECK_ATTEMPTS then
@@ -9516,7 +9360,7 @@ local function OnContainerOpenedDelayed(cg, opener)
 		return 0
 	end
 	local cfg = GetPlayerConfig(g)
-	if not IsContainerWithinLootRadius(normGuid, g, cfg) then
+	if not IsWithinLootRadius(normGuid, g, cfg, true) then
 		return 0
 	end
 	local isPortable = cfg.PICKUP_PORTABLE_CONTAINERS and IsPortableContainer(normGuid)
@@ -9563,11 +9407,13 @@ local function OnContainerOpenedDelayed(cg, opener)
 		end
 	end
 
-	if isPortable and PickupPortableContainer(normGuid, g, mode, cfg) then
+	local empty = HasConfirmedEmptyContents(normGuid)
+	local pickedUp = isPortable and empty and PickupPortableContainer(normGuid, g, mode, cfg)
+	if pickedUp then
 		extracted = extracted + 1
 	end
 
-	if extracted > 0 then
+	if pickedUp or (extracted > 0 and empty) then
 		MarkContainerOpened(normGuid)
 		ContainerAttempts[normGuid] = nil
 		EmptyContainers[normGuid] = nil
@@ -10643,10 +10489,9 @@ local function SortPartyInventories(triggerCharGuid, force)
 										targetBag = nil
 									end
 									if targetBag then
-										if SafeTransferItem(normIg, targetBag, amount)
-											and ItemInContainer(targetBag, normIg, false, true)
-										then
-											if bagOwner ~= normPg then
+										local moved, merged = SafeTransferItem(normIg, targetBag, amount)
+										if moved then
+											if bagOwner ~= normPg and not merged then
 												NoteMovedWeight(bagOwner, normIg, amount)
 											end
 											totalSorted = totalSorted + 1
@@ -10675,8 +10520,11 @@ local function SortPartyInventories(triggerCharGuid, force)
 											)
 										end
 									elseif recipient ~= normPg and NormalizeGuid(recipient) ~= normPg then
-										if SafeTransferItem(normIg, recipient, amount) then
-											NoteMovedWeight(recipient, normIg, amount)
+										local moved, merged = SafeTransferItem(normIg, recipient, amount)
+										if moved then
+											if not merged then
+												NoteMovedWeight(recipient, normIg, amount)
+											end
 											totalSorted = totalSorted + 1
 											Log(
 												string.format(
@@ -10698,9 +10546,7 @@ local function SortPartyInventories(triggerCharGuid, force)
 									then
 										local ownBag = FindBagForCategory(normPg, cat)
 										if ownBag and ownBag ~= "" and ownBag ~= normPg then
-											if SafeTransferItem(normIg, ownBag, amount)
-												and ItemInContainer(ownBag, normIg, false, true)
-											then
+											if SafeTransferItem(normIg, ownBag, amount) then
 												totalSorted = totalSorted + 1
 												Log(
 													string.format(
