@@ -1005,6 +1005,21 @@ end
 --   Osi.ItemToInventory(item, owner, item.Amount, 0, 0) to refresh the entry
 --   item.ForceClientSync = true
 --   item.InPartyInventory = false (needed for the UI wares category)
+local function RunItemInventoryMove(guid, move)
+	if not guid then
+		return pcall(move)
+	end
+	local norm = NormalizeGuid(guid) or guid
+	AutoLoot.IsAutoLootMoving = AutoLoot.IsAutoLootMoving or {}
+	local moving = AutoLoot.IsAutoLootMoving
+	local previous = moving[norm]
+	moving[norm] = true
+	local ok, result = pcall(move)
+	moving[norm] = previous
+	return ok, result
+end
+AutoLoot.RunItemInventoryMove = RunItemInventoryMove
+
 local function NativeItemSetMarkedAsWares(itemOrGuid, isWares)
 	local mark = (isWares ~= false)
 	local ent = NativeItemGet(itemOrGuid)
@@ -1036,23 +1051,15 @@ local function NativeItemSetMarkedAsWares(itemOrGuid, isWares)
 			if type(amount) ~= "number" or amount < 1 then
 				amount = 1
 			end
-			local readded = pcall(function()
+			local readded = RunItemInventoryMove(guid, function()
 				Osi.ItemToInventory(ent, owner, amount, 0, 0)
 			end)
 			if not readded and guid then
 				-- Some Script Extender builds reject entity arguments here;
 				-- retry with the item GUID.
-				pcall(function()
+				RunItemInventoryMove(guid, function()
 					Osi.ItemToInventory(guid, owner, amount, 0, 0)
 				end)
-			end
-			-- This refresh removes/re-adds the item and fires ItemDropped.
-			-- Remember that the mod caused the move so drop tracking does not
-			-- blacklist the item as if the player had thrown it away.
-			AutoLoot.IsAutoLootMoving = AutoLoot.IsAutoLootMoving or {}
-			local movedAt = Ext.Utils.MonotonicTime()
-			if guid then
-				AutoLoot.IsAutoLootMoving[guid] = movedAt
 			end
 		end
 	end
@@ -1345,29 +1352,47 @@ local function TryRestoreSneakOnce(g)
 end
 
 local THEFT_CRIMES = { "Steal", "EmptyPocketNoticed", "PickPocketFailed" }
-local function SetTheftCrimesEnabled(g, en)
+local function SetTheftCrimeEnabled(g, crime, enabled)
+	local ok, result = pcall(function()
+		if enabled then
+			return Osi.CharacterEnableCrime(g, crime)
+		end
+		return Osi.CharacterDisableCrime(g, crime)
+	end)
+	return ok and result ~= false
+end
+
+local function SetTheftCrimesEnabled(g, enabled)
 	local complete = true
-	for _, c in ipairs(THEFT_CRIMES) do
-		local ok, result = pcall(function()
-			if en then
-				return Osi.CharacterEnableCrime(g, c)
-			else
-				return Osi.CharacterDisableCrime(g, c)
-			end
-		end)
-		complete = complete and ok and result ~= false
+	for _, crime in ipairs(THEFT_CRIMES) do
+		if not SetTheftCrimeEnabled(g, crime, enabled) then
+			complete = false
+		end
 	end
 	return complete
 end
+
 local function CrimeSuppress(g)
 	local state = AutoLoot.GetSaveState()
 	local affected = state.AffectedNpcs or {}
 	state.AffectedNpcs = affected
 	local function Suppress(guid)
 		local key = NormalizeGuid(guid) or guid
-		if not affected[key] then
-			SetTheftCrimesEnabled(guid, false)
-			affected[key] = true
+		if affected[key] == true then
+			-- Older saves recorded the NPC without recording which reactions changed.
+			return
+		end
+		local changed = affected[key] or {}
+		for _, crime in ipairs(THEFT_CRIMES) do
+			if not changed[crime] then
+				local ok, enabled = pcall(Osi.CharacterIsCrimeEnabled, guid, crime)
+				if ok and (enabled == true or enabled == 1) and SetTheftCrimeEnabled(guid, crime, false) then
+					changed[crime] = true
+				end
+			end
+		end
+		if next(changed) then
+			affected[key] = changed
 		end
 	end
 	Suppress(g)
@@ -1403,10 +1428,23 @@ local function CrimeRestoreAll(retries)
 	for g in pairs(affected) do
 		local ok, exists = pcall(Osi.ObjectExists, g)
 		if ok and exists == 1 then
-			if SetTheftCrimesEnabled(g, true) then
+			local changed = affected[g]
+			if changed == true then
+				changed = {}
+				for _, crime in ipairs(THEFT_CRIMES) do
+					changed[crime] = true
+				end
+				affected[g] = changed
+			end
+			for crime in pairs(changed) do
+				if SetTheftCrimeEnabled(g, crime, true) then
+					changed[crime] = nil
+				else
+					failed = true
+				end
+			end
+			if not next(changed) then
 				affected[g] = nil
-			else
-				failed = true
 			end
 		end
 	end

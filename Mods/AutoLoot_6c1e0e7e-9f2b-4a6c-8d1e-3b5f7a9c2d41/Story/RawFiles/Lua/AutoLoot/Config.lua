@@ -690,6 +690,11 @@ AutoLoot.SETTINGS_FILE = "AutoLoot_Settings.json"
 -- Settings arrive from a user-editable JSON file. Never copy a value blindly:
 -- a table RADIUS used to crash math.floor, and an out-of-range value could make
 -- every scan query a huge area. Unknown keys are ignored.
+local function ClampCarryWeightBoost(value)
+	return math.max(0, math.min(10000000, math.floor(tonumber(value) or 900000)))
+end
+AutoLoot.ClampCarryWeightBoost = ClampCarryWeightBoost
+
 local function SanitizePlayerConfig(input)
 	local cfg = CreateDefaultPlayerConfig()
 	if type(input) ~= "table" then
@@ -716,7 +721,7 @@ local function SanitizePlayerConfig(input)
 		end
 	end
 	cfg.RADIUS = math.max(0, math.min(30, tonumber(cfg.RADIUS) or 10))
-	cfg.CARRY_WEIGHT_BOOST = math.max(0, math.min(10000000, tonumber(cfg.CARRY_WEIGHT_BOOST) or 900000))
+	cfg.CARRY_WEIGHT_BOOST = ClampCarryWeightBoost(cfg.CARRY_WEIGHT_BOOST)
 	cfg.AURA_MODE = math.floor(math.max(0, math.min(2, tonumber(cfg.AURA_MODE) or 0)))
 	if not (AutoLoot.RARITY_FLAGS and AutoLoot.RARITY_FLAGS[1]) then
 		-- RARITY_FLAGS is defined below this loader; the whitelist literal is stable.
@@ -746,17 +751,23 @@ AutoLoot.SaveSettingsToFile = function()
 			payload[k] = v
 		end
 	end
-	local ok, json = pcall(function()
-		return Ext.Json.Stringify(payload)
-	end)
-	if ok and json then
-		pcall(function()
-			Ext.IO.SaveFile(AutoLoot.SETTINGS_FILE, json)
-		end)
-		if AutoLoot.Log and CONFIG and CONFIG.DEBUG then
-			AutoLoot.Log("[AutoLoot] Saved individual player settings to " .. AutoLoot.SETTINGS_FILE)
+	local ok, result = pcall(function()
+		local json = Ext.Json.Stringify(payload)
+		if type(json) ~= "string" then
+			error("JSON serialization returned no data")
 		end
+		return Ext.IO.SaveFile(AutoLoot.SETTINGS_FILE, json)
+	end)
+	if not ok or result == false then
+		if AutoLoot.Log then
+			AutoLoot.Log("[AutoLoot] Settings write failed: " .. tostring(result))
+		end
+		return false
 	end
+	if AutoLoot.Log and CONFIG and CONFIG.DEBUG then
+		AutoLoot.Log("[AutoLoot] Saved individual player settings to " .. AutoLoot.SETTINGS_FILE)
+	end
+	return true
 end
 
 AutoLoot.LoadSettingsFromFile = function()
@@ -768,6 +779,10 @@ AutoLoot.LoadSettingsFromFile = function()
 			return Ext.Json.Parse(content)
 		end)
 		if okP and type(data) == "table" then
+			local configs = AutoLoot.PlayerConfigs
+			for key in pairs(configs) do
+				configs[key] = nil
+			end
 			-- 1. Check if legacy flat format
 			if data.RADIUS ~= nil then
 				local def = SanitizePlayerConfig(data)

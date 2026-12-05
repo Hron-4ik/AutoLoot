@@ -27,6 +27,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import os
 import re
 import subprocess
@@ -264,7 +265,52 @@ def dialog_handles() -> list[str]:
     return sorted(set(HANDLE.findall(source)))
 
 
-def validate(verbose: bool = True) -> int:
+def validate_binaries(base: str, tree: dict, divine: str, failures: list[str]) -> None:
+    loc = os.path.join(base, "Localization")
+    with tempfile.TemporaryDirectory(prefix="autoloot-localization-") as temp:
+        for language, expected in tree.items():
+            locale = language.lower()
+            paths = [
+                (os.path.join(loc, locale + ".loca"), "loca"),
+                (os.path.join(loc, language, locale + ".loca"), "loca"),
+                (os.path.join(loc, "AutoLoot_" + locale + ".lsb"), "lsb"),
+            ]
+            if language == "English":
+                paths.append((os.path.join(loc, "AutoLoot.lsb"), "lsb"))
+            for path, kind in paths:
+                label = os.path.relpath(path, ROOT)
+                if not os.path.isfile(path):
+                    failures.append("%s: missing generated resource" % label)
+                    continue
+                decoded = os.path.join(temp, "decoded.xml" if kind == "loca" else "decoded.lsx")
+                try:
+                    if os.path.exists(decoded):
+                        os.remove(decoded)
+                    if kind == "loca":
+                        run_divine(divine, ["-a", "convert-loca", "-s", path, "-d", decoded])
+                        actual = dict(read_xml(decoded))
+                    else:
+                        run_divine(
+                            divine, ["-a", "convert-resource", "-i", "lsb", "-o", "lsx",
+                                     "-s", path, "-d", decoded],
+                        )
+                        actual = {}
+                        for attr in ET.parse(decoded).iter("attribute"):
+                            if attr.get("id") == "Content":
+                                key = attr.get("handle")
+                                if not key or key in actual:
+                                    raise ValueError("missing or duplicate resource handle: %r" % key)
+                                actual[key] = attr.get("value", "")
+                    if actual != expected:
+                        differences = sum(
+                            actual.get(key) != expected.get(key) for key in actual.keys() | expected.keys()
+                        )
+                        failures.append("%s: %d entries differ from XML" % (label, differences))
+                except (OSError, ET.ParseError, SystemExit, ValueError) as exc:
+                    failures.append("%s: %s" % (label, exc))
+
+
+def validate(verbose: bool = True, divine: str = DEFAULT_DIVINE) -> int:
     failures: list[str] = []
     notes: list[str] = []
 
@@ -291,9 +337,9 @@ def validate(verbose: bool = True) -> int:
 
     # handle sets must be identical across languages within a tree
     for name, tree in trees.items():
-        if not tree:
+        if "English" not in tree:
             continue
-        reference = set(trees[name]["English"])
+        reference = set(tree["English"])
         for language, entries in tree.items():
             extra = set(entries) - reference
             missing = reference - set(entries)
@@ -315,52 +361,40 @@ def validate(verbose: bool = True) -> int:
                     "%s: dialog handle %s absent from English" % (name, handle)
                 )
 
-    # dialog variable tokens must survive translation
-    english = trees["Mods"].get("English", {})
-    for language, entries in trees["Mods"].items():
-        for handle, text in entries.items():
-            if handle not in english:
-                continue
-            want = set(TOKEN.findall(english[handle]))
-            got = set(TOKEN.findall(text))
-            if want != got:
-                failures.append(
-                    "Mods/%s/%s: dialog tokens %s -> %s"
-                    % (language, handle, sorted(want), sorted(got))
-                )
+    # Dialog variable tokens and their counts must survive translation in both shipped trees.
+    for name, tree in trees.items():
+        english = tree.get("English", {})
+        for language, entries in tree.items():
+            for handle, text in entries.items():
+                if handle not in english:
+                    continue
+                want = Counter(TOKEN.findall(english[handle]))
+                got = Counter(TOKEN.findall(text))
+                if want != got:
+                    failures.append(
+                        "%s/%s/%s: dialog tokens %s -> %s"
+                        % (name, language, handle, dict(want), dict(got))
+                    )
 
     runtime_path = os.path.join(
         MODS, "Story", "RawFiles", "Lua", "AutoLoot", "ClientL10n.lua"
     )
-    with open(runtime_path, encoding="utf-8") as handle:
-        runtime_source = handle.read()
-    for language in RUNTIME_LANGUAGES:
-        block = re.search(
-            r'AutoLoot\.ClientL10n\["%s"\] = \{(.*?)\n\}' % re.escape(language),
-            runtime_source,
-            re.S,
-        )
-        keys = set(re.findall(r'\["([^"]+)"\] =', block.group(1))) if block else set()
-        expected_keys = set(trees["Mods"].get(language, {}))
-        if not block:
-            failures.append("ClientL10n: missing %s table" % language)
-            continue
-        unknown = keys - expected_keys
-        if unknown:
-            failures.append(
-                "ClientL10n/%s: %d unknown handles" % (language, len(unknown))
-            )
-        absent = expected_keys - keys
-        if absent:
-            failures.append(
-                "ClientL10n/%s: %d handles not overridden (%s%s)"
-                % (
-                    language,
-                    len(absent),
-                    ", ".join(sorted(absent)[:4]),
-                    ", ..." if len(absent) > 4 else "",
-                )
-            )
+    try:
+        with open(runtime_path, encoding="utf-8") as handle:
+            runtime_source = handle.read()
+        tables = {
+            lang: list(trees["Mods"].get(lang, {}).items()) for lang in RUNTIME_LANGUAGES
+        }
+        if runtime_source != build_client_l10n(tables):
+            failures.append("ClientL10n.lua: regenerate from Mods localization XML")
+    except OSError as exc:
+        failures.append("ClientL10n.lua: %s" % exc)
+
+    if os.path.isfile(divine):
+        validate_binaries(MODS, trees["Mods"], divine, failures)
+        validate_binaries(PUBLIC, trees["Public"], divine, failures)
+    else:
+        failures.append("Divine executable not found: %s" % divine)
 
     if verbose:
         for name in ("Mods", "Public"):
@@ -410,7 +444,7 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
 
     if args.check:
-        return validate()
+        return validate(divine=args.divine)
 
     languages = args.only or LANGUAGES
     unknown = [lang for lang in languages if lang not in LANGUAGES]
@@ -455,7 +489,7 @@ def main(argv: list[str]) -> int:
         }
         write_client_l10n(tables)
 
-    return validate()
+    return validate(divine=args.divine)
 
 
 if __name__ == "__main__":

@@ -240,7 +240,7 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 		return true
 	end
 
-	local lockLevel = 0
+	local lockLevel = nil
 	local keyName = ""
 	pcall(function()
 		if Ext.CreateItemConstructor then
@@ -258,18 +258,24 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 			end
 		end
 	end)
-	if lockLevel == 0 then
+	if lockLevel == nil or lockLevel == 0 then
 		pcall(function()
 			local it = SafeGetItemEntity(workGuid)
-			if it and it.Stats and type(it.Stats.LockLevel) == "number" then
-				lockLevel = it.Stats.LockLevel
+			if it then
+				local level = it.LockLevel
+				if (level == nil or level == 0) and it.Stats then
+					level = it.Stats.LockLevel or level
+				end
+				if type(level) == "number" then
+					lockLevel = level
+				end
 			end
 		end)
 	end
-	if lockLevel == 0 then
+	if lockLevel == nil or lockLevel == 0 then
 		pcall(function()
 			local lvl = Osi.NRD_ItemGetInt(workGuid, "LockLevel")
-			if type(lvl) == "number" and lvl ~= 0 then
+			if type(lvl) == "number" then
 				lockLevel = lvl
 			end
 		end)
@@ -316,6 +322,11 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 			AutoLoot.UnlockedContainers[norm] = true
 		end
 		return true
+	end
+
+	if lockLevel == nil then
+		Log("[AutoLoot] Lock level unavailable for " .. tostring(workGuid))
+		return false
 	end
 
 	-- 2. Quest / Special lock (LockLevel < 0): cannot be picked with lockpicks!

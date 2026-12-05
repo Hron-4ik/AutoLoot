@@ -713,6 +713,11 @@ local function SetAuraMode(charGuid, targetMode)
 		local isTurningOff = (cur == targetMode) and (AutoLoot.CollectionArmed == true)
 		local newMode = isTurningOff and MODE_OFF or targetMode
 
+		for alias in pairs(AutoLoot.State) do
+			if NormalizeGuid(alias) == normGuid then
+				AutoLoot.State[alias] = newMode
+			end
+		end
 		AutoLoot.State[charGuid] = newMode
 		if normGuid and normGuid ~= charGuid then
 			AutoLoot.State[normGuid] = newMode
@@ -761,7 +766,7 @@ local function SetAuraMode(charGuid, targetMode)
 		if newMode ~= MODE_STEAL then
 			local anotherSteal = false
 			for g, st in pairs(AutoLoot.State or {}) do
-				if g ~= charGuid and g ~= normGuid and g ~= origGuid and st == MODE_STEAL then
+				if st == MODE_STEAL and IsPlayerOrPartyMember(g, true) then
 					anotherSteal = true
 					break
 				end
@@ -920,6 +925,7 @@ end
 
 local function SyncAllPlayers()
 	Log("SyncAllPlayers: started")
+	AutoLoot.LoadSettingsFromFile()
 	pcall(function()
 		local updateWeight = AutoLoot.UpdatePartyCarryWeight or _G.UpdatePartyCarryWeight
 		if updateWeight then
@@ -959,12 +965,12 @@ local function SyncAllPlayers()
 	_G.LuckyCharmRolled = AutoLoot.LuckyCharmRolled
 	AutoLoot.LastHookProcess = {}
 	_G.LastHookProcess = AutoLoot.LastHookProcess
-	AutoLoot.NormalizeCache = {}
-	_G.NormalizeCache = AutoLoot.NormalizeCache
+	for guid in pairs(AutoLoot.NormalizeCache) do
+		AutoLoot.NormalizeCache[guid] = nil
+	end
 	LevelContainers = {}
 	LevelContainersReady = false
 	lastLevelContainerRefresh = 0
-	AutoLoot.LoadSettingsFromFile()
 	local hasPlayers = RefreshPlayerCache(true)
 	if CONFIG and CONFIG.REMOVE_STUCK_NPC_LOOT and AutoLoot.RemoveStuckNpcLootFromParty then
 		local okCleanup, result = pcall(AutoLoot.RemoveStuckNpcLootFromParty)

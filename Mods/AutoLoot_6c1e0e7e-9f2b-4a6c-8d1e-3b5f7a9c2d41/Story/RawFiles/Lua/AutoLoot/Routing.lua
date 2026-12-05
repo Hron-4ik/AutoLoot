@@ -279,6 +279,9 @@ function Routing.Resolve(ctx, itemGuid, pickerGuid, cat, sIdLower, tmplLower, cf
             if ok then gearAttr = a end
         end
     end
+    if isStrength and not smartAttr then
+        return done(pickerGuid, "attribute routing disabled")
+    end
     if isStrength and not gearAttr then gearAttr = "Strength" end
 
     if gearAttr then

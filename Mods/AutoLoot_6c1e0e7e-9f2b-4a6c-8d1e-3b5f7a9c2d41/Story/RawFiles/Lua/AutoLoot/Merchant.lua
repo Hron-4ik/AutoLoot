@@ -292,94 +292,32 @@ local function GetTargetMerchantGold()
 	return 20000
 end
 
-local function RestockMerchantGold(merchantGuid, force)
+local function RestockMerchantGold(merchantGuid)
 	if not merchantGuid or merchantGuid == "" then
-		return
+		return false
 	end
 	local targetGold = GetTargetMerchantGold()
-	local curGold = 0
-	pcall(function()
-		curGold = Osi.CharacterGetGold(merchantGuid) or 0
-	end)
-
-	local now = Ext.Utils.MonotonicTime()
-	local lastRestock = AutoLoot.LastMerchantRestockTime or 0
-	local oneHourMs = 3600 * 1000
-	local hourlyDue = (lastRestock == 0) or ((now - lastRestock) >= oneHourMs)
-
-	if force or AutoLoot.MerchantNeedsRestock or hourlyDue or curGold < targetGold then
-		local toAdd = 0
-		if curGold < targetGold then
-			toAdd = targetGold - curGold
-		else
-			-- Already at or above the target: never mint another full purse.
-			-- Restocking is a top-up, not a periodic gold printer.
-			toAdd = 0
-		end
-
-		if toAdd > 0 then
-			pcall(function()
-				Osi.CharacterAddGold(merchantGuid, toAdd)
-			end)
-			local newGold = 0
-			pcall(function()
-				newGold = Osi.CharacterGetGold(merchantGuid) or 0
-			end)
-			if newGold < targetGold then
-				local needed = targetGold - newGold
-				pcall(function()
-					Osi.ItemTemplateAddTo(
-						"LOOT_Gold_Big_A_1c3c9c74-34a1-4685-989e-410dc080be6f",
-						merchantGuid,
-						needed,
-						0
-					)
-				end)
-				pcall(function()
-					newGold = Osi.CharacterGetGold(merchantGuid) or 0
-				end)
-			end
-			Log(
-				string.format(
-					"Junk merchant gold restocked: +%d gold (current purse: %d gold, target: %d gold)",
-					toAdd,
-					newGold,
-					targetGold
-				)
-			)
-		end
-
-		AutoLoot.LastMerchantRestockTime = now
-		AutoLoot.MerchantNeedsRestock = false
-	else
-		Log(
-			string.format(
-				"Junk merchant gold check: purse has %d gold (target: %d), no restock needed",
-				curGold,
-				targetGold
-			)
-		)
+	local ok, current = pcall(Osi.CharacterGetGold, merchantGuid)
+	if not ok or type(current) ~= "number" then
+		return false
 	end
-end
-
--- Remove any loose junk or old bucket items from merchant inventory
-local function CleanMerchantInventory(m)
-	pcall(function()
-		local invItems = nil
-		if AutoLoot and AutoLoot.GetContainerContents then
-			invItems = AutoLoot.GetContainerContents(m, true)
-		elseif _G.GetContainerContents then
-			invItems = _G.GetContainerContents(m, true)
+	if current < targetGold then
+		local added, result = pcall(Osi.CharacterAddGold, merchantGuid, targetGold - current)
+		local read, after = pcall(Osi.CharacterGetGold, merchantGuid)
+		if not read or type(after) ~= "number" then
+			return false
 		end
-		if invItems then
-			for _, ig in ipairs(invItems) do
-				local t = tostring(Osi.GetTemplate(ig) or ""):lower()
-				if t:find("0f653d13-3152-46d6-86a1-4b64b37e0668", 1, true) or t:find("fur_bucket", 1, true) then
-					Osi.ItemRemove(ig)
-				end
-			end
+		if (not added or result == false) and after < targetGold then
+			pcall(Osi.ItemTemplateAddTo, "LOOT_Gold_Big_A_1c3c9c74-34a1-4685-989e-410dc080be6f",
+				merchantGuid, targetGold - after, 0)
+			read, after = pcall(Osi.CharacterGetGold, merchantGuid)
 		end
-	end)
+		if not read or type(after) ~= "number" or after < targetGold then
+			return false
+		end
+		Log(string.format("Junk merchant gold restocked: %d -> %d", current, after))
+	end
+	return true
 end
 
 -- Ensure visual equipment: Starter leather hood, jacket, pants, boots, and gloves
@@ -486,7 +424,6 @@ local function EnsureMerchantEquipped(m)
 	if not m or m == "" then
 		return
 	end
-	CleanMerchantInventory(m)
 	pcall(function()
 		EnsureMerchantSlot(m, "Breast", LEATHER_UPPER_FULL, LEATHER_UPPER_RAW)
 		EnsureMerchantSlot(m, "Leggings", LEATHER_LOWER_FULL, LEATHER_LOWER_RAW)
@@ -689,10 +626,7 @@ local function EnsureMerchantExists(playerGuid)
 		EnsureMerchantEquipped(newMerchant)
 		ConfigureMerchantStatus(newMerchant)
 
-		local initGold = GetTargetMerchantGold()
-		Osi.CharacterAddGold(newMerchant, initGold)
-		AutoLoot.LastMerchantRestockTime = Ext.Utils.MonotonicTime()
-		Log(string.format("Junk merchant created: %s (%s) with %d gold", Short(newMerchant), mName, initGold))
+		Log(string.format("Junk merchant created: %s (%s)", Short(newMerchant), mName))
 	end)
 
 	return newMerchant
@@ -749,7 +683,7 @@ local function SummonJunkMerchant(playerGuid)
 	AutoLoot.MerchantIsSummoned = true
 	EnsureMerchantEquipped(m)
 	ConfigureMerchantStatus(m)
-	RestockMerchantGold(m, false)
+	RestockMerchantGold(m)
 	Log(
 		string.format(
 			"Junk merchant %s summoned next to %s at (%.1f, %.1f, %.1f)",
@@ -786,7 +720,6 @@ local function DismissJunkMerchant()
 	local revision = merchantRevision
 	AutoLoot.MerchantIsSummoned = false
 	AutoLoot.MerchantOpeningTrade = false
-	AutoLoot.MerchantInTrade = false
 
 	local m = FindMerchantGuid()
 	if not m or m == "" then
@@ -813,7 +746,7 @@ end
 Ext.Osiris.RegisterListener("DialogStartRequested", 2, "before", function(target, player)
 	if IsJunkMerchant(target) then
 		pcall(function()
-			RestockMerchantGold(target, false)
+			RestockMerchantGold(target)
 			EnsureMerchantEquipped(target)
 			ConfigureMerchantStatus(target)
 			AutoLoot.MerchantIsSummoned = true
@@ -836,7 +769,6 @@ Ext.Osiris.RegisterListener("TradeEnds", 2, "after", function(arg1, arg2)
 			Log("Junk merchant trade window closed; returning to dialogue")
 		end
 		AutoLoot.MerchantOpeningTrade = false
-		AutoLoot.MerchantInTrade = false
 	end
 end)
 
@@ -950,10 +882,9 @@ Ext.Osiris.RegisterListener("CharacterLeveledUp", 1, "after", function(char)
 		isP = AutoLoot.IsPlayerOrPartyMember(char)
 	end
 	if isP then
-		AutoLoot.MerchantNeedsRestock = true
 		local m = FindMerchantGuid()
 		if m and m ~= "" then
-			RestockMerchantGold(m, true)
+			RestockMerchantGold(m)
 		end
 	end
 end)

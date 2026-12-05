@@ -119,17 +119,11 @@ local RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer
 AutoLoot.PlayerDropped = AutoLoot.PlayerDropped or {}
 _G.PlayerDropped = AutoLoot.PlayerDropped
 
--- SafeTransferItem / NativeItemSetMarkedAsWares move items on purpose. Those
--- moves also fire ItemRemovedFromCharacter + ItemDropped, and treating them as
--- player drops used to blacklist hundreds of wares in one wares-transfer tick.
-local function AutoLootMovedRecently(item, norm)
-	local moved = AutoLoot.IsAutoLootMoving
-	if type(moved) ~= "table" then
-		return false
-	end
-	local now = Ext.Utils.MonotonicTime()
-	local t = moved[item] or (norm and moved[norm])
-	return t ~= nil and (now - t) < 5000
+-- Suppress callbacks only while our own inventory call is executing.
+-- Deferred callbacks still verify where the item actually ended up.
+local function AutoLootIsMovingItem(item)
+	local moving = AutoLoot.IsAutoLootMoving
+	return moving and moving[NormalizeGuid(item) or item] == true
 end
 
 Ext.Osiris.RegisterListener("ItemRemovedFromCharacter", 2, "after", function(item, char)
@@ -145,7 +139,7 @@ Ext.Osiris.RegisterListener("ItemRemovedFromCharacter", 2, "after", function(ite
 	end
 
 	local norm = NormalizeGuid(item)
-	if AutoLootMovedRecently(item, norm) then
+	if AutoLootIsMovingItem(item) then
 		return
 	end
 
@@ -163,9 +157,6 @@ Ext.Osiris.RegisterListener("ItemRemovedFromCharacter", 2, "after", function(ite
 	end
 
 	ScheduleCheck(50, function()
-		if AutoLootMovedRecently(item, norm) then
-			return
-		end
 		local inInv = 1
 		pcall(function()
 			inInv = Osi.ItemIsInInventory(item) or 1
@@ -191,7 +182,7 @@ Ext.Osiris.RegisterListener("ItemRemovedFromCharacter", 2, "after", function(ite
 end)
 
 Ext.Osiris.RegisterListener("ItemDropped", 1, "after", function(item)
-	if not item or item == "" then
+	if not item or item == "" or AutoLootIsMovingItem(item) then
 		return
 	end
 	local now = Ext.Utils.MonotonicTime()
@@ -223,9 +214,6 @@ Ext.Osiris.RegisterListener("ItemDropped", 1, "after", function(item)
 		-- A transfer to another inventory briefly fires ItemDropped. Settle for
 		-- 50 ms and only blacklist items that really ended up in the world.
 		ScheduleCheck(50, function()
-			if AutoLootMovedRecently(item, norm) then
-				return
-			end
 			local inInv = 1
 			pcall(function()
 				inInv = Osi.ItemIsInInventory(item) or 1
@@ -263,9 +251,6 @@ Ext.Osiris.RegisterListener("CharacterMovedItem", 2, "after", function(char, ite
 			or (norm and RecentlyRemovedFromPlayer[norm] and (now - RecentlyRemovedFromPlayer[norm]) < 5000)
 		if wasRemoved then
 			ScheduleCheck(50, function()
-				if AutoLootMovedRecently(item, norm) then
-					return
-				end
 				local inInv = 1
 				pcall(function()
 					inInv = Osi.ItemIsInInventory(item) or 1
@@ -321,16 +306,32 @@ Ext.Events.Tick:Subscribe(function()
 	end
 end)
 
-Ext.Osiris.RegisterListener("CharacterDied", 1, "after", function(g)
-	AutoLoot.SkillsGranted[g] = nil
-	LuckCache[g] = nil
-	if AutoLoot.State[g] and AutoLoot.State[g] ~= MODE_OFF then
-		AutoLoot.State[g] = MODE_OFF
-		RemoveStatusSafe(g, STATUS_NORMAL)
-		RemoveStatusSafe(g, STATUS_STEAL)
+local function DeactivatePlayerMode(guid)
+	local norm = NormalizeGuid(guid) or guid
+	AutoLoot.SkillsGranted[guid] = nil
+	AutoLoot.SkillsGranted[norm] = nil
+	LuckCache[guid] = nil
+	LuckCache[norm] = nil
+	local active = false
+	for key, mode in pairs(AutoLoot.State) do
+		if NormalizeGuid(key) == norm then
+			AutoLoot.State[key] = MODE_OFF
+			active = active or mode ~= MODE_OFF
+		end
+	end
+	if active then
+		RemoveStatusSafe(guid, STATUS_NORMAL)
+		RemoveStatusSafe(guid, STATUS_STEAL)
+		for key, mode in pairs(AutoLoot.State) do
+			if mode == MODE_STEAL and IsPlayerOrPartyMember(key, true) then
+				return
+			end
+		end
 		CrimeRestoreAll()
 	end
-end)
+end
+
+Ext.Osiris.RegisterListener("CharacterDied", 1, "after", DeactivatePlayerMode)
 
 local function SetWorldReady(state)
 	local val = (state == true)
@@ -348,6 +349,7 @@ SetWorldReady(false)
 -- require a second toggle.
 AutoLoot.CollectionArmed = false
 AutoLoot.ScanPauseLogged = false
+local giveBookCheckPending = false
 local function ResetCollectionArm()
 	AutoLoot.CollectionArmed = false
 	AutoLoot.ScanPauseLogged = false
@@ -358,6 +360,7 @@ local function ResetCollectionArm()
 	local clearChecks = AutoLoot.ClearPendingChecks or _G.ClearPendingChecks
 	if clearChecks then
 		pcall(clearChecks)
+		giveBookCheckPending = false
 	end
 	-- Opened-container persistence has no save identity. Never let GUIDs from
 	-- another save suppress loot here; keep the cache session-only.
@@ -388,7 +391,7 @@ local function ResetCollectionArm()
 			AutoLoot.MarkedWares[g] = nil
 		end
 	end
-	AutoLoot.FlowerPotRollbacks = nil
+	AutoLoot.MerchantOpeningTrade = nil
 	-- Player-dropped items are ignored until the current mode is toggled or a
 	-- fresh save/load starts. A clean ignore list keeps collection predictable.
 	if AutoLoot.PlayerDropped then
@@ -2157,6 +2160,7 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 				or (AutoLoot.CachedPlayers and AutoLoot.CachedPlayers[1])
 		end
 		local cfgWeight = GetPlayerConfig(target)
+		newBoost = AutoLoot.ClampCarryWeightBoost(newBoost)
 		cfgWeight.CARRY_WEIGHT_BOOST = newBoost
 		if ApplyIndividualWeightBoost then
 			ApplyIndividualWeightBoost(target, newBoost)
@@ -2234,28 +2238,23 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 			Osi.ObjectClearFlag(char, "AutoLoot_Merchant_Trade")
 		end)
 		AutoLoot.InFlagSync = false
-		AutoLoot.MerchantOpeningTrade = true
-		AutoLoot.MerchantInTrade = true
-		local m = AutoLoot.JunkMerchantGuid
-		if not m or m == "" then
-			m = AutoLoot.FindMerchantGuid and AutoLoot.FindMerchantGuid()
-		end
-		if m and m ~= "" then
+		local merchant = AutoLoot.FindMerchantGuid and AutoLoot.FindMerchantGuid()
+		if merchant and AutoLoot.MerchantIsSummoned and Osi.CharacterIsPlayer(char) == 1 then
 			if AutoLoot.RestockMerchantGold then
-				AutoLoot.RestockMerchantGold(m, false)
+				AutoLoot.RestockMerchantGold(merchant)
 			end
-			pcall(function()
-				Osi.CharacterSetCanTrade(m, 1)
-				Osi.ActivateTrade(char, m, 1, 1, 1)
-				Osi.StartTrade(char, m)
-			end)
-			ScheduleCheck(150, function()
-				pcall(function()
-					Osi.CharacterSetCanTrade(m, 1)
-					Osi.ActivateTrade(char, m, 1, 1, 1)
-					Osi.StartTrade(char, m)
+			local attempt = {}
+			AutoLoot.MerchantOpeningTrade = attempt
+			local ok, result = pcall(Osi.ActivateTrade, char, merchant, 1, 1, 1)
+			if not ok or result == false then
+				AutoLoot.MerchantOpeningTrade = nil
+			else
+				ScheduleCheck(1000, function()
+					if AutoLoot.MerchantOpeningTrade == attempt then
+						AutoLoot.MerchantOpeningTrade = nil
+					end
 				end)
-			end)
+			end
 		end
 		return
 	end
@@ -2272,7 +2271,7 @@ end)
 
 Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
 	if dlg == "AutoLoot_MerchantDialog" then
-		if AutoLoot.MerchantInTrade or AutoLoot.MerchantOpeningTrade then
+		if AutoLoot.MerchantOpeningTrade then
 			Log("Merchant dialog ended during trade transition -> keeping merchant active")
 			return
 		end
@@ -2423,7 +2422,6 @@ Ext.Events.Tick:Subscribe(function()
 			end
 		end
 	end
-	pruneTimed(AutoLoot.IsAutoLootMoving or _G.IsAutoLootMoving, 10000)
 	pruneTimed(AutoLoot.LastBookReadTime, 3600000)
 	pruneTimed(RecentlyRemovedFromPlayer, 10000)
 	pruneTimed(LastPartyItemRemoved, 10000)
@@ -2578,19 +2576,9 @@ local function HandleToggleWares(payloadStr, userId)
 							end
 						end
 					else
-						-- The unmark path also mutates the item (native wares
-						-- refresh), so it must honour the same protection rules.
-						local protectedUnmark = false
-						local protFn = AutoLoot.IsProtectedFromWaresTransfer or _G.IsProtectedFromWaresTransfer
-						if protFn then
-							local okProt, isProt = pcall(protFn, guid)
-							protectedUnmark = okProt and isProt == true
-						end
-						if not protectedUnmark then
-							local clearFn = AutoLoot.ClearItemWaresState or _G.ClearItemWaresState
-							if clearFn then
-								pcall(clearFn, guid, "net-unmark")
-							end
+						local clear = AutoLoot.ClearItemWaresState or _G.ClearItemWaresState
+						if clear then
+							pcall(clear, guid, "net-unmark", true)
 						end
 					end
 					processed = processed + 1
@@ -3020,7 +3008,6 @@ GiveBookToParty = function()
 	end
 end
 
-local giveBookCheckPending = false
 ScheduleGiveBookToParty = function(delayMs)
 	if giveBookCheckPending then
 		return
@@ -3182,8 +3169,19 @@ if Ext.Events and Ext.Events.ResetCompleted then
 	end)
 end
 
+local function RefreshPartyWeight()
+	if RefreshPlayerCache(true) then
+		AutoLoot.UpdatePartyCarryWeight()
+	end
+end
+
+Ext.Osiris.RegisterListener("CharacterLeftParty", 1, "after", function(char)
+	DeactivatePlayerMode(char)
+	ScheduleCheck(1, RefreshPartyWeight)
+end)
+
 Ext.Osiris.RegisterListener("CharacterJoinedParty", 1, "after", function(char)
-	pcall(RefreshPlayerCache, true)
+	pcall(RefreshPartyWeight)
 	ScheduleGiveBookToParty(2000)
 	ScheduleCheck(1500, RequestClientLanguages)
 end)

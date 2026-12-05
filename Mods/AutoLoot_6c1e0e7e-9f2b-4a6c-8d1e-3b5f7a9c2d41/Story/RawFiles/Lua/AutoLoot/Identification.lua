@@ -61,7 +61,9 @@ local function GetPartyCharacters()
     local partyChars = {}
     local seenChars = {}
     local function addChar(g)
-        if not g or g == "" or IsNullGuid(g) then return end
+        if not g or g == "" or IsNullGuid(g) or not IsPlayerOrPartyMember(g, true) then return end
+        local ok, dead = pcall(Osi.CharacterIsDead, g)
+        if not ok or dead == 1 or dead == true then return end
         local norm = (type(NormalizeGuid) == "function" and NormalizeGuid(g)) or g
         if not seenChars[norm] then
             seenChars[norm] = true
@@ -326,7 +328,9 @@ local function AutoIdentifyItem(itemGuid, charGuid, allowUnknownState, partyLore
         end
         setOk = setOk or normalizedOk
     end
-    if not setOk then
+    local afterNative = GetIdentificationItemEntity(itemGuid) or it
+    local nativeState = ReadIdentifiedState(afterNative)
+    if not setOk or nativeState == false or nativeState == 0 or nativeState == "0" then
         -- NRD_ItemSetIdentified comes from Script Extender. Keep a vanilla
         -- Osiris fallback so auto-identification still works if it is absent.
         local vanillaOk, vanillaError = pcall(function() Osi.ItemSetIdentified(itemGuid, 1) end)

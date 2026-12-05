@@ -955,7 +955,7 @@ local function IsItemInOwnershipTrigger(guid)
 	return false
 end
 
-local function IsItemForbiddenInNormalMode(guid, charGuid)
+local function IsItemForbiddenInNormalMode(guid, charGuid, sourceContainer)
 	if not guid or guid == "" then
 		return false
 	end
@@ -972,7 +972,10 @@ local function IsItemForbiddenInNormalMode(guid, charGuid)
 
 	charGuid = charGuid or GetAnyActivePlayerGuid()
 	local cfg = GetPlayerConfig(charGuid)
-	if cfg and cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL == true then
+	if cfg and cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL == true
+		and ((IsContainerLike and IsContainerLike(guid))
+			or (sourceContainer and IsContainerLike and IsContainerLike(sourceContainer)))
+	then
 		return false
 	end
 
@@ -4613,7 +4616,7 @@ local function IsProtectedWorldQuestItem(guid, sIdL, tmplL, rtName)
 	return false, nil
 end
 
-IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg)
+IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceContainer)
 	if not guid or guid == "" then
 		return false
 	end
@@ -4687,7 +4690,7 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg)
 
 	-- In any mode other than STEAL, never steal owned items/containers!
 	if mode ~= MODE_STEAL then
-		if IsItemForbiddenInNormalMode(guid, charGuid) then
+		if IsItemForbiddenInNormalMode(guid, charGuid, sourceContainer) then
 			DebugLog(
 				"owned_" .. guid,
 				string.format("Item %s (%s) skipped: forbidden in normal mode (owned)", Short(guid), tostring(tmpl))
