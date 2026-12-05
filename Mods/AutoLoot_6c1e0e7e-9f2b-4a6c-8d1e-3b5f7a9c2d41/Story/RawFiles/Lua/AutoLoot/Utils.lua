@@ -9,7 +9,13 @@ AutoLoot.DeadGuids = AutoLoot.DeadGuids or {}
 AutoLoot.LuckCache = AutoLoot.LuckCache or {}
 AutoLoot.LuckTableCache = AutoLoot.LuckTableCache or {}
 AutoLoot.LastCrimeSuppress = AutoLoot.LastCrimeSuppress or {}
-AutoLoot.AffectedNpcs = AutoLoot.AffectedNpcs or {}
+-- Keep pending changes with their save, whose world already contains the
+-- corresponding gold credit and crime state.
+AutoLoot.GetSaveState = function()
+	local mod = (Mods and Mods.AutoLoot) or AutoLoot
+	mod.PersistentVars = mod.PersistentVars or {}
+	return mod.PersistentVars
+end
 AutoLoot.LastSkillUse = AutoLoot.LastSkillUse or {}
 AutoLoot.LastToggleUse = AutoLoot.LastToggleUse or {}
 AutoLoot.ContainerAttempts = AutoLoot.ContainerAttempts or {}
@@ -48,7 +54,6 @@ _G.DeadGuids = AutoLoot.DeadGuids
 _G.LuckCache = AutoLoot.LuckCache
 _G.LuckTableCache = AutoLoot.LuckTableCache
 _G.LastCrimeSuppress = AutoLoot.LastCrimeSuppress
-_G.AffectedNpcs = AutoLoot.AffectedNpcs
 _G.LastSkillUse = AutoLoot.LastSkillUse
 _G.LastToggleUse = AutoLoot.LastToggleUse
 _G.ContainerAttempts = AutoLoot.ContainerAttempts
@@ -84,18 +89,11 @@ _G.MODE_NORMAL = 1
 _G.MODE_STEAL = 2
 _G.NULL_GUID = "NULL_00000000-0000-0000-0000-000000000000"
 
-local SKILL_NORMAL = _G.SKILL_NORMAL
-local SKILL_STEAL = _G.SKILL_STEAL
-local STATUS_NORMAL = _G.STATUS_NORMAL
-local STATUS_STEAL = _G.STATUS_STEAL
 local STATUS_SNEAK = _G.STATUS_SNEAK
 local MODE_OFF = _G.MODE_OFF
-local MODE_NORMAL = _G.MODE_NORMAL
-local MODE_STEAL = _G.MODE_STEAL
 local NULL_GUID = _G.NULL_GUID
 
 AutoLoot.lastLevelContainerRefresh = 0
-AutoLoot.lastCrimesEnable = 0
 local LogBuffer = {}
 local lastLogFlushTime = 0
 local LogBufferDirty = false
@@ -446,44 +444,6 @@ local function NormalizeGuid(cg)
 	return g
 end
 
-local function IsUncollectable(g)
-	local t = UncollectableItems[g]
-	if not t then
-		return false
-	end
-	if (Ext.Utils.MonotonicTime() - t) > CONFIG.UNCOLLECTABLE_TTL then
-		UncollectableItems[g] = nil
-		return false
-	end
-	return true
-end
-local function MarkUncollectable(g)
-	UncollectableItems[g] = Ext.Utils.MonotonicTime()
-end
-
-local function IsDroppedItem(g)
-	if not g or g == "" then
-		return false
-	end
-	local playerDropped = AutoLoot.PlayerDropped or _G.PlayerDropped
-	if playerDropped and playerDropped[g] then
-		return true
-	end
-	local tbl = AutoLoot.DroppedItems or _G.DroppedItems or DroppedItems or {}
-	local t = tbl[g]
-	if not t then
-		return false
-	end
-	-- Grace period, not a permanent blacklist: a mass inventory removal used to
-	-- blacklist every nearby item until the Lua state reloaded.
-	local grace = (CONFIG and CONFIG.DROPPED_ITEM_GRACE) or 15000
-	if (Ext.Utils.MonotonicTime() - t) > grace then
-		tbl[g] = nil
-		return false
-	end
-	return true
-end
-
 local function ClearDroppedItems()
 	local tables = {
 		AutoLoot.DroppedItems,
@@ -640,9 +600,12 @@ local function RefreshPlayerCache(force)
 		end
 	end)
 
-	-- 6. Any active players in AutoLoot.State
-	for g, _ in pairs(AutoLoot.State or {}) do
-		add(g)
+	-- Preserve active players missing from the databases if the engine still
+	-- recognizes them. A saved mode alone cannot keep a dismissed companion.
+	for g, mode in pairs(AutoLoot.State or {}) do
+		if mode ~= MODE_OFF and AutoLoot.IsPlayerOrPartyMember(g, true) then
+			add(g)
+		end
 	end
 
 	-- 7. Last resort fallback: scan all character entities when the databases are empty.
@@ -691,7 +654,9 @@ local function GetAnyActivePlayerGuid()
 		end
 	end
 	for g, m in pairs(AutoLoot.State or {}) do
-		if m and m ~= MODE_OFF and tostring(g):lower() ~= "s_player" then
+		if m and m ~= MODE_OFF and tostring(g):lower() ~= "s_player"
+			and AutoLoot.IsPlayerOrPartyMember(g, true)
+		then
 			return g
 		end
 	end
@@ -715,7 +680,7 @@ local function GetPartyLeaderGuid()
 	return nil
 end
 
-local function IsPlayerOrPartyMember(g)
+local function IsPlayerOrPartyMember(g, requireCurrent)
 	if IsNullGuid(g) then
 		return false
 	end
@@ -732,12 +697,19 @@ local function IsPlayerOrPartyMember(g)
 			or (AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
 	end)
 	local leader = nil
-	if type(GetPartyLeaderGuid) == "function" then
+	if requireCurrent then
+		pcall(function()
+			leader = Osi.CharacterGetHostCharacter()
+		end)
+		if not IsNullGuid(leader) and NormalizeGuid(leader) == norm then
+			return true
+		end
+	elseif type(GetPartyLeaderGuid) == "function" then
 		pcall(function()
 			leader = GetPartyLeaderGuid()
 		end)
 	end
-	if partyStateReady and leader and leader ~= "" and leader ~= g and (not norm or leader ~= norm) then
+	if (partyStateReady or requireCurrent) and not IsNullGuid(leader) and NormalizeGuid(leader) ~= norm then
 		local okParty, inParty = pcall(function()
 			return Osi.CharacterIsInPartyWith(leader, g)
 		end)
@@ -752,7 +724,7 @@ local function IsPlayerOrPartyMember(g)
 				return true
 			end
 		end
-		if okParty and inParty == 0 then
+		if okParty and inParty == 0 and not requireCurrent then
 			-- Some SE builds expose only CharacterIsPartyMember for companions.
 			local okMember, isMember = pcall(function()
 				return Osi.CharacterIsPartyMember(g)
@@ -763,16 +735,18 @@ local function IsPlayerOrPartyMember(g)
 			return false
 		end
 	end
-	if
-		(AutoLoot.State[g] ~= nil and AutoLoot.State[g] ~= 0)
-		or (norm and AutoLoot.State[norm] ~= nil and AutoLoot.State[norm] ~= 0)
-	then
-		return true
-	end
-	if AutoLoot.CachedPlayers then
-		for _, pg in ipairs(AutoLoot.CachedPlayers) do
-			if pg == g or (norm and pg == norm) then
-				return true
+	if not requireCurrent then
+		if
+			(AutoLoot.State[g] ~= nil and AutoLoot.State[g] ~= 0)
+			or (norm and AutoLoot.State[norm] ~= nil and AutoLoot.State[norm] ~= 0)
+		then
+			return true
+		end
+		if AutoLoot.CachedPlayers then
+			for _, pg in ipairs(AutoLoot.CachedPlayers) do
+				if pg == g or (norm and pg == norm) then
+					return true
+				end
 			end
 		end
 	end
@@ -805,13 +779,7 @@ local function IsPlayerOrPartyMember(g)
 			return true
 		end
 	end
-	local leader = nil
-	if type(GetPartyLeaderGuid) == "function" then
-		pcall(function()
-			leader = GetPartyLeaderGuid()
-		end)
-	end
-	if leader and leader ~= g then
+	if not requireCurrent and leader and leader ~= g then
 		pcall(function()
 			v = Osi.CharacterIsInPartyWith(leader, g)
 		end)
@@ -1274,10 +1242,6 @@ local function IsContainerLocked(g)
 		return false
 	end
 	local norm = NormalizeGuid(g)
-	if UnlockedContainers[g] or (norm and UnlockedContainers[norm]) then
-		return false
-	end
-
 	-- 1. Check Osiris ItemIsLocked (definitive state: 1 = locked, 0 = unlocked)
 	local osiResult = nil
 	pcall(function()
@@ -1297,6 +1261,10 @@ local function IsContainerLocked(g)
 
 	if osiResult ~= nil then
 		if osiResult == 1 or osiResult == true then
+			UnlockedContainers[g] = nil
+			if norm then
+				UnlockedContainers[norm] = nil
+			end
 			return true
 		else
 			return false
@@ -1304,6 +1272,9 @@ local function IsContainerLocked(g)
 	end
 
 	-- Fallback ONLY if Osiris has no record of this entity at all
+	if UnlockedContainers[g] or (norm and UnlockedContainers[norm]) then
+		return false
+	end
 	local isLocked = false
 	local it = SafeGetItemEntity(g) or (norm and SafeGetItemEntity(norm))
 	if it then
@@ -1341,14 +1312,6 @@ local function MatchesKeywordSet(guid, keywords)
 	return false
 end
 
-local ShovelDirtMounds = AutoLoot.ShovelDirtMounds
-local ShovelRewardObjects = AutoLoot.ShovelRewardObjects
-local ShovelMoundToReward = AutoLoot.ShovelMoundToReward
-local ShovelRewardToObjects = AutoLoot.ShovelRewardToObjects
-local ShovelObjectToReward = AutoLoot.ShovelObjectToReward
-local DugUpTreasures = AutoLoot.DugUpTreasures
-local lastShovelDbRefresh = AutoLoot.lastShovelDbRefresh
-
 local function ApplyStatusSafe(t, s, d, f)
 	if not t or not s then
 		return
@@ -1383,18 +1346,31 @@ end
 
 local THEFT_CRIMES = { "Steal", "EmptyPocketNoticed", "PickPocketFailed" }
 local function SetTheftCrimesEnabled(g, en)
+	local complete = true
 	for _, c in ipairs(THEFT_CRIMES) do
-		pcall(function()
+		local ok, result = pcall(function()
 			if en then
-				Osi.CharacterEnableCrime(g, c)
+				return Osi.CharacterEnableCrime(g, c)
 			else
-				Osi.CharacterDisableCrime(g, c)
+				return Osi.CharacterDisableCrime(g, c)
 			end
 		end)
+		complete = complete and ok and result ~= false
 	end
+	return complete
 end
 local function CrimeSuppress(g)
-	SetTheftCrimesEnabled(g, false)
+	local state = AutoLoot.GetSaveState()
+	local affected = state.AffectedNpcs or {}
+	state.AffectedNpcs = affected
+	local function Suppress(guid)
+		local key = NormalizeGuid(guid) or guid
+		if not affected[key] then
+			SetTheftCrimesEnabled(guid, false)
+			affected[key] = true
+		end
+	end
+	Suppress(g)
 	local px, py, pz = Osi.GetPosition(g)
 	if not px then
 		return
@@ -1404,9 +1380,8 @@ local function CrimeSuppress(g)
 		return
 	end
 	for _, guid in pairs(chars) do
-		if guid and guid ~= g and not AffectedNpcs[guid] then
-			SetTheftCrimesEnabled(guid, false)
-			AffectedNpcs[guid] = true
+		if guid then
+			Suppress(guid)
 		end
 	end
 end
@@ -1419,11 +1394,36 @@ local function CrimeSuppressThrottled(g)
 	LastCrimeSuppress[g] = now
 	CrimeSuppress(g)
 end
-local function CrimeRestoreAll()
-	for g, _ in pairs(AffectedNpcs) do
-		SetTheftCrimesEnabled(g, true)
+local function CrimeRestoreAll(retries)
+	local affected = AutoLoot.GetSaveState().AffectedNpcs
+	if not affected then
+		return
 	end
-	AffectedNpcs = {}
+	local failed = false
+	for g in pairs(affected) do
+		local ok, exists = pcall(Osi.ObjectExists, g)
+		if ok and exists == 1 then
+			if SetTheftCrimesEnabled(g, true) then
+				affected[g] = nil
+			else
+				failed = true
+			end
+		end
+	end
+	retries = retries or 0
+	if failed and retries < 3 then
+		ScheduleCheck(1000, function()
+			if AutoLoot.GetSaveState().AffectedNpcs ~= affected then
+				return
+			end
+			for g, mode in pairs(AutoLoot.State or {}) do
+				if mode == MODE_STEAL and IsPlayerOrPartyMember(g, true) then
+					return
+				end
+			end
+			CrimeRestoreAll(retries + 1)
+		end)
+	end
 end
 
 local function GetLuckyCharmLevel(g)
@@ -1485,26 +1485,6 @@ local function GetPartyLuckTable(g)
 	return nil
 end
 
-local function EnableAllCrimesEverywhere()
-	local now = Ext.Utils.MonotonicTime()
-	if (now - AutoLoot.lastCrimesEnable) < 5000 then
-		return
-	end
-	AutoLoot.lastCrimesEnable = now
-	if not HasActiveLevel() then
-		return
-	end
-	local ok, guids = pcall(Ext.Entity.GetAllCharacterGuids)
-	if not ok or not guids then
-		return
-	end
-	for _, g in pairs(guids) do
-		pcall(function()
-			Osi.CharacterEnableAllCrimes(g)
-		end)
-	end
-end
-
 -- Export helpers to _G
 if _G.Log == nil then
 	_G.Log = Log
@@ -1540,7 +1520,6 @@ _G.SetTheftCrimesEnabled = SetTheftCrimesEnabled
 _G.CrimeSuppress = CrimeSuppress
 _G.CrimeSuppressThrottled = CrimeSuppressThrottled
 _G.CrimeRestoreAll = CrimeRestoreAll
-_G.EnableAllCrimesEverywhere = EnableAllCrimesEverywhere
 _G.GetPartyLuckTable = GetPartyLuckTable
 _G.GetLuckyCharmLevel = GetLuckyCharmLevel
 _G.DoesLuckTableExist = DoesLuckTableExist
@@ -1576,7 +1555,6 @@ AutoLoot.SetTheftCrimesEnabled = SetTheftCrimesEnabled
 AutoLoot.CrimeSuppress = CrimeSuppress
 AutoLoot.CrimeSuppressThrottled = CrimeSuppressThrottled
 AutoLoot.CrimeRestoreAll = CrimeRestoreAll
-AutoLoot.EnableAllCrimesEverywhere = EnableAllCrimesEverywhere
 AutoLoot.HasActiveLevel = HasActiveLevel
 AutoLoot.GetPartyLuckTable = GetPartyLuckTable
 AutoLoot.GetLuckyCharmLevel = GetLuckyCharmLevel

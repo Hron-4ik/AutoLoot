@@ -84,7 +84,8 @@ containers, story-item protection, automatic junk marking, overload guard, smart
 routing for accessories/gear/shields/grenades, undead food cleanup, garden harvesting,
 and manual inventory sorting.
 
-> `Search world containers` controls **searching world containers**. `Pick up
+> `Search world containers` controls **searching world containers**. With it off,
+> portable pickup can take unlocked containers without opening them. `Pick up
 > portable containers` controls taking portable chests, crates, baskets, barrels,
 > buckets, barrel lids, kitchen water barrels, pet sleeping baskets, generated world
 > containers (including `DONOTUSE_FTJ_CONT_*`), bags, flower pots (including placed

@@ -156,8 +156,7 @@ local function GetAllPartyInventoryItems()
     return result, partyChars
 end
 
-AutoLoot.PartyHasMagnifyingGlass = function(charGuid)
-    local allItems, partyChars = GetAllPartyInventoryItems()
+local function HasMagnifyingGlass(allItems, partyChars)
     for _, ig in ipairs(allItems) do
         if IsMagnifyingGlass(ig) then
             return true
@@ -175,9 +174,12 @@ AutoLoot.PartyHasMagnifyingGlass = function(charGuid)
     return false
 end
 
-AutoLoot.GetPartyMaxLoremaster = function(charGuid)
+AutoLoot.PartyHasMagnifyingGlass = function()
+    return HasMagnifyingGlass(GetAllPartyInventoryItems())
+end
+
+local function GetMaxLoremaster(partyChars)
     local maxL = 0
-    local partyChars = GetPartyCharacters()
 
     for _, p in ipairs(partyChars) do
         local l = 0
@@ -193,6 +195,10 @@ AutoLoot.GetPartyMaxLoremaster = function(charGuid)
         if l and l > maxL then maxL = l end
     end
     return maxL
+end
+
+AutoLoot.GetPartyMaxLoremaster = function()
+    return GetMaxLoremaster(GetPartyCharacters())
 end
 
 AutoLoot.GetItemRequiredLoremaster = function(it)
@@ -260,7 +266,7 @@ local function GetIdentificationItemEntity(itemGuid)
     return SafeGetItem and SafeGetItem(itemGuid) or nil
 end
 
-AutoLoot.AutoIdentifyItem = function(itemGuid, charGuid, allowUnknownState)
+local function AutoIdentifyItem(itemGuid, charGuid, allowUnknownState, partyLoremaster)
     local function Skip(reason)
         if allowUnknownState then
             local once = (AutoLoot and AutoLoot.LogOnce) or _G.LogOnce
@@ -300,12 +306,13 @@ AutoLoot.AutoIdentifyItem = function(itemGuid, charGuid, allowUnknownState)
         return Skip("item does not report an unidentified state (state " .. tostring(identifiedBefore) .. ")")
     end
 
-    if not AutoLoot.PartyHasMagnifyingGlass(charGuid) then
-        return Skip("party has no identifying glass")
+    if partyLoremaster == nil then
+        if not AutoLoot.PartyHasMagnifyingGlass(charGuid) then
+            return Skip("party has no identifying glass")
+        end
+        partyLoremaster = AutoLoot.GetPartyMaxLoremaster(charGuid)
     end
-
     local reqLoremaster = AutoLoot.GetItemRequiredLoremaster(it)
-    local partyLoremaster = AutoLoot.GetPartyMaxLoremaster(charGuid)
     if partyLoremaster < reqLoremaster then
         return Skip(string.format("Loremaster too low (required %d, party %d)", reqLoremaster, partyLoremaster))
     end
@@ -358,6 +365,8 @@ AutoLoot.AutoIdentifyItem = function(itemGuid, charGuid, allowUnknownState)
     return false
 end
 
+AutoLoot.AutoIdentifyItem = AutoIdentifyItem
+
 AutoLoot.AutoIdentifyPartyInventory = function()
     local allItems, partyChars = GetAllPartyInventoryItems()
     if #allItems == 0 then
@@ -365,7 +374,7 @@ AutoLoot.AutoIdentifyPartyInventory = function()
         return
     end
 
-    local hasGlass = AutoLoot.PartyHasMagnifyingGlass()
+    local hasGlass = HasMagnifyingGlass(allItems, partyChars)
     if not hasGlass then
         local once = (AutoLoot and AutoLoot.LogOnce) or _G.LogOnce
         if once then
@@ -377,11 +386,12 @@ AutoLoot.AutoIdentifyPartyInventory = function()
     end
 
     local charGuid = (type(GetAnyActivePlayerGuid) == "function" and GetAnyActivePlayerGuid()) or (type(GetPartyLeaderGuid) == "function" and GetPartyLeaderGuid())
+    local partyLoremaster = GetMaxLoremaster(partyChars)
     local count = 0
     local attempted = 0
     for _, ig in ipairs(allItems) do
         attempted = attempted + 1
-        if AutoLoot.AutoIdentifyItem(ig, charGuid) then
+        if AutoIdentifyItem(ig, charGuid, false, partyLoremaster) then
             count = count + 1
         end
     end

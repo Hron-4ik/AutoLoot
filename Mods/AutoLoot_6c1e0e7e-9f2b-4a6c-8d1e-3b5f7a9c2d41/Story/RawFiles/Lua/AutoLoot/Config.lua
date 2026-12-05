@@ -787,14 +787,17 @@ AutoLoot.LoadSettingsFromFile = function()
 
 			-- 2. Per-player format: { [charKey] = { RADIUS = ..., ... } }
 			local count = 0
+			local defaultConfig = CreateDefaultPlayerConfig()
 			for charKey, pCfg in pairs(data) do
 				if charKey ~= "_AURA_MODE" and type(pCfg) == "table" then
 					local k = tostring(charKey):lower()
-					-- "default" is only a template for characters without an
-					-- entry of their own. Rebuild it from the code defaults so
-					-- a release that changes the defaults is not masked by an
-					-- old saved copy; real per-GUID entries are untouched.
-					if k ~= "default" then
+					if k == "default" then
+						-- Imported flat settings carry the migration marker.
+						-- A generated template follows the current code defaults.
+						if pCfg.SMART_BAG_SORTING_MIGRATION == true then
+							defaultConfig = SanitizePlayerConfig(pCfg)
+						end
+					else
 						local cfg = SanitizePlayerConfig(pCfg)
 						-- Same one-time migration for existing per-character
 						-- entries. Without this, old saves keep bag sorting on
@@ -808,7 +811,7 @@ AutoLoot.LoadSettingsFromFile = function()
 					end
 				end
 			end
-			AutoLoot.PlayerConfigs["default"] = CreateDefaultPlayerConfig()
+			AutoLoot.PlayerConfigs["default"] = defaultConfig
 			if AutoLoot.Log and CONFIG and CONFIG.DEBUG then
 				AutoLoot.Log(
 					string.format("[AutoLoot] Loaded settings for %d player(s) from %s", count, AutoLoot.SETTINGS_FILE)

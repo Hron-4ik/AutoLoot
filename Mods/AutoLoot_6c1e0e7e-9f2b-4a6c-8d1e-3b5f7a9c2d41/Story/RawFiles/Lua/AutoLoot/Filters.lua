@@ -4,11 +4,8 @@
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
 local CONFIG = AutoLoot.CONFIG or _G.CONFIG
-local MODE_OFF = _G.MODE_OFF or 0
-local MODE_NORMAL = _G.MODE_NORMAL or 1
 local MODE_STEAL = _G.MODE_STEAL or 2
 local HasUseAction = AutoLoot.HasUseAction or _G.HasUseAction
-local IsContainerLocked = AutoLoot.IsContainerLocked or _G.IsContainerLocked
 local MatchesKeywordSet = AutoLoot.MatchesKeywordSet or _G.MatchesKeywordSet
 local IsUsefulBarrel = nil
 local GEM_PATTERNS = {
@@ -3136,35 +3133,6 @@ local function MeetsMinRarity(r, minRarity)
 end
 
 -- IsValidPickupItem, GetContainerContents, CollectItem
-
-local function TryNotify(g, n, r, itemGuid)
-	local cfg = GetPlayerConfig(g)
-	if not cfg.NOTIFY_VALUABLE_ITEMS then
-		return
-	end
-	if GetRarityRank(r) < GetRarityRank(CONFIG.MIN_RARITY_FOR_NOTIFY) then
-		return
-	end
-	local displayName = n
-	if itemGuid then
-		local it = SafeGetItemEntity(itemGuid)
-		if it then
-			pcall(function()
-				if it.CustomDisplayName and it.CustomDisplayName ~= "" then
-					displayName = it.CustomDisplayName
-				elseif it.DisplayName and it.DisplayName ~= "" then
-					displayName = it.DisplayName
-				end
-			end)
-		end
-	end
-	Log(string.format("Valuable loot: %s [%s] picked by %s", tostring(displayName), tostring(r), tostring(g)))
-	pcall(function()
-		if displayName and displayName ~= "" then
-			Osi.CharacterStatusText(g, tostring(displayName) .. " [" .. tostring(r) .. "]")
-		end
-	end)
-end
 
 local BAG_KEYWORDS = {
 	keys = { "keyring", "keys", "key", "связка", "ключ", "отмыч", "lockpick", "cont_io_keys" },

@@ -22,6 +22,7 @@ local LEATHER_GLOVES_RAW = "9d919a7d-f09b-469e-8783-574f77204dc9"
 
 local MERCHANT_TAG = "AUTOLOOT_JUNK_MERCHANT"
 local MERCHANT_DIALOG = "AutoLoot_MerchantDialog"
+local merchantRevision = 0
 local MERCHANT_NAMES = {
 	Chinese = "骷髅商人",
 	Chinesetraditional = "骷髏商人",
@@ -88,7 +89,7 @@ local function SafeTeleport(target, x, y, z)
 	if not target or target == "" then
 		return
 	end
-	local ok, err = pcall(function()
+	local ok = pcall(function()
 		Osi.TeleportToPosition(target, x, y, z, "", 0, 1)
 	end)
 	if not ok then
@@ -165,14 +166,7 @@ local function RestoreMistakenGolem()
 			hasModTag = true
 		end
 	end)
-	local curName = nil
-	pcall(function()
-		curName = ch.CustomDisplayName
-	end)
-	local isRenamed = curName
-		and (curName:find("Скупщик") or curName:find("Junk") or curName == "AutoLoot_JunkMerchant_Name")
-
-	if hasModTag or isRenamed then
+	if hasModTag then
 		Log("RestoreMistakenGolem: restoring Kniles' Flesh Golem 584db8ce to vanilla state...")
 		pcall(function()
 			Osi.ClearTag(golemGuid, MERCHANT_TAG)
@@ -185,24 +179,19 @@ local function RestoreMistakenGolem()
 			ch.CustomDisplayName = nil
 			Osi.CharacterSetCustomName(golemGuid, "")
 
-			-- Unequip and remove bucket helmet & rags
-			local helmet = Osi.CharacterGetEquippedItem(golemGuid, "Helmet")
-			if helmet and helmet ~= "" then
-				Osi.ItemLockUnEquip(helmet, 0)
-				Osi.CharacterUnEquipItem(golemGuid, helmet)
-				Osi.ItemRemove(helmet)
-			end
-			local breast = Osi.CharacterGetEquippedItem(golemGuid, "Breast")
-			if breast and breast ~= "" then
-				Osi.ItemLockUnEquip(breast, 0)
-				Osi.CharacterUnEquipItem(golemGuid, breast)
-				Osi.ItemRemove(breast)
-			end
-			local legs = Osi.CharacterGetEquippedItem(golemGuid, "Leggings")
-			if legs and legs ~= "" then
-				Osi.ItemLockUnEquip(legs, 0)
-				Osi.CharacterUnEquipItem(golemGuid, legs)
-				Osi.ItemRemove(legs)
+			-- Remove only costume templates associated with the old merchant.
+			local costumes = {
+				Helmet = "0f653d13-3152-46d6-86a1-4b64b37e0668",
+				Breast = LEATHER_UPPER_RAW,
+				Leggings = LEATHER_LOWER_RAW,
+			}
+			for slot, costume in pairs(costumes) do
+				local item = Osi.CharacterGetEquippedItem(golemGuid, slot)
+				if item and item ~= "" and ExtractRawGuid(Osi.GetTemplate(item)) == costume then
+					Osi.ItemLockUnEquip(item, 0)
+					Osi.CharacterUnEquipItem(golemGuid, item)
+					Osi.ItemRemove(item)
+				end
 			end
 
 			Osi.SetVisible(golemGuid, 1)
@@ -755,6 +744,8 @@ local function SummonJunkMerchant(playerGuid)
 		Osi.PlaySound(m, "UI_Game_Cast_Success")
 	end)
 
+	merchantRevision = merchantRevision + 1
+	local revision = merchantRevision
 	AutoLoot.MerchantIsSummoned = true
 	EnsureMerchantEquipped(m)
 	ConfigureMerchantStatus(m)
@@ -777,6 +768,9 @@ local function SummonJunkMerchant(playerGuid)
 	end)
 
 	ScheduleCheck(350, function()
+		if revision ~= merchantRevision then
+			return
+		end
 		pcall(function()
 			EnsureMerchantEquipped(m)
 			ConfigureMerchantStatus(m)
@@ -788,6 +782,8 @@ local function SummonJunkMerchant(playerGuid)
 end
 
 local function DismissJunkMerchant()
+	merchantRevision = merchantRevision + 1
+	local revision = merchantRevision
 	AutoLoot.MerchantIsSummoned = false
 	AutoLoot.MerchantOpeningTrade = false
 	AutoLoot.MerchantInTrade = false
@@ -806,7 +802,9 @@ local function DismissJunkMerchant()
 	end)
 	-- Delay teleporting into the abyss so the dialog exit camera has fully blended back to the player
 	ScheduleCheck(1500, function()
-		SafeTeleport(m, 0.0, 0.0, -500.0)
+		if revision == merchantRevision then
+			SafeTeleport(m, 0.0, 0.0, -500.0)
+		end
 	end)
 	Log(string.format("Junk merchant %s dismissed into shadow (safe hidden position)", Short(m)))
 end
@@ -1047,15 +1045,15 @@ local function CleanupOrphanedMerchant()
 	end
 end
 
-Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
-	ScheduleCheck(4000, CleanupOrphanedMerchant)
-end)
-Ext.Osiris.RegisterListener("RegionStarted", 1, "after", function()
-	ScheduleCheck(4000, CleanupOrphanedMerchant)
-end)
-Ext.Osiris.RegisterListener("GameStarted", 2, "after", function()
-	ScheduleCheck(4000, CleanupOrphanedMerchant)
-end)
+local function ScheduleMerchantCleanup(delay)
+	merchantRevision = merchantRevision + 1
+	local revision = merchantRevision
+	ScheduleCheck(delay, function()
+		if revision == merchantRevision then
+			CleanupOrphanedMerchant()
+		end
+	end)
+end
 
 -- Export functions
 AutoLoot.IsJunkMerchant = IsJunkMerchant
@@ -1066,6 +1064,7 @@ AutoLoot.EnsureMerchantExists = EnsureMerchantExists
 AutoLoot.EnsureMerchantEquipped = EnsureMerchantEquipped
 AutoLoot.ConfigureMerchantStatus = ConfigureMerchantStatus
 AutoLoot.CleanupOrphanedMerchant = CleanupOrphanedMerchant
+AutoLoot.ScheduleMerchantCleanup = ScheduleMerchantCleanup
 
 _G.IsJunkMerchant = IsJunkMerchant
 _G.SummonJunkMerchant = SummonJunkMerchant

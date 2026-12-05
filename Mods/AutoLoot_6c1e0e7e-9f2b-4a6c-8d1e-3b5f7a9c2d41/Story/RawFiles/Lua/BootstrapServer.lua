@@ -351,15 +351,9 @@ AutoLoot.ScanPauseLogged = false
 local function ResetCollectionArm()
 	AutoLoot.CollectionArmed = false
 	AutoLoot.ScanPauseLogged = false
+	AutoLoot.ClearScanWork()
 	if AutoLoot.ResetGardenHarvestState then
 		pcall(AutoLoot.ResetGardenHarvestState)
-	end
-	-- A save can be made while STEAL mode has theft crimes suppressed. Restore
-	-- them on every fresh load; SetupPlayer re-suppresses only if the saved mode
-	-- is still STEAL. Without this, a reload could leave stealing unflagged.
-	local crimeRestore = AutoLoot.CrimeRestoreAll or _G.CrimeRestoreAll
-	if crimeRestore then
-		pcall(crimeRestore)
 	end
 	local clearChecks = AutoLoot.ClearPendingChecks or _G.ClearPendingChecks
 	if clearChecks then
@@ -372,7 +366,10 @@ local function ResetCollectionArm()
 			AutoLoot.OpenedContainers[g] = nil
 		end
 	end
-	-- Wares marks and character modes are also save-scoped. Clear them here so
+	for g in pairs(AutoLoot.UnlockedContainers) do
+		AutoLoot.UnlockedContainers[g] = nil
+	end
+	-- Wares marks and character modes are session state. Clear them here so
 	-- a GUID reused by another save cannot keep an item in the For Sale tab or
 	-- make the first toggle behave as if the aura were still active.
 	if AutoLoot.State then
@@ -380,17 +377,18 @@ local function ResetCollectionArm()
 			AutoLoot.State[g] = 0
 		end
 	end
+	-- A save can contain suppressed theft crimes. Restore after clearing the
+	-- old callbacks so retries belong to the save being loaded.
+	local crimeRestore = AutoLoot.CrimeRestoreAll or _G.CrimeRestoreAll
+	if crimeRestore then
+		pcall(crimeRestore)
+	end
 	if AutoLoot.MarkedWares then
 		for g in pairs(AutoLoot.MarkedWares) do
 			AutoLoot.MarkedWares[g] = nil
 		end
 	end
 	AutoLoot.FlowerPotRollbacks = nil
-	if AutoLoot.CreditedGold then
-		for g in pairs(AutoLoot.CreditedGold) do
-			AutoLoot.CreditedGold[g] = nil
-		end
-	end
 	-- Player-dropped items are ignored until the current mode is toggled or a
 	-- fresh save/load starts. A clean ignore list keeps collection predictable.
 	if AutoLoot.PlayerDropped then
@@ -733,11 +731,6 @@ local function DiagLeader()
 	pcall(function()
 		leader = Osi.CharacterGetHostCharacter()
 	end)
-	if not leader or leader == "" then
-		pcall(function()
-			leader = Osi.CharacterGetHostCharacter()
-		end)
-	end
 	if (not leader or leader == "") and GetCachedPlayers then
 		local cached = nil
 		pcall(function()
@@ -1230,44 +1223,28 @@ if Ext.RegisterConsoleCommand then
 	end
 end
 
-Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
-	SetWorldReady(false)
-	ResetCollectionArm()
-	ScheduleCheck(3000, function()
+local function ScheduleWorldReady(delay)
+	ScheduleCheck(delay, function()
 		SetWorldReady(true)
 		SyncAllPlayers()
 	end)
-end)
+	AutoLoot.ScheduleMerchantCleanup(delay + 1000)
+end
+
 Ext.Osiris.RegisterListener("RegionStarted", 1, "after", function()
+	AutoLoot.ClearScanWork()
 	SetWorldReady(false)
-	ScheduleCheck(3000, function()
-		SetWorldReady(true)
-		SyncAllPlayers()
-	end)
+	ScheduleWorldReady(3000)
 end)
 Ext.Osiris.RegisterListener("SessionLoaded", 1, "after", function()
 	SetWorldReady(false)
 	ResetCollectionArm()
-	ScheduleCheck(5000, function()
-		SetWorldReady(true)
-		SyncAllPlayers()
-	end)
-end)
-Ext.Osiris.RegisterListener("GameStarted", 1, "after", function()
-	SetWorldReady(false)
-	ResetCollectionArm()
-	ScheduleCheck(3000, function()
-		SetWorldReady(true)
-		SyncAllPlayers()
-	end)
+	ScheduleWorldReady(5000)
 end)
 Ext.Osiris.RegisterListener("CharacterCreationDone", 1, "after", function()
 	SetWorldReady(false)
 	ResetCollectionArm()
-	ScheduleCheck(3000, function()
-		SetWorldReady(true)
-		SyncAllPlayers()
-	end)
+	ScheduleWorldReady(3000)
 end)
 
 AutoLoot.lastSkillPoll = 0
@@ -2098,10 +2075,6 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		cfg.PICKUP_PORTABLE_CONTAINERS = true
 	elseif flag == "AutoLoot_Off_PortableContainers" then
 		cfg.PICKUP_PORTABLE_CONTAINERS = false
-	elseif flag == "AutoLoot_On_SearchContainers" then
-		cfg.SEARCH_CONTAINERS = true
-	elseif flag == "AutoLoot_Off_SearchContainers" then
-		cfg.SEARCH_CONTAINERS = false
 	elseif flag == "AutoLoot_On_AllowOwned" then
 		cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL = true
 	elseif flag == "AutoLoot_Off_AllowOwned" then
@@ -2162,7 +2135,14 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 	-- 3. Rarity
 	if string.sub(flag, 1, 16) == "AutoLoot_Rarity_" then
 		local rName = string.sub(flag, 17)
-		cfg.MIN_RARITY_TO_PICKUP = rName
+		if cfg.MIN_RARITY_TO_PICKUP ~= rName then
+			cfg.MIN_RARITY_TO_PICKUP = rName
+			for _, cache in ipairs({ AutoLoot.OpenedContainers, AutoLoot.EmptyContainers, AutoLoot.ContainerAttempts }) do
+				for guid in pairs(cache) do
+					cache[guid] = nil
+				end
+			end
+		end
 		if CONFIG and CONFIG.DEBUG then
 			Log("Immediate rarity set to " .. rName .. " for " .. Short(char))
 		end
@@ -2280,6 +2260,7 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		return
 	end
 
+	AutoLoot.ClearScanWork()
 	AutoLoot.SaveSettingsToFile()
 	if SyncOsirisFlagsForPlayer then
 		pcall(function()
@@ -3132,6 +3113,9 @@ Ext.Osiris.RegisterListener("CharacterStatusApplied", 4, "after", function(targe
 end)
 
 Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
+	SetWorldReady(false)
+	ResetCollectionArm()
+	ScheduleWorldReady(3000)
 	AutoLoot.GiveAttempts = 0
 	ScheduleGiveBookToParty(2000)
 	-- Hidden NPC natural weapons are invisible, undroppable and still count
@@ -3151,6 +3135,9 @@ Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
 end)
 
 Ext.Osiris.RegisterListener("GameStarted", 2, "after", function()
+	SetWorldReady(false)
+	ResetCollectionArm()
+	ScheduleWorldReady(3000)
 	AutoLoot.GiveAttempts = 0
 	ScheduleGiveBookToParty(2000)
 	ScheduleCheck(2500, function()

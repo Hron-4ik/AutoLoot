@@ -109,6 +109,12 @@ Adding a setting requires keeping these in sync:
 
 ## Build
 
+After changing code or shipped assets, validate the changes, create a local
+Git commit, and build the `.pak` from that commit. Stage only the commit's
+`Mods/` and `Public/`, extract the result, and compare it with the staging
+tree. Report the commit, package path, and SHA256. Keep `build/` outside Git.
+The local Codex skill for this workflow is `autoloot-build-and-commit`.
+
 ```powershell
 $stage = 'D:\Auto Loot\build\stage'
 # copy only Mods/ and Public/ into $stage

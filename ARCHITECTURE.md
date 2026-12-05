@@ -91,7 +91,7 @@ flags, tick loops, and startup/shutdown behavior.
 2. `ResetCollectionArm`:
    - `CollectionArmed = false`;
    - reset `AutoLoot.State` to `MODE_OFF`;
-   - clear `MarkedWares`, `CreditedGold`, opened-container cache, pending checks;
+   - clear `MarkedWares`, queued scans, opened-container cache, and pending checks;
    - restore crime flags;
    - reset garden harvest state.
 3. Player presses an AutoLoot skill:
@@ -144,7 +144,7 @@ Crime suppression:
 
 - `CrimeSuppress` disables theft crimes on nearby NPCs and records them in
   `AffectedNpcs`.
-- `CrimeRestoreAll` restores them.
+- `CrimeRestoreAll` restores the tracked theft settings on characters present in the current region.
 - Restore is called on fresh load, death, sync, and when leaving STEAL while no other
   character remains in STEAL.
 
@@ -220,8 +220,6 @@ Key functions in `Loot.lua`:
   `SMART_PARTY_DISTRIBUTION` enabled.
 - `TransferWaresItemToTreasurer` — requires a server-side mark; refuses protected
   items; respects per-owner party sharing.
-- `TransferAllWaresToTreasurer` — used only by explicit paths; scans inventory trees
-  and respects `MARK_JUNK_AS_WARES` / `SMART_PARTY_DISTRIBUTION`.
 - `CollectInventoryTree(root, depth)` — recursive inventory walk, including bags.
 - `RemoveHiddenNpcTemplateItemsFromParty` uses specific hidden-NPC prefixes and
   `InventoryTab == "hidden"`; the broad `ItemGroup == "EMPTY"` rule was removed
@@ -371,7 +369,7 @@ python tools/audit_localization.py --report build/l10n_audit_report.md
 - numbers must be finite;
 - `RADIUS` clamped to 0..30;
 - `CARRY_WEIGHT_BOOST` clamped to 0..10000000;
-- `AURA_MODE` 0..2;
+- `AURA_MODE` 0..2 for compatibility with existing settings. Active modes come from the current session; the player must activate them after load.
 - `MIN_RARITY_TO_PICKUP` whitelist.
 
 `SyncOsirisFlagsForPlayer` runs under `pcall` and always clears `InFlagSync`.

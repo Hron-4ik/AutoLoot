@@ -641,6 +641,9 @@ end)
 local WARES_SCAN_INTERVAL = 5000
 local WARES_RETRY_INTERVAL = 5000
 local WARES_MAX_REPORTS = 3
+-- Keep a margin below the server's ten-request window. UI hooks and the
+-- fallback scan share this budget.
+local waresSendTimes = {}
 
 local function ClientInventoryItemIsWares(ent)
 	if not ent then
@@ -698,7 +701,7 @@ local function ReportClientWaresItem(ent, guid, now)
 	local key = guid:lower()
 	local rec = waresReported[key]
 	if not rec then
-		rec = { count = 0, last = 0 }
+		rec = { count = 0, last = -math.huge }
 		waresReported[key] = rec
 	end
 	if rec.suppressed then
@@ -710,8 +713,12 @@ local function ReportClientWaresItem(ent, guid, now)
 	if (now - rec.last) < WARES_RETRY_INTERVAL then
 		return
 	end
-	rec.last = now
-	rec.count = rec.count + 1
+	while waresSendTimes[1] and now - waresSendTimes[1] >= WARES_RETRY_INTERVAL do
+		table.remove(waresSendTimes, 1)
+	end
+	if #waresSendTimes >= 8 then
+		return
+	end
 
 	local payload = nil
 	pcall(function()
@@ -720,18 +727,17 @@ local function ReportClientWaresItem(ent, guid, now)
 	if not payload then
 		return
 	end
-	pcall(function()
-		if Ext.Net and Ext.Net.PostMessageToServer then
-			Ext.Net.PostMessageToServer("AutoLoot_RequestWaresTransfer", payload)
-		elseif Ext.PostMessageToServer then
-			Ext.PostMessageToServer("AutoLoot_RequestWaresTransfer", payload)
-		end
-	end)
+	local send = Ext.Net and Ext.Net.PostMessageToServer or Ext.PostMessageToServer
+	if send and pcall(send, "AutoLoot_RequestWaresTransfer", payload) then
+		rec.last = now
+		rec.count = rec.count + 1
+		waresSendTimes[#waresSendTimes + 1] = now
+	end
 end
 
 local function ScanClientWares()
 	local now = Ext.Utils.MonotonicTime()
-	local seenMarked = {}
+	local seenMarked, candidates = {}, {}
 	local scannedChars = {}
 	local scannedContainers = {}
 
@@ -747,9 +753,12 @@ local function ScanClientWares()
 			return
 		end
 		local key = guid:lower()
-		if ClientInventoryItemIsWares(ent) then
+		if not seenMarked[key] and ClientInventoryItemIsWares(ent) then
 			seenMarked[key] = true
-			ReportClientWaresItem(ent, guid, now)
+			local rec = waresReported[key]
+			if not rec or (not rec.suppressed and rec.count < WARES_MAX_REPORTS) then
+				candidates[#candidates + 1] = { entity = ent, guid = guid, last = rec and rec.last or -math.huge }
+			end
 		end
 		-- Wares can be marked while inside a bag. The direct-inventory scan
 		-- missed those items; walk containers a couple of levels deep.
@@ -827,6 +836,15 @@ local function ScanClientWares()
 			end
 		end
 	end)
+
+	-- Prioritize items that have been waiting longest when a burst exceeds
+	-- the per-window budget.
+	table.sort(candidates, function(a, b)
+		return a.last < b.last
+	end)
+	for _, candidate in ipairs(candidates) do
+		ReportClientWaresItem(candidate.entity, candidate.guid, now)
+	end
 
 	-- Forget items that are no longer marked so re-marking reports again.
 	for key, _ in pairs(waresReported) do

@@ -3,9 +3,6 @@
 
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
-local CONFIG = AutoLoot.CONFIG or _G.CONFIG
-local MODE_OFF = _G.MODE_OFF or 0
-local MODE_NORMAL = _G.MODE_NORMAL or 1
 local MODE_STEAL = _G.MODE_STEAL or 2
 local IsContainerLocked = AutoLoot.IsContainerLocked or _G.IsContainerLocked
 local function GetCharacterThievery(g)
@@ -52,13 +49,14 @@ local function PartyHasKey(partyLeaderGuid, keyName)
 		return false
 	end
 	local keyLower = keyName:lower()
+	local keyGuid = NormalizeGuid(keyLower)
 	local visited = {}
 
 	-- Keys are often kept inside a keychain/backpack. The old scan only
 	-- looked at top-level inventory, so a locked container stayed locked even
-	-- though the party owned its key. Walk two levels down, with a visited
-	-- set, and keep the owner GUID so the caller can consume the right item.
-	local function CheckItem(iguid, ownerGuid, depth)
+	-- though the party owned its key. Track visited items while walking nested
+	-- bags and return the item and its owner.
+	local function CheckItem(iguid, ownerGuid)
 		if not iguid or iguid == "" or visited[iguid] then
 			return false
 		end
@@ -83,22 +81,22 @@ local function PartyHasKey(partyLeaderGuid, keyName)
 			it.CurrentTemplate and it.CurrentTemplate.Id or it.RootTemplate and it.RootTemplate.Id or ""
 		):lower()
 		local stat = tostring(it.StatsId or (it.Stats and it.Stats.Name) or ""):lower()
-		if tmpl:find(keyLower, 1, true) or stat:find(keyLower, 1, true) then
+		if tmpl == keyLower or stat == keyLower
+			or (#keyGuid == 36 and NormalizeGuid(tmpl) == keyGuid)
+		then
 			return true, ownerGuid, iguid
 		end
 
-		if depth < 2 then
-			local isContainer = false
-			pcall(function()
-				isContainer = (Osi.ItemIsContainer(iguid) == 1)
-			end)
-			if isContainer then
-				local contents = GetContainerContents and GetContainerContents(iguid, false) or {}
-				for _, child in ipairs(contents) do
-					local found, fpg, fguid = CheckItem(child, ownerGuid, depth + 1)
-					if found then
-						return true, fpg, fguid
-					end
+		local isContainer = false
+		pcall(function()
+			isContainer = (Osi.ItemIsContainer(iguid) == 1)
+		end)
+		if isContainer then
+			local contents = GetContainerContents and GetContainerContents(iguid, false) or {}
+			for _, child in ipairs(contents) do
+				local found, fpg, fguid = CheckItem(child, ownerGuid)
+				if found then
+					return true, fpg, fguid
 				end
 			end
 		end
@@ -114,7 +112,7 @@ local function PartyHasKey(partyLeaderGuid, keyName)
 			end)
 			if ok and items then
 				for _, iguid in ipairs(items) do
-					local found, fpg, fguid = CheckItem(iguid, pg, 1)
+					local found, fpg, fguid = CheckItem(iguid, pg)
 					if found then
 						return true, fpg, fguid
 					end
@@ -162,7 +160,7 @@ local function PartyHasLockpick(partyLeaderGuid)
 	end
 
 	local visited = {}
-	local function CheckLockpick(iguid, ownerGuid, depth)
+	local function CheckLockpick(iguid, ownerGuid)
 		if not iguid or iguid == "" or visited[iguid] then
 			return false
 		end
@@ -178,18 +176,16 @@ local function PartyHasLockpick(partyLeaderGuid)
 		if tmpl:find("lockpick", 1, true) or stat:find("lockpick", 1, true) then
 			return true, ownerGuid, false, iguid
 		end
-		if depth < 2 then
-			local isContainer = false
-			pcall(function()
-				isContainer = (Osi.ItemIsContainer(iguid) == 1)
-			end)
-			if isContainer then
-				local contents = GetContainerContents and GetContainerContents(iguid, false) or {}
-				for _, child in ipairs(contents) do
-					local found, fpg, fundead, fguid = CheckLockpick(child, ownerGuid, depth + 1)
-					if found then
-						return true, fpg, fundead, fguid
-					end
+		local isContainer = false
+		pcall(function()
+			isContainer = (Osi.ItemIsContainer(iguid) == 1)
+		end)
+		if isContainer then
+			local contents = GetContainerContents and GetContainerContents(iguid, false) or {}
+			for _, child in ipairs(contents) do
+				local found, fpg, fundead, fguid = CheckLockpick(child, ownerGuid)
+				if found then
+					return true, fpg, fundead, fguid
 				end
 			end
 		end
@@ -204,7 +200,7 @@ local function PartyHasLockpick(partyLeaderGuid)
 			end)
 			if ok and items then
 				for _, iguid in ipairs(items) do
-					local found, fpg, fundead, fguid = CheckLockpick(iguid, pg, 1)
+					local found, fpg, fundead, fguid = CheckLockpick(iguid, pg)
 					if found then
 						return true, fpg, fundead, fguid
 					end
@@ -293,7 +289,7 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 			locked = Osi.ItemIsLocked(g)
 		end)
 		if locked ~= nil then
-			return locked == 0
+			return locked == 0 or locked == false
 		end
 		return not IsContainerLocked(g)
 	end

@@ -130,6 +130,9 @@ local SCAN_QUEUE_TTL = 5000
 -- character had before the batch. RunScan now builds a work list and drains a
 -- small slice of it per tick, continuing on the next frame until it is empty.
 local scanWork = {}
+AutoLoot.ClearScanWork = function()
+	scanWork = {}
+end
 
 local RunScan -- forward declaration: the continuation callback calls it again
 
@@ -149,7 +152,7 @@ local function ScheduleScanContinuation(ctx)
 			return
 		end
 		local mode = AutoLoot.State and AutoLoot.State[charGuid]
-		if mode == nil or mode == MODE_OFF then
+		if mode ~= ctx.mode then
 			scanWork[charGuid] = nil
 			return
 		end
@@ -160,14 +163,35 @@ local function ScheduleScanContinuation(ctx)
 	end)
 end
 
-local function DrainScanWork(ctx)
+local function ScanEntryInRange(entry, px, py, pz)
+	local ok, x, y, z = pcall(function()
+		return Osi.GetPosition(entry.guid)
+	end)
+	if not ok or not x or not y or not z then
+		return false
+	end
+	local dx, dy, dz = x - px, y - py, z - pz
+	return dx * dx + dy * dy + dz * dz <= entry.radiusSquared
+end
+
+local function DrainScanWork(ctx, px, py, pz)
 	local started = Ext.Utils.MonotonicTime()
 	local processed = 0
 	while ctx.idx <= #ctx.entries do
 		local entry = ctx.entries[ctx.idx]
-		if entry.kind == "container" then
-			ctx.looted = ctx.looted + ProcessContainer(entry.guid, ctx.charGuid, ctx.mode, ctx.cfg)
-		else
+		local inRange = ScanEntryInRange(entry, px, py, pz)
+		if inRange and entry.kind == "container" then
+			local ok, count = pcall(ProcessContainer, entry.guid, ctx.charGuid, ctx.mode, ctx.cfg)
+			if ok and type(count) == "number" then
+				ctx.looted = ctx.looted + count
+			elseif not ok then
+				LogThrottled(
+					"scan_container:" .. entry.guid,
+					5,
+					"[AutoLoot] container scan failed for " .. Short(entry.guid) .. ": " .. tostring(count)
+				)
+			end
+		elseif inRange then
 			local guid = entry.guid
 			ctx.seen = ctx.seen + 1
 			local okCall, passedFilter, collectedOk = pcall(function()
@@ -270,6 +294,10 @@ function RunScan(charGuid, parts)
 	if mode == MODE_OFF then
 		return
 	end
+	if not IsPlayerOrPartyMember(targetChar, true) then
+		scanWork[targetChar] = nil
+		return
+	end
 	charGuid = targetChar
 	local isD = false
 	pcall(function()
@@ -296,12 +324,12 @@ function RunScan(charGuid, parts)
 
 	local now = Ext.Utils.MonotonicTime()
 	local ctx = scanWork[charGuid]
-	if ctx and (now - (ctx.at or 0)) > SCAN_QUEUE_TTL then
+	if ctx and (ctx.mode ~= mode or ctx.cfg ~= cfg or (now - (ctx.at or 0)) > SCAN_QUEUE_TTL) then
 		ctx = nil
 		scanWork[charGuid] = nil
 	end
 	if ctx then
-		DrainScanWork(ctx)
+		DrainScanWork(ctx, px, py, pz)
 		return
 	end
 
@@ -317,17 +345,23 @@ function RunScan(charGuid, parts)
 		looted = 0,
 		at = now,
 	}
+	local radius = cfg.RADIUS
+	local radiusSquared = radius * radius
+	local portableRadius = radius + (CONFIG.NEARBY_CONTAINER_RADIUS or 4.0)
+	local portableRadiusSquared = portableRadius * portableRadius
 	local queued = {}
-	local function EnqueueContainer(guid)
+	local function Enqueue(guid, kind, limitSquared)
 		if queued[guid] then
+			queued[guid].radiusSquared = math.max(queued[guid].radiusSquared, limitSquared)
 			return
 		end
-		queued[guid] = true
-		ctx.entries[#ctx.entries + 1] = { kind = "container", guid = guid }
+		local entry = { kind = kind, guid = guid, radiusSquared = limitSquared }
+		queued[guid] = entry
+		ctx.entries[#ctx.entries + 1] = entry
 	end
 	local seenContainers = {}
 
-	IterateEntitiesNear(px, py, pz, cfg.RADIUS, function(guid, info)
+	IterateEntitiesNear(px, py, pz, radius, function(guid, info)
 		if info.isCharacter then
 			if not doCorpses then
 				return
@@ -351,7 +385,11 @@ function RunScan(charGuid, parts)
 			return
 		end
 		if info.isContainer then
-			if not doCont or (not searchContainers and not IsPortableContainer(guid)) then
+			if not doCont then
+				return
+			end
+			local isPortable = cfg.PICKUP_PORTABLE_CONTAINERS and IsPortableContainer(guid)
+			if not searchContainers and not isPortable then
 				return
 			end
 			seenContainers[guid] = true
@@ -361,7 +399,7 @@ function RunScan(charGuid, parts)
 			if mode ~= MODE_STEAL and IsItemForbiddenInNormalMode(guid, charGuid) then
 				return
 			end
-			EnqueueContainer(guid)
+			Enqueue(guid, "container", isPortable and portableRadiusSquared or radiusSquared)
 			return
 		end
 		if info.isItem then
@@ -371,27 +409,21 @@ function RunScan(charGuid, parts)
 			if IsBuriedOrDirtMound(guid) then
 				return
 			end
-			if not queued[guid] then
-				queued[guid] = true
-				ctx.entries[#ctx.entries + 1] = { kind = "item", guid = guid }
-			end
+			Enqueue(guid, "item", radiusSquared)
 			return
 		end
 	end)
 
 	if doCont then
 		RefreshLevelContainers(false)
-		local r2 = cfg.RADIUS * cfg.RADIUS
-		local portableMargin = CONFIG.NEARBY_CONTAINER_RADIUS or 4.0
-		local rPortable2 = (cfg.RADIUS + portableMargin) * (cfg.RADIUS + portableMargin)
 		for guid, pos in pairs(LevelContainers) do
 			if not seenContainers[guid] and not IsDeadGuid(guid) and not IsProtectedContainer(guid) then
 				local dx, dy, dz = pos.x - px, pos.y - py, pos.z - pz
 				local dist2 = dx * dx + dy * dy + dz * dz
 				local isPortable = cfg.PICKUP_PORTABLE_CONTAINERS and IsPortableContainer(guid)
-				if (searchContainers and dist2 <= r2) or (isPortable and dist2 <= rPortable2) then
+				if (searchContainers and dist2 <= radiusSquared) or (isPortable and dist2 <= portableRadiusSquared) then
 					if not (mode ~= MODE_STEAL and IsItemForbiddenInNormalMode(guid, charGuid)) then
-						EnqueueContainer(guid)
+						Enqueue(guid, "container", isPortable and portableRadiusSquared or radiusSquared)
 					end
 					seenContainers[guid] = true
 				end
@@ -402,7 +434,7 @@ function RunScan(charGuid, parts)
 		-- just outside the normal collection radius or fail the first pickup pass.
 		-- Do a dedicated portable-only retry with a small radius margin.
 		if cfg.PICKUP_PORTABLE_CONTAINERS then
-			local okP, itemsP = pcall(Ext.Entity.GetItemGuidsAroundPosition, px, py, pz, cfg.RADIUS + portableMargin)
+			local okP, itemsP = pcall(Ext.Entity.GetItemGuidsAroundPosition, px, py, pz, portableRadius)
 			if okP and type(itemsP) == "table" then
 				for _, g in pairs(itemsP) do
 					if
@@ -414,7 +446,7 @@ function RunScan(charGuid, parts)
 					then
 						if not (IsUsefulBarrel and IsUsefulBarrel(g)) then
 							if mode == MODE_STEAL or not IsItemForbiddenInNormalMode(g, charGuid) then
-								EnqueueContainer(g)
+								Enqueue(g, "container", portableRadiusSquared)
 							end
 						end
 					end
@@ -424,7 +456,7 @@ function RunScan(charGuid, parts)
 	end
 
 	scanWork[charGuid] = ctx
-	DrainScanWork(ctx)
+	DrainScanWork(ctx, px, py, pz)
 end
 
 local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObjectGuid)
@@ -432,17 +464,14 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 		return
 	end
 	local targetPlayer = playerGuid
-	if not targetPlayer or not IsPlayerOrPartyMember(targetPlayer) then
+	if not IsPlayerOrPartyMember(targetPlayer, true) then
 		targetPlayer = GetAnyActivePlayerGuid() or GetPartyLeaderGuid()
 	end
-	if not targetPlayer then
-		return
-	end
-
 	local mode = AutoLoot.State[targetPlayer] or MODE_OFF
-	if mode == MODE_OFF then
+	if mode == MODE_OFF or not IsPlayerOrPartyMember(targetPlayer, true) then
+		mode = MODE_OFF
 		for _, pg in ipairs(GetCachedPlayers()) do
-			if (AutoLoot.State[pg] or MODE_OFF) ~= MODE_OFF then
+			if (AutoLoot.State[pg] or MODE_OFF) ~= MODE_OFF and IsPlayerOrPartyMember(pg, true) then
 				targetPlayer = pg
 				mode = AutoLoot.State[pg]
 				break
@@ -522,7 +551,7 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 	end
 
 	local function doLootPass()
-		if not WorldReady then
+		if not WorldReady or not IsPlayerOrPartyMember(targetPlayer, true) then
 			return
 		end
 		local curMode = AutoLoot.State[targetPlayer] or MODE_OFF
@@ -699,6 +728,7 @@ local function SetAuraMode(charGuid, targetMode)
 			Log("[AutoLoot] auto-collection armed by mode toggle")
 		end
 
+		scanWork[normGuid or charGuid] = nil
 		local pCfg = GetPlayerConfig(charGuid)
 		if pCfg then
 			pCfg.AURA_MODE = newMode
@@ -720,13 +750,10 @@ local function SetAuraMode(charGuid, targetMode)
 		end
 
 		if newMode == MODE_NORMAL then
-			SetTheftCrimesEnabled(charGuid, true)
 			ApplyStatusSafe(charGuid, STATUS_NORMAL, -1.0, 1)
 		elseif newMode == MODE_STEAL then
 			CrimeSuppress(charGuid)
 			ApplyStatusSafe(charGuid, STATUS_STEAL, -1.0, 1)
-		else
-			SetTheftCrimesEnabled(charGuid, true)
 		end
 		-- Leaving STEAL (to NORMAL or OFF) must restore every NPC that was
 		-- muted by CrimeSuppress. Otherwise theft stays unflagged until the
@@ -741,11 +768,6 @@ local function SetAuraMode(charGuid, targetMode)
 			end
 			if not anotherSteal then
 				CrimeRestoreAll()
-				if AffectedNpcs then
-					for k in pairs(AffectedNpcs) do
-						AffectedNpcs[k] = nil
-					end
-				end
 			end
 		end
 		LastCrimeSuppress[charGuid] = nil
@@ -868,27 +890,15 @@ local function SetupPlayer(g)
 			SyncOsirisFlagsForPlayer(g)
 		end)
 	end
-	local pCfg = GetPlayerConfig(g)
-	local charMode = (pCfg and pCfg.AURA_MODE)
-	if charMode == nil then
-		if Osi.HasActiveStatus(g, STATUS_NORMAL) == 1 then
-			charMode = MODE_NORMAL
-		elseif Osi.HasActiveStatus(g, STATUS_STEAL) == 1 then
-			charMode = MODE_STEAL
-		else
-			charMode = MODE_OFF
-		end
-	end
-
-	-- On a fresh load collection is disarmed deliberately. Do not leave the
-	-- aura/status on while collection is paused: force the visible state to
-	-- OFF so the first mode toggle arms and enables in one press.
-	if AutoLoot.CollectionArmed ~= true then
-		charMode = MODE_OFF
+	local nG = NormalizeGuid(g)
+	-- Settings on disk must not arm a companion: only a mode selected in
+	-- this play session survives player synchronization.
+	local charMode = MODE_OFF
+	if AutoLoot.CollectionArmed == true then
+		charMode = AutoLoot.State[nG or g] or AutoLoot.State[g] or MODE_OFF
 	end
 
 	AutoLoot.State[g] = charMode
-	local nG = NormalizeGuid(g)
 	if nG and nG ~= g then
 		AutoLoot.State[nG] = charMode
 	end
@@ -901,13 +911,10 @@ local function SetupPlayer(g)
 	end
 
 	if charMode == MODE_NORMAL then
-		SetTheftCrimesEnabled(g, true)
 		ApplyStatusSafe(g, STATUS_NORMAL, -1.0, 1)
 	elseif charMode == MODE_STEAL then
 		CrimeSuppress(g)
 		ApplyStatusSafe(g, STATUS_STEAL, -1.0, 1)
-	else
-		SetTheftCrimesEnabled(g, true)
 	end
 end
 
@@ -928,14 +935,13 @@ local function SyncAllPlayers()
 			AutoLoot.SyncInGameSettings()
 		end
 	end)
-	EnableAllCrimesEverywhere()
+	AutoLoot.ClearScanWork()
 	AutoLoot.LastScan = {}
 	AutoLoot.LastScanContainer = {}
 	AutoLoot.LastScanItem = {}
 	AutoLoot.LastScanCorpse = {}
 	AutoLoot.SkillsGranted = {}
 	CrimeRestoreAll()
-	AffectedNpcs = {}
 	LastCrimeSuppress = {}
 	LuckCache = {}
 	LuckTableCache = {}
