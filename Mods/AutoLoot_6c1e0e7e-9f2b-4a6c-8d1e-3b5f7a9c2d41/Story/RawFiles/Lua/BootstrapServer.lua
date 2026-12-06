@@ -2109,7 +2109,11 @@ end)
 AutoLoot.InFlagSync = false
 
 local function BeginMerchantTrade(char, instance)
-	if not char or not AutoLoot.MerchantIsSummoned or not AutoLoot.MerchantDialogActive then
+	-- Do not require MerchantDialogActive here: the dialog can close before the
+	-- native StartTrade / custom trade flag is processed, which is exactly when
+	-- the trade state must still be recorded so DialogEnded does not dismiss the
+	-- merchant while the trade window is open.
+	if not char or not AutoLoot.MerchantIsSummoned then
 		return
 	end
 	local isPlayer = false
@@ -3330,6 +3334,8 @@ local function IsAutoLootTemplate(tmpl, itemGuid)
 	end
 	return false
 end
+AutoLoot.IsAutoLootTemplate = IsAutoLootTemplate
+_G.IsAutoLootTemplate = IsAutoLootTemplate
 
 local lastBookReadTime = {}
 AutoLoot.LastBookReadTime = lastBookReadTime

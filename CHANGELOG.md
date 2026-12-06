@@ -26,6 +26,14 @@
   stale global `RoutingItem`, merchant slot equips verify the actual item, the
   dead `CreditedGold` ledger path was removed, and pickpocket feedback follows
   the player's language.
+- API-name review fixes: corrected `CharacterUnequipItem`,
+  `ItemGetEquipmentSlot`, `ItemSetCanPickUp`, `ItemSetCanMove`,
+  `ObjectIsOnStage` and `SetCanFight`; equipped-slot checks now accept the
+  string slot name returned by the engine as well as a numeric `item.Slot`;
+  exported `IsProtectedWorldQuestItem` and `IsAutoLootTemplate`; fixed the
+  stuck-NPC cleanup return value for dry-run mode; no longer treats off-level
+  merchant rows as removable; record `StartTrade` even when the dialog closes
+  first. Static validation only; in-game retest still required.
 
 ## 9.90 — localization update (unreleased)
 

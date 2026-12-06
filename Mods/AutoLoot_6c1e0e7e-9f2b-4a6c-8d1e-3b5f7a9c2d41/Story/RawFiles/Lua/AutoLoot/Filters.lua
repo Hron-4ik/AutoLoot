@@ -536,13 +536,13 @@ local function IsOffStage(guid, it, isCharacter)
 		end
 	end
 
-	local okOff, isOff = pcall(Osi.ObjectIsOffStage, guid)
-	if okOff and isOff == 1 then
+	local okOff, onStage = pcall(Osi.ObjectIsOnStage, guid)
+	if okOff and (onStage == 0 or onStage == false) then
 		return true
 	end
 	if norm and norm ~= guid then
-		local okOff2, isOff2 = pcall(Osi.ObjectIsOffStage, norm)
-		if okOff2 and isOff2 == 1 then
+		local okOff2, onStage2 = pcall(Osi.ObjectIsOnStage, norm)
+		if okOff2 and (onStage2 == 0 or onStage2 == false) then
 			return true
 		end
 	end
@@ -2231,8 +2231,8 @@ local function IsPaintingItem(guid, sId, tmpl)
 	if guid and type(guid) == "string" and guid ~= "" then
 		local tagged = false
 		pcall(function()
-			if Osi.ItemHasTag then
-				tagged = Osi.ItemHasTag(guid, "PAINTING") == 1 or Osi.ItemHasTag(guid, "ARTWORK") == 1
+			if Osi.IsTagged then
+				tagged = Osi.IsTagged(guid, "PAINTING") == 1 or Osi.IsTagged(guid, "ARTWORK") == 1
 			end
 		end)
 		if tagged then
@@ -3493,21 +3493,11 @@ local function IsGameJunkItem(itemGuid, sIdLower, tmplLower)
 	local isTaggedJunk = false
 	pcall(function()
 		if
-			(
-				Osi.ItemHasTag
-				and (
-					Osi.ItemHasTag(itemGuid, "JUNK") == 1
-					or Osi.ItemHasTag(itemGuid, "Junk") == 1
-					or Osi.ItemHasTag(itemGuid, "CON_Junk") == 1
-				)
-			)
-			or (
-				Osi.IsTagged
-				and (
-					Osi.IsTagged(itemGuid, "JUNK") == 1
-					or Osi.IsTagged(itemGuid, "Junk") == 1
-					or Osi.IsTagged(itemGuid, "CON_Junk") == 1
-				)
+			Osi.IsTagged
+			and (
+				Osi.IsTagged(itemGuid, "JUNK") == 1
+				or Osi.IsTagged(itemGuid, "Junk") == 1
+				or Osi.IsTagged(itemGuid, "CON_Junk") == 1
 			)
 		then
 			isTaggedJunk = true
@@ -5218,3 +5208,5 @@ function IsForbiddenJunkItem(sId, tmpl)
 end
 _G.IsForbiddenJunkItem = IsForbiddenJunkItem
 AutoLoot.IsForbiddenJunkItem = IsForbiddenJunkItem
+_G.IsProtectedWorldQuestItem = IsProtectedWorldQuestItem
+AutoLoot.IsProtectedWorldQuestItem = IsProtectedWorldQuestItem

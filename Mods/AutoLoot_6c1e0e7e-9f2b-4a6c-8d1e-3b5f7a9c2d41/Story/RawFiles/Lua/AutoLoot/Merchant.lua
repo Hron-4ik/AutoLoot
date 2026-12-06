@@ -192,7 +192,7 @@ local function RestoreMistakenGolem()
 				local item = Osi.CharacterGetEquippedItem(golemGuid, slot)
 				if item and item ~= "" and ExtractRawGuid(Osi.GetTemplate(item)) == costume then
 					Osi.ItemLockUnEquip(item, 0)
-					Osi.CharacterUnEquipItem(golemGuid, item)
+					Osi.CharacterUnequipItem(golemGuid, item)
 					Osi.ItemRemove(item)
 				end
 			end
@@ -200,7 +200,6 @@ local function RestoreMistakenGolem()
 			Osi.SetVisible(golemGuid, 1)
 			Osi.CharacterSetCanTrade(golemGuid, 0)
 			Osi.CharacterSetImmortal(golemGuid, 0)
-			Osi.CharacterSetCanFight(golemGuid, 1)
 			Osi.SetCanFight(golemGuid, 1)
 			Osi.SetCanJoinCombat(golemGuid, 1)
 
@@ -270,41 +269,15 @@ local function IsJunkMerchant(guid)
 	return false
 end
 
-local function TryRemoveCharacter(g)
-	for _, name in ipairs({ "CharacterRemove", "RemoveCharacter", "DestroyCharacter" }) do
-		local fn = Osi and Osi[name]
-		if type(fn) == "function" then
-			local ok, result = pcall(fn, g)
-			if ok and result ~= false then
-				return true
-			end
-		end
-	end
-	return false
-end
-
 local function CleanupStaleRegisteredMerchants()
 	if AutoLoot.WorldReady ~= true then
 		return
 	end
-	pcall(function()
-		if not (Osi.DB_AutoLoot_JunkMerchant and Osi.DB_AutoLoot_JunkMerchant.Get) then
-			return
-		end
-		local rows = Osi.DB_AutoLoot_JunkMerchant:Get(nil)
-		for _, row in ipairs(rows or {}) do
-			local g = row and row[1]
-			if g and g ~= "" and not IsValidActiveCharacter(g) then
-				if TryRemoveCharacter(g) then
-					-- Remove the stale registry row when the engine exposes a DB
-					-- delete method; harmless no-op on older extenders.
-					pcall(function()
-						Osi.DB_AutoLoot_JunkMerchant:Delete(g)
-					end)
-				end
-			end
-		end
-	end)
+	-- Registry rows are deliberately not deleted here. Osi exposes no reliable
+	-- standalone character-removal call, and an unloaded character (another
+	-- region) is indistinguishable from a destroyed one. Removing a valid
+	-- off-level merchant would lose its stock; FindMerchantGuid already skips
+	-- rows that cannot be resolved.
 end
 
 local function FindMerchantGuid()
@@ -397,8 +370,8 @@ local function EnsureMerchantSlot(m, slotName, fullTemplate, rawGuid, fallbackFu
 		if curTmpl:find(rawGuid:lower(), 1, true) or (fallbackRaw and curTmpl:find(fallbackRaw:lower(), 1, true)) then
 			pcall(function()
 				Osi.ItemLockUnEquip(cur, 1)
-				Osi.ItemSetCanBePickedUp(cur, 0)
-				Osi.ItemSetCanBeMoved(cur, 0)
+				Osi.ItemSetCanPickUp(cur, 0)
+				Osi.ItemSetCanMove(cur, 0)
 				Osi.ItemSetStoryItem(cur, 1)
 			end)
 			return cur
@@ -406,7 +379,7 @@ local function EnsureMerchantSlot(m, slotName, fullTemplate, rawGuid, fallbackFu
 			-- Unequip and remove old mismatched item (e.g. civilian rags or old bucket)
 			pcall(function()
 				Osi.ItemLockUnEquip(cur, 0)
-				Osi.CharacterUnEquipItem(m, cur)
+				Osi.CharacterUnequipItem(m, cur)
 				Osi.ItemRemove(cur)
 			end)
 		end
@@ -463,8 +436,8 @@ local function EnsureMerchantSlot(m, slotName, fullTemplate, rawGuid, fallbackFu
 			pcall(function()
 				Osi.CharacterEquipItem(m, itm)
 				Osi.ItemLockUnEquip(itm, 1)
-				Osi.ItemSetCanBePickedUp(itm, 0)
-				Osi.ItemSetCanBeMoved(itm, 0)
+				Osi.ItemSetCanPickUp(itm, 0)
+				Osi.ItemSetCanMove(itm, 0)
 				Osi.ItemSetStoryItem(itm, 1)
 			end)
 			local equipped = nil
@@ -548,7 +521,6 @@ local function ConfigureMerchantStatus(m)
 
 	pcall(function()
 		Osi.CharacterSetImmortal(m, 1)
-		Osi.CharacterSetCanFight(m, 0)
 		Osi.SetCanFight(m, 0)
 		Osi.SetCanJoinCombat(m, 0)
 		Osi.CharacterSetCanTrade(m, 1)
@@ -826,7 +798,7 @@ local function DismissJunkMerchant()
 		Osi.PlaySound(m, "UI_Game_Inventory_Close")
 		Osi.SetVisible(m, 0)
 		Osi.CharacterSetCanTrade(m, 0)
-		Osi.CharacterSetCanFight(m, 0)
+		Osi.SetCanFight(m, 0)
 	end)
 	-- Delay teleporting into the abyss so the dialog exit camera has fully blended back to the player
 	ScheduleCheck(1500, function()
@@ -1088,7 +1060,7 @@ local function CleanupOrphanedMerchant()
 				pcall(function()
 					Osi.SetVisible(cg, 0)
 					Osi.CharacterSetCanTrade(cg, 0)
-					Osi.CharacterSetCanFight(cg, 0)
+					Osi.SetCanFight(cg, 0)
 				end)
 				SafeTeleport(cg, 0.0, 0.0, -500.0)
 				EnsureMerchantEquipped(cg)

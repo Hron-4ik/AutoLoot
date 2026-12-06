@@ -2055,9 +2055,9 @@ local function IsBodyPartItem(itemGuid, sIdLower, tmplLower)
 	-- Tags: CORPSE_EATER, BODYPART
 	if itemGuid and itemGuid ~= "" then
 		local okTag, hasTag = pcall(function()
-			return (Osi.ItemHasTag(itemGuid, "CORPSE_EATER") == 1)
-				or (Osi.ItemHasTag(itemGuid, "BODYPART") == 1)
-				or (Osi.ItemHasTag(itemGuid, "ELF_CORPSE_EATER") == 1)
+			return (Osi.IsTagged(itemGuid, "CORPSE_EATER") == 1)
+				or (Osi.IsTagged(itemGuid, "BODYPART") == 1)
+				or (Osi.IsTagged(itemGuid, "ELF_CORPSE_EATER") == 1)
 		end)
 		if okTag and hasTag then
 			return true
@@ -2080,10 +2080,10 @@ local function GetBestElf(pickerGuid)
 			local isElf = false
 			pcall(function()
 				if
-					Osi.CharacterHasTag(pg, "ELF") == 1
-					or Osi.CharacterHasTag(pg, "FEMALE_ELF") == 1
-					or Osi.CharacterHasTag(pg, "MALE_ELF") == 1
-					or Osi.CharacterHasTag(pg, "SEBILLE") == 1
+					Osi.IsTagged(pg, "ELF") == 1
+					or Osi.IsTagged(pg, "FEMALE_ELF") == 1
+					or Osi.IsTagged(pg, "MALE_ELF") == 1
+					or Osi.IsTagged(pg, "SEBILLE") == 1
 					or Osi.CharacterHasTalent(pg, "CorpseEater") == 1
 				then
 					isElf = true
@@ -3463,21 +3463,11 @@ local function IsCharacterUndead(charGuid)
 	if not isUndead then
 		pcall(function()
 			if
-				(
-					Osi.IsTagged
-					and (
-						Osi.IsTagged(charGuid, "UNDEAD") == 1
-						or Osi.IsTagged(charGuid, "Undead") == 1
-						or Osi.IsTagged(charGuid, "ZOMBIE") == 1
-					)
-				)
-				or (
-					Osi.CharacterHasTag
-					and (
-						Osi.CharacterHasTag(charGuid, "UNDEAD") == 1
-						or Osi.CharacterHasTag(charGuid, "Undead") == 1
-						or Osi.CharacterHasTag(charGuid, "ZOMBIE") == 1
-					)
+				Osi.IsTagged
+				and (
+					Osi.IsTagged(charGuid, "UNDEAD") == 1
+					or Osi.IsTagged(charGuid, "Undead") == 1
+					or Osi.IsTagged(charGuid, "ZOMBIE") == 1
 				)
 			then
 				isUndead = true
@@ -6673,19 +6663,40 @@ local function ResolveWaresOwner(itemGuid)
 	end
 end
 
-local function GetWaresEquippedSlot(guid, item)
+-- Osi.ItemGetEquipmentSlot returns a string slot name (e.g. "Weapon"),
+-- while the item entity may expose a numeric Slot. Accept both forms so an
+-- equipped item is never mistaken for ordinary inventory during sorting or a
+-- manual wares transfer.
+local function GetEquippedSlotValue(guid, item)
+	if not guid or guid == "" then
+		return nil
+	end
 	local slot
 	pcall(function()
-		slot = Osi.ItemGetEquippedSlot(guid)
+		slot = Osi.ItemGetEquipmentSlot(guid)
 	end)
-	if type(slot) ~= "number" then
-		pcall(function()
-			slot = item.Slot
-		end)
+	if type(slot) == "string" and slot ~= "" and slot:lower() ~= "none" then
+		return slot
 	end
 	if type(slot) == "number" and slot >= 0 and slot <= 14 then
 		return slot
 	end
+	if item then
+		local fallback
+		pcall(function()
+			fallback = item.Slot
+		end)
+		if type(fallback) == "string" and fallback ~= "" and fallback:lower() ~= "none" then
+			return fallback
+		end
+		if type(fallback) == "number" and fallback >= 0 and fallback <= 14 then
+			return fallback
+		end
+	end
+end
+
+local function GetWaresEquippedSlot(guid, item)
+	return GetEquippedSlotValue(guid, item)
 end
 
 local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
@@ -8083,8 +8094,7 @@ local function GetStuckNpcLootBlockReason(itemGuid)
 	pcall(function()
 		if Osi.ItemIsEquipable and Osi.ItemIsEquipable(itemGuid) == 1 then
 			isEquipable = true
-			local slot = Osi.ItemGetEquippedSlot(itemGuid)
-			isEquipped = slot ~= nil and slot >= 0 and slot <= 14
+			isEquipped = GetEquippedSlotValue(itemGuid) ~= nil
 		end
 	end)
 	if isEquipped then
@@ -8247,7 +8257,7 @@ local function RemoveStuckNpcLootFromParty()
 			removed
 		)
 	)
-	return dryRun and wouldRemove or removed
+	return ((CONFIG and CONFIG.STUCK_NPC_LOOT_DRY_RUN) and dryRunMatched or removed)
 end
 
 -- Structural classification for items that are already in an inventory. The
@@ -8391,8 +8401,7 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid, dryRun)
 				end)
 				pcall(function()
 					if Osi.ItemIsEquipable and Osi.ItemIsEquipable(g) == 1 then
-						local slot = Osi.ItemGetEquippedSlot(g)
-						equipped = (slot ~= nil and slot >= 0 and slot <= 14)
+						equipped = GetEquippedSlotValue(g) ~= nil
 					end
 				end)
 				pcall(function()
@@ -8727,8 +8736,7 @@ local function ExtractFromCharacter(tg, g, mode, cfg)
 		local isEquipped = equippedItems[itemGuid] == true or equippedItems[gi] == true
 		pcall(function()
 			if not isEquipped and Osi.ItemIsEquipable and Osi.ItemIsEquipable(gi) == 1 then
-				local slot = Osi.ItemGetEquippedSlot(gi)
-				isEquipped = slot ~= nil and slot >= 0 and slot <= 14
+				isEquipped = GetEquippedSlotValue(gi) ~= nil
 			end
 		end)
 		if not isEquipped then
@@ -9557,7 +9565,7 @@ local function GetGardenCropInfo(guid)
 	end
 	local sId, tmpl, root = "", "", ""
 	pcall(function()
-		sId = tostring(Osi.GetStatsId(guid) or "")
+		sId = tostring(Osi.NRD_ItemGetStatsId(guid) or "")
 	end)
 	if sId == "" then
 		sId = tostring(ent.StatsId or "")
@@ -9654,7 +9662,7 @@ local function TryHarvestGardenCrop(guid, charGuid)
 	-- grown crop or an item carrying the GROWING status is handled here.
 	local early = ""
 	pcall(function()
-		early = tostring(Osi.GetStatsId(guid) or "") .. " " .. tostring(Osi.GetTemplate(guid) or "")
+		early = tostring(Osi.NRD_ItemGetStatsId(guid) or "") .. " " .. tostring(Osi.GetTemplate(guid) or "")
 	end)
 	early = early:lower()
 	if
@@ -10319,12 +10327,9 @@ local function SortPartyInventories(triggerCharGuid, force)
 						-- an equipped weapon can never be moved into a bag.
 						if not skip then
 							pcall(function()
-								if Osi.ItemGetEquippedSlot then
-									local slot = Osi.ItemGetEquippedSlot(ig)
-									if type(slot) == "number" and slot >= 0 and slot <= 14 then
-										skip = true
-										skipReason = "equipped_slot"
-									end
+								if GetEquippedSlotValue(ig) ~= nil then
+									skip = true
+									skipReason = "equipped_slot"
 								end
 							end)
 						end
