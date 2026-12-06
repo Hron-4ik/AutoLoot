@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `379E6A5EC060E263E55402ED5E5E6BBB1A63C28EBD1B1BBC6696E66595F589EE`
-  (978,279 bytes; commit `d08fbe4`, third-review fixes on top of 9.90,
+  `1D3DACCFA5C0B56E4D7FB8BB5291D09F481E66603C3B85E050F1AE518497808E`
+  (979,947 bytes; commit `ad532c5`, fourth-review fixes on top of 9.90,
   version not bumped)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -99,8 +99,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   suppresses its own tag event and mirrors/clears the tag on the client; gold uses
   `ItemGetAmount`, not `ItemGetGoldValue`; the single-player network fallback fails
   closed on an empty cache. Merchant persistence is one active merchant per level
-  so off-level inventories are never destroyed. Static validation only; in-game
-  retest still required.
+  so off-level inventories are never destroyed. Static validation and 185/185 PAK
+  comparison; in-game retest still required.
 - Settings book verified in game in Thai and Turkish (runtime-table path) and in
   Russian (plain `.loca` path, the one the other 17 languages use).
 - Native review of the 17 machine-produced languages is deliberately skipped; fix
