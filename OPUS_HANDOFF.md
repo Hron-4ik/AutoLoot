@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `29C9DBA390F7232B5E704735027F2AE5ECDF65154B65351DDF6355D97A4DBA76`
-  (975,668 bytes; commit `e1b7e59`, review fixes on top of 9.90, version not bumped)
+  `2FD977B6EAED43D6182F8B7709DB65173B089F9B4504901A7C35976D2BCF6AA2`
+  (977,268 bytes; commit `18f7d52`, review fixes on top of 9.90, version not bumped)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
   SHA256 `21847CC07EB559CC99A5E020F337F380E43E9AA94D139A162B6EAFD9B3241F48`
@@ -37,15 +37,18 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   artifacts are regenerated from XML by `tools/build_localization.py`. No
   gameplay, routing, dialog or stat file was touched. Details and the per-language
   log: `TRANSLATION_HANDOFF.md`.
-- **Review fixes (commit `e1b7e59`, same 9.90):** dead/dismissed recipients are
-  filtered from loot, gold, wares, books and potions; the hidden-item cleanup
-  format crash is fixed; merchant trade now finds the merchant, keeps native
-  `StartTrade` as the only opener, and tracks trade state so it is not dismissed
-  mid-trade; `SMART_ATTRIBUTE_ROUTING`/`SMART_GRENADE_ROUTING`
-  are authoritative; wares capacity selection retries the next fitting member;
-  mode/book feedback is localized; saved `default` settings are preserved;
-  forward `_G` references and stale `ManualPlayerItems`/`AddGoldToCharacter`
-  code were removed. Static validation only; no in-game retest after this commit.
+- **Review fixes (commit `18f7d52`, same 9.90):** dead/dismissed recipients are
+  filtered from loot, gold, wares, books and potions without using
+  `CharacterIsInPartyWith`; the hidden-item cleanup format crash is fixed;
+  merchant trade keeps native `StartTrade` and tracks active dialog/trade state
+  across `DialogEnded`/`TradeEnds`; a guarded settings-book fallback is back;
+  `SMART_ATTRIBUTE_ROUTING`/`SMART_GRENADE_ROUTING` are authoritative; wares
+  capacity selection retries the next fitting member; stale registered merchants
+  and same-level crime entries are cleaned up; wares treasurer selection ignores
+  stale `RoutingItem`; merchant slot equips verify the actual item; the dead
+  `CreditedGold` ledger path was removed; pickpocket feedback follows the
+  player's language; mode/book feedback is localized; saved `default` settings
+  are preserved. Static validation only; no in-game retest after this commit.
 - Settings book verified in game in Thai and Turkish (runtime-table path) and in
   Russian (plain `.loca` path, the one the other 17 languages use).
 - Native review of the 17 machine-produced languages is deliberately skipped; fix
