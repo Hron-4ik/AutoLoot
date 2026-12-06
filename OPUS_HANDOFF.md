@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `2FD977B6EAED43D6182F8B7709DB65173B089F9B4504901A7C35976D2BCF6AA2`
-  (977,268 bytes; commit `18f7d52`, review fixes on top of 9.90, version not bumped)
+  `DD596D3CE10008C926976E2B2ECBA3F120FA45C70548780E9D6121074CEAA86D`
+  (977,268 bytes; commit `93858ed`, review fixes on top of 9.90, version not bumped)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
   SHA256 `21847CC07EB559CC99A5E020F337F380E43E9AA94D139A162B6EAFD9B3241F48`
@@ -49,6 +49,12 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   `CreditedGold` ledger path was removed; pickpocket feedback follows the
   player's language; mode/book feedback is localized; saved `default` settings
   are preserved. Static validation only; no in-game retest after this commit.
+- **Review fixes (commit `93858ed`, same 9.90):** corrected the Osiris status
+  listener to `CharacterStatusRemoved` so the stealth-restore window can run;
+  fixed `^grn_`/`^lts_` checks that used `plain=true`; removed dead Osiris
+  listeners; skip containers already in inventory in the container-open path;
+  dropped the ignored `charGuid` argument from `GetPartyMaxLoremaster`. Static
+  validation only; no in-game retest after this commit.
 - Settings book verified in game in Thai and Turkish (runtime-table path) and in
   Russian (plain `.loca` path, the one the other 17 languages use).
 - Native review of the 17 machine-produced languages is deliberately skipped; fix
