@@ -289,6 +289,16 @@ function ItemRules.IsKeyItem(itemGuid, cat, sIdLower, tmplLower)
        or text:find("_key", 1, true) or text:find("keyring", 1, true) then
         return true
     end
+    -- The root template flag is authoritative for keys whose names do not
+    -- contain "key". This is checked last so the common path stays cheap.
+    if itemGuid and itemGuid ~= "" and SafeGetItemEntity then
+        local item = SafeGetItemEntity(itemGuid)
+        local rt = item and item.RootTemplate
+        if rt and (rt.IsKey == true or rt.IsKey == 1
+            or (rt.Flags and (rt.Flags.IsKey == true or rt.Flags.IsKey == 1))) then
+            return true
+        end
+    end
     return false
 end
 

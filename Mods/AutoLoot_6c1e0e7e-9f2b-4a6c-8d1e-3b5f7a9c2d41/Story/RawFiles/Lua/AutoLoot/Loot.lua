@@ -1988,14 +1988,6 @@ local function IsBodyPartItem(itemGuid, sIdLower, tmplLower)
 	if it then
 		dn = tostring(it.CustomDisplayName or it.DisplayName or ""):lower()
 	end
-	if dn == "" and itemGuid then
-		pcall(function()
-			local n = Osi.ItemGetCustomName(itemGuid)
-			if n and n ~= "" then
-				dn = tostring(n):lower()
-			end
-		end)
-	end
 	if dn ~= "" then
 		-- Russian
 		if
@@ -5216,29 +5208,6 @@ local function GetItemUnitWeight(itemGuid, fallbackStatsId)
 		end
 	end
 
-	-- Fallback probes for Script Extender builds that expose an Osiris weight
-	-- binding. Unknown names simply raise inside pcall and are ignored.
-	if weight == nil then
-		pcall(function()
-			if Osi.ItemGetWeight then
-				local v = Osi.ItemGetWeight(itemGuid)
-				if type(v) == "number" and v >= 0 then
-					weight = v
-				end
-			end
-		end)
-	end
-	if weight == nil then
-		pcall(function()
-			if Osi.GetItemWeight then
-				local v = Osi.GetItemWeight(itemGuid)
-				if type(v) == "number" and v >= 0 then
-					weight = v
-				end
-			end
-		end)
-	end
-
 	-- Cache nil as false so an item without a Weight field is not re-probed.
 	-- The cache is bounded: a long session can see tens of thousands of world
 	-- item GUIDs, and keeping every one forever is an unnecessary leak.
@@ -6279,6 +6248,7 @@ local EQUIPPED_SLOTS = {
 	"Ring2",
 	"Amulet",
 	"Weapon",
+	"Offhand",
 	"Shield",
 	"Wings",
 	"Horns",
@@ -6300,10 +6270,25 @@ local function GetEquippedItemSet(charGuid, force)
 		pcall(function()
 			equipped = Osi.CharacterGetEquippedItem(charGuid, slot)
 		end)
-		if equipped and equipped ~= "" then
+		if equipped and equipped ~= "" and not IsNullGuid(equipped) then
 			set[NormalizeGuid(equipped) or equipped] = true
 		end
 	end
+	-- Also ask the dedicated weapon/shield queries. Some item types are not
+	-- returned by CharacterGetEquippedItem for every slot spelling; these two
+	-- queries give the secondary check an independent path.
+	pcall(function()
+		local weapon = Osi.CharacterGetEquippedWeapon(charGuid)
+		if weapon and weapon ~= "" and not IsNullGuid(weapon) then
+			set[NormalizeGuid(weapon) or weapon] = true
+		end
+	end)
+	pcall(function()
+		local shield = Osi.CharacterGetEquippedShield(charGuid)
+		if shield and shield ~= "" and not IsNullGuid(shield) then
+			set[NormalizeGuid(shield) or shield] = true
+		end
+	end)
 	equippedSets[norm] = { t = now, set = set }
 	return set
 end
@@ -6662,13 +6647,24 @@ local function ResolveWaresOwner(itemGuid)
 	end
 end
 
--- Resolve the equipped state from the owner's actual equipment slots. Only
--- CharacterGetEquippedItem is authoritative here: ItemGetEquipmentSlot returns
--- the item's static slot type and Item.Slot is the original inventory slot, so
--- neither can distinguish an equipped item from the same item in a backpack.
+-- Resolve the equipped state from the owner's actual equipment slots and the
+-- dedicated weapon/shield queries. ItemGetEquipmentSlot returns the item's
+-- static slot type and Item.Slot is the original inventory slot, so neither can
+-- distinguish an equipped item from the same item in a backpack.
 local function GetEquippedSlotValue(guid, item, force)
 	if not guid or guid == "" then
 		return nil
+	end
+	local norm = NormalizeGuid(guid) or guid
+	-- Last-resort independent signal: an item currently in use by a character
+	-- must not be moved by sorting or a manual wares transfer. Check it before
+	-- owner resolution because equipped items may not report an inventory owner.
+	local itemEnt = item or SafeGetItemEntity(guid)
+	if itemEnt and itemEnt.InUseByCharacterHandle ~= nil then
+		local inUse = itemEnt.InUseByCharacterHandle
+		if inUse ~= 0 and inUse ~= "" then
+			return norm
+		end
 	end
 	local owner = nil
 	pcall(function()
@@ -6690,7 +6686,6 @@ local function GetEquippedSlotValue(guid, item, force)
 		return nil
 	end
 	local set = GetEquippedItemSet(owner, force)
-	local norm = NormalizeGuid(guid) or guid
 	if set[norm] == true or set[guid] == true then
 		return norm
 	end
@@ -8050,6 +8045,32 @@ local function GetStuckNpcLootFlag(item, flagName)
 end
 
 -- A prefix match alone is not proof that an item is unusable junk:
+-- Keys can be identified by a KEY tag, a root-template IsKey flag, or their
+-- stats/template name. Keep all three paths in one place so the stuck/hidden
+-- cleanup cannot lose a key merely because the tag is absent.
+local function IsKeyItemWithFallback(guid, item)
+	local isKey = false
+	pcall(function()
+		isKey = Osi.IsTagged(guid, "KEY") == 1 or Osi.IsTagged(guid, "Key") == 1
+	end)
+	if isKey then
+		return true
+	end
+	item = item or SafeGetItemEntity(guid)
+	local sId = item and tostring(item.StatsId or ""):lower() or ""
+	local tmpl = item and tostring(item.RootTemplate and item.RootTemplate.Name or ""):lower() or ""
+	if AutoLoot.ItemRules and AutoLoot.ItemRules.IsKeyItem then
+		local ok, result = pcall(AutoLoot.ItemRules.IsKeyItem, guid, nil, sId, tmpl)
+		if ok and result == true then
+			return true
+		end
+	end
+	return sId:match("^key_") ~= nil
+		or tmpl:match("^key_") ~= nil
+		or sId:find("_key_", 1, true) ~= nil
+		or tmpl:find("_key_", 1, true) ~= nil
+end
+
 -- undead_skeleton_sword_1h is a perfectly normal weapon. Only remove an item
 -- when the engine explicitly marks it as both non-pickable and non-movable,
 -- and never touch story items, keys, containers, destroyed items, equipment
@@ -8068,11 +8089,7 @@ local function GetStuckNpcLootBlockReason(itemGuid)
 		return "story_item"
 	end
 
-	local isKey = false
-	pcall(function()
-		isKey = (Osi.IsTagged(itemGuid, "KEY") == 1 or Osi.IsTagged(itemGuid, "Key") == 1)
-	end)
-	if isKey then
+	if IsKeyItemWithFallback(itemGuid, item) then
 		return "key_item"
 	end
 
@@ -8407,9 +8424,7 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid, dryRun)
 						equipped = GetEquippedSlotValue(g) ~= nil
 					end
 				end)
-				pcall(function()
-					key = (Osi.IsTagged(g, "KEY") == 1 or Osi.IsTagged(g, "Key") == 1)
-				end)
+				key = IsKeyItemWithFallback(g, SafeGetItemEntity(g))
 				pcall(function()
 					container = (Osi.ItemIsContainer(g) == 1)
 				end)
@@ -8711,29 +8726,7 @@ local function ExtractFromCharacter(tg, g, mode, cfg)
 	end
 	cfg = cfg or AutoLoot.GetPlayerSettings(g)
 	local count = 0
-	local equippedItems = {}
-	local slots = {
-		"Helmet",
-		"Breast",
-		"Leggings",
-		"Boots",
-		"Gloves",
-		"Weapon",
-		"Offhand",
-		"Shield",
-		"Amulet",
-		"Ring",
-		"Ring2",
-		"Belt",
-	}
-	for _, slot in ipairs(slots) do
-		pcall(function()
-			local itemGuid = Osi.CharacterGetEquippedItem(tg, slot)
-			if itemGuid and itemGuid ~= "" and not IsNullGuid(itemGuid) then
-				equippedItems[NormalizeGuid(itemGuid) or itemGuid] = true
-			end
-		end)
-	end
+	local equippedItems = GetEquippedItemSet(tg, true)
 	for _, gi in ipairs(GetContainerContents(tg, true)) do
 		local itemGuid = NormalizeGuid(gi) or gi
 		local isEquipped = equippedItems[itemGuid] == true or equippedItems[gi] == true
@@ -9538,13 +9531,6 @@ local function GardenHasStatus(guid, status)
 	end)
 	if not found then
 		pcall(function()
-			if Osi.HasStatus and Osi.HasStatus(guid, status) == 1 then
-				found = true
-			end
-		end)
-	end
-	if not found then
-		pcall(function()
 			local ent = SafeGetItemEntity(guid)
 			local statuses = ent and ent.Statuses
 			if statuses then
@@ -10255,32 +10241,7 @@ local function SortPartyInventories(triggerCharGuid, force)
 		local equippedMap = {}
 		for _, pg in ipairs(party) do
 			local normPg = NormalizeGuid(pg) or pg
-			equippedMap[normPg] = {}
-			local slots = {
-				"Helmet",
-				"Breast",
-				"Leggings",
-				"Boots",
-				"Gloves",
-				"Weapon",
-				"Offhand",
-				"Shield",
-				"Amulet",
-				"Ring",
-				"Ring2",
-				"Belt",
-			}
-			for _, slot in ipairs(slots) do
-				pcall(function()
-					local eq = Osi.CharacterGetEquippedItem(normPg, slot)
-						or (normPg ~= pg and Osi.CharacterGetEquippedItem(pg, slot))
-					if eq and eq ~= "" and not IsNullGuid(eq) then
-						local n = NormalizeGuid(eq) or eq
-						equippedMap[normPg][eq] = true
-						equippedMap[normPg][n] = true
-					end
-				end)
-			end
+			equippedMap[normPg] = GetEquippedItemSet(normPg, true)
 		end
 
 		local isDebug = (cfg and cfg.DEBUG) or (AutoLoot.CONFIG and AutoLoot.CONFIG.DEBUG) or false

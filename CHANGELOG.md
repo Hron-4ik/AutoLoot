@@ -37,6 +37,14 @@
   stuck-NPC cleanup return value for dry-run mode; no longer treats off-level
   merchant rows as removable; record `StartTrade` even when the dialog closes
   first. Static validation only; in-game retest still required.
+- Second review fixes: removed the remaining `MerchantDialogActive` gate for
+  native `StartTrade`; equipment checks now share one set covering `Offhand`,
+  dedicated weapon/shield queries and an `InUseByCharacterHandle` fallback;
+  merchant DB/dialog/tag registration is split so a missing custom DB cannot
+  skip the dialog/tag, with a `PersistentVars` GUID backup; keys use tag,
+  root-template and keyword fallbacks in stuck/hidden cleanup; removed the
+  remaining invalid `GetPartyMembers`/`HasStatus`/`ItemGetCustomName`/weight/
+  `ItemSetIdentified` probes and the no-op stale-merchant cleanup.
 
 ## 9.90 — localization update (unreleased)
 

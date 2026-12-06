@@ -328,21 +328,8 @@ local function AutoIdentifyItem(itemGuid, charGuid, allowUnknownState, partyLore
         end
         setOk = setOk or normalizedOk
     end
-    local afterNative = GetIdentificationItemEntity(itemGuid) or it
-    local nativeState = ReadIdentifiedState(afterNative)
-    if not setOk or nativeState == false or nativeState == 0 or nativeState == "0" then
-        -- NRD_ItemSetIdentified comes from Script Extender. Keep a vanilla
-        -- Osiris fallback so auto-identification still works if it is absent.
-        local vanillaOk, vanillaError = pcall(function() Osi.ItemSetIdentified(itemGuid, 1) end)
-        if not vanillaOk and norm and norm ~= itemGuid then
-            vanillaOk = pcall(function() Osi.ItemSetIdentified(norm, 1) end)
-        end
-        if vanillaOk then
-            setOk, setError = true, nil
-        else
-            setError = tostring(setError) .. "; ItemSetIdentified: " .. tostring(vanillaError)
-        end
-    end
+    -- NRD_ItemSetIdentified is the only DOS2DE API that sets the identified
+    -- state; there is no vanilla ItemSetIdentified fallback.
     local syncOk, syncError = pcall(function()
         Osi.ItemSetForceSynch(itemGuid, 1)
         if norm and norm ~= itemGuid then

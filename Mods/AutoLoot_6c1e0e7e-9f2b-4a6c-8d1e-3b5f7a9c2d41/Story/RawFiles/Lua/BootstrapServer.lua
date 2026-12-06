@@ -2145,7 +2145,11 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 	-- trade state here too, because the dialog may close before the custom
 	-- AutoLoot_Merchant_Trade flag is processed.
 	if flag == "StartTrade" then
-		if AutoLoot.MerchantIsSummoned and AutoLoot.MerchantDialogActive then
+		-- Do not gate this on MerchantDialogActive: DialogEnded can clear it
+		-- before the native StartTrade flag is processed. BeginMerchantTrade
+		-- already verifies that the merchant is summoned and the speaker is a
+		-- player, so recording the trade state here is safe.
+		if AutoLoot.MerchantIsSummoned then
 			BeginMerchantTrade(char, instance)
 		end
 		return
@@ -3071,17 +3075,6 @@ local function GetBookRecipients()
 		pcall(function()
 			for _, g in ipairs(getter(nil) or {}) do
 				add(g)
-			end
-		end)
-	end
-
-	if #list == 0 then
-		pcall(function()
-			local members = Osi.GetPartyMembers()
-			if type(members) == "table" then
-				for _, g in ipairs(members) do
-					add(g)
-				end
 			end
 		end)
 	end

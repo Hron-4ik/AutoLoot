@@ -269,15 +269,49 @@ local function IsJunkMerchant(guid)
 	return false
 end
 
-local function CleanupStaleRegisteredMerchants()
-	if AutoLoot.WorldReady ~= true then
+local function GetPersistedMerchantGuids()
+	local state = AutoLoot.GetSaveState and AutoLoot.GetSaveState()
+	if not state then
+		return nil
+	end
+	if type(state.JunkMerchantGuids) ~= "table" then
+		state.JunkMerchantGuids = {}
+	end
+	return state.JunkMerchantGuids
+end
+
+local function RememberMerchantGuid(guid)
+	if not guid or guid == "" then
 		return
 	end
-	-- Registry rows are deliberately not deleted here. Osi exposes no reliable
-	-- standalone character-removal call, and an unloaded character (another
-	-- region) is indistinguishable from a destroyed one. Removing a valid
-	-- off-level merchant would lose its stock; FindMerchantGuid already skips
-	-- rows that cannot be resolved.
+	local list = GetPersistedMerchantGuids()
+	if not list then
+		return
+	end
+	local raw = ExtractRawGuid(guid) or guid
+	for _, existing in ipairs(list) do
+		if existing == raw then
+			return
+		end
+	end
+	table.insert(list, raw)
+	while #list > 32 do
+		table.remove(list, 1)
+	end
+end
+
+local function FindPersistedMerchant()
+	local list = GetPersistedMerchantGuids()
+	if not list then
+		return nil
+	end
+	for _, g in ipairs(list) do
+		if g and g ~= "" and IsJunkMerchant(g) and IsValidActiveCharacter(g) then
+			local raw = ExtractRawGuid(g) or g
+			AutoLoot.JunkMerchantGuid = raw
+			return raw
+		end
+	end
 end
 
 local function FindMerchantGuid()
@@ -287,7 +321,10 @@ local function FindMerchantGuid()
 		end
 		AutoLoot.JunkMerchantGuid = nil
 	end
-	CleanupStaleRegisteredMerchants()
+	local persisted = FindPersistedMerchant()
+	if persisted then
+		return persisted
+	end
 
 	-- The DB survives region changes and save reloads, unlike the transient
 	-- entity cache. Prefer a registered merchant that is active now; inactive
@@ -300,6 +337,7 @@ local function FindMerchantGuid()
 				if g and g ~= "" and IsJunkMerchant(g) and IsValidActiveCharacter(g) then
 					local raw = ExtractRawGuid(g) or g
 					AutoLoot.JunkMerchantGuid = raw
+					RememberMerchantGuid(raw)
 					return
 				end
 			end
@@ -315,6 +353,7 @@ local function FindMerchantGuid()
 			if IsJunkMerchant(cg) and IsValidActiveCharacter(cg) then
 				local raw = ExtractRawGuid(cg) or cg
 				AutoLoot.JunkMerchantGuid = raw
+				RememberMerchantGuid(raw)
 				return raw
 			end
 		end
@@ -624,11 +663,18 @@ local function EnsureMerchantExists(playerGuid)
 				Log("Failed to migrate existing merchant template: " .. tostring(err))
 			end
 		end
+		-- Keep registration steps independent. If the custom DB is unavailable,
+		-- the dialog and tag must still be applied to the migrated merchant.
 		pcall(function()
 			Osi.DB_AutoLoot_JunkMerchant(curM)
+		end)
+		pcall(function()
 			Osi.DB_Dialogs(curM, MERCHANT_DIALOG)
+		end)
+		pcall(function()
 			Osi.SetTag(curM, MERCHANT_TAG)
 		end)
+		RememberMerchantGuid(curM)
 		EnsureMerchantEquipped(curM)
 		ConfigureMerchantStatus(curM)
 		return curM
@@ -673,13 +719,24 @@ local function EnsureMerchantExists(playerGuid)
 	Log("EnsureMerchantExists: successfully spawned merchant " .. tostring(newMerchant))
 	AutoLoot.JunkMerchantGuid = newMerchant
 
+	-- Keep registration steps independent. If the custom DB is unavailable,
+	-- the dialog and tags must still be applied to the new merchant.
 	pcall(function()
 		Osi.DB_AutoLoot_JunkMerchant(newMerchant)
+	end)
+	pcall(function()
 		Osi.DB_Dialogs(newMerchant, MERCHANT_DIALOG)
+	end)
+	pcall(function()
 		Osi.SetTag(newMerchant, MERCHANT_TAG)
+	end)
+	pcall(function()
 		Osi.SetTag(newMerchant, "BLOCK_PICKPOCKET")
+	end)
+	RememberMerchantGuid(newMerchant)
 
-		local mName = GetMerchantName()
+	local mName = GetMerchantName()
+	pcall(function()
 		Osi.CharacterSetCustomName(newMerchant, mName)
 		local ch = SafeGetCharacterEntity(newMerchant)
 		if ch then
@@ -687,12 +744,16 @@ local function EnsureMerchantExists(playerGuid)
 				ch.CustomDisplayName = mName
 			end)
 		end
+	end)
 
+	local okSetup, setupError = pcall(function()
 		EnsureMerchantEquipped(newMerchant)
 		ConfigureMerchantStatus(newMerchant)
-
-		Log(string.format("Junk merchant created: %s (%s)", Short(newMerchant), mName))
 	end)
+	if not okSetup then
+		Log("Failed to configure junk merchant: " .. tostring(setupError))
+	end
+	Log(string.format("Junk merchant created: %s (%s)", Short(newMerchant), mName))
 
 	return newMerchant
 end
