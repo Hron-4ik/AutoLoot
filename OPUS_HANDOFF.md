@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `75003E5348034057AA1F7C4543FEC4C0B991E092235BD85884465EBA70458E77`
-  (975,596 bytes; commit `4c3c2cf`, API-name review fixes on top of 9.90,
+  `9E751BE861280315F0482B5EA3B1C1EA4D0416D085D5EB149AEE5A174814E253`
+  (975,786 bytes; commit `4b654d3`, second-review fixes on top of 9.90,
   version not bumped)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -69,6 +69,16 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   removable; `StartTrade` is recorded even if the dialog closes first. Static
   validation and 185/185 PAK comparison only; no in-game retest after these
   commits.
+- **Second-review fixes (commit `4b654d3`, same 9.90):** removed the remaining
+  `MerchantDialogActive` gate for native `StartTrade`; equipment checks now
+  share one set with `Offhand`, dedicated weapon/shield queries and an
+  `InUseByCharacterHandle` fallback; merchant DB/dialog/tag registration is
+  split so a missing `DB_AutoLoot_JunkMerchant` cannot skip the dialog/tag, and
+  a `PersistentVars` GUID list backs up DB persistence; keys use tag,
+  root-template and keyword fallbacks in stuck/hidden cleanup; removed the
+  remaining invalid `GetPartyMembers`/`HasStatus`/`ItemGetCustomName`/weight/
+  `ItemSetIdentified` probes and the no-op stale-merchant cleanup. Static
+  validation and 185/185 PAK comparison only; in-game retest still required.
 - Settings book verified in game in Thai and Turkish (runtime-table path) and in
   Russian (plain `.loca` path, the one the other 17 languages use).
 - Native review of the 17 machine-produced languages is deliberately skipped; fix
