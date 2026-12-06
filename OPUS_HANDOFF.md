@@ -45,7 +45,7 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   across `DialogEnded`/`TradeEnds`; a guarded settings-book fallback is back;
   `SMART_ATTRIBUTE_ROUTING`/`SMART_GRENADE_ROUTING` are authoritative; wares
   capacity selection retries the next fitting member; stale registered merchants
-  and same-level crime entries are cleaned up; wares treasurer selection ignores
+  are left safely in place while same-level crime entries are cleaned up; wares treasurer selection ignores
   stale `RoutingItem`; merchant slot equips verify the actual item; the dead
   `CreditedGold` ledger path was removed; pickpocket feedback follows the
   player's language; mode/book feedback is localized; saved `default` settings

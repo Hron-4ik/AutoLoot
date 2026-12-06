@@ -8,8 +8,8 @@
 - Fixed the hidden-item cleanup `string.format` arity crash (`wouldRemove`).
 - Exported `FindMerchantGuid`, kept native `StartTrade` as the single trade
   opener, used the custom flag only for trade state so the merchant is not
-  dismissed mid-trade, queried `DB_AutoLoot_JunkMerchant`, cleaned all orphaned
-  merchants, and added pickpocket re-entry protection.
+  dismissed mid-trade, queried `DB_AutoLoot_JunkMerchant`, and added pickpocket
+  re-entry protection.
 - Made `SMART_ATTRIBUTE_ROUTING` and `SMART_GRENADE_ROUTING` authoritative in
   both the explicit router and the legacy fallback.
 - Account for wares weight in treasurer selection and retry the next fitting
@@ -21,8 +21,9 @@
 - Follow-up review fixes: party-recipient filtering no longer uses
   `CharacterIsInPartyWith` (avoids the documented four-member collapse), merchant
   dialog/trade state is tracked across `StartTrade`/`DialogEnded`/`TradeEnds`,
-  a guarded settings-book fallback was restored, stale registered merchants and
-  same-level crime entries are cleaned up, wares treasurer selection ignores a
+  a guarded settings-book fallback was restored, stale registered merchants are
+  left safely in place while same-level crime entries are cleaned up, wares
+  treasurer selection ignores a
   stale global `RoutingItem`, merchant slot equips verify the actual item, the
   dead `CreditedGold` ledger path was removed, and pickpocket feedback follows
   the player's language.
