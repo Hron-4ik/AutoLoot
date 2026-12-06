@@ -25,19 +25,61 @@ local function GetCharacterThievery(g)
 	return lvl
 end
 
-local function GetPartyMaxThievery(g)
-	local best = GetCharacterThievery(g)
-	for _, pg in ipairs(GetCachedPlayers()) do
-		if pg ~= g then
+-- Only current, living party members may contribute lockpicking skill, keys,
+-- or lockpicks. CachedPlayers can retain a dismissed companion, and their
+-- inventory would otherwise still open containers or consume a lockpick.
+local function GetPartyForLockpicking(leaderGuid)
+	local list, seen = {}, {}
+	local strictCurrent = AutoLoot.WorldReady == true
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+	local function add(g)
+		if not g or g == "" or IsNullGuid(g) then
+			return
+		end
+		local norm = NormalizeGuid(g) or g
+		if #norm ~= 36 or seen[norm] then
+			return
+		end
+		if strictCurrent then
+			if livingCheck and not livingCheck(norm) then
+				return
+			end
+		else
 			local dead = false
 			pcall(function()
-				dead = (Osi.CharacterIsDead(pg) == 1)
+				dead = (Osi.CharacterIsDead(norm) == 1)
 			end)
-			if not dead then
-				local l = GetCharacterThievery(pg)
-				if l > best then
-					best = l
-				end
+			if dead then
+				return
+			end
+		end
+		seen[norm] = true
+		list[#list + 1] = norm
+	end
+
+	add(leaderGuid)
+	local getMembers = AutoLoot.GetPartyMembers or _G.GetPartyMembers
+	if getMembers then
+		local ok, members = pcall(getMembers, leaderGuid)
+		if ok and type(members) == "table" then
+			for _, pg in ipairs(members) do
+				add(pg)
+			end
+		end
+	end
+	for _, pg in ipairs(GetCachedPlayers() or {}) do
+		add(pg)
+	end
+	return list
+end
+
+local function GetPartyMaxThievery(g)
+	local best = GetCharacterThievery(g)
+	for _, pg in ipairs(GetPartyForLockpicking(g)) do
+		if pg ~= g then
+			local l = GetCharacterThievery(pg)
+			if l > best then
+				best = l
 			end
 		end
 	end
@@ -81,9 +123,7 @@ local function PartyHasKey(partyLeaderGuid, keyName)
 			it.CurrentTemplate and it.CurrentTemplate.Id or it.RootTemplate and it.RootTemplate.Id or ""
 		):lower()
 		local stat = tostring(it.StatsId or (it.Stats and it.Stats.Name) or ""):lower()
-		if tmpl == keyLower or stat == keyLower
-			or (#keyGuid == 36 and NormalizeGuid(tmpl) == keyGuid)
-		then
+		if tmpl == keyLower or stat == keyLower or (#keyGuid == 36 and NormalizeGuid(tmpl) == keyGuid) then
 			return true, ownerGuid, iguid
 		end
 
@@ -103,8 +143,7 @@ local function PartyHasKey(partyLeaderGuid, keyName)
 		return false
 	end
 
-	local players = GetCachedPlayers()
-	for _, pg in ipairs(players) do
+	for _, pg in ipairs(GetPartyForLockpicking(partyLeaderGuid)) do
 		local ch = SafeGetCharacterEntity(pg)
 		if ch then
 			local ok, items = pcall(function()
@@ -124,7 +163,7 @@ local function PartyHasKey(partyLeaderGuid, keyName)
 end
 
 local function PartyHasLockpick(partyLeaderGuid)
-	local players = GetCachedPlayers()
+	local players = GetPartyForLockpicking(partyLeaderGuid)
 	for _, pg in ipairs(players) do
 		local isUndead = false
 		pcall(function()

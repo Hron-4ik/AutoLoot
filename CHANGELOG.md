@@ -46,6 +46,17 @@
   root-template and keyword fallbacks in stuck/hidden cleanup; removed the
   remaining invalid `GetPartyMembers`/`HasStatus`/`ItemGetCustomName`/weight/
   `ItemSetIdentified` probes and the no-op stale-merchant cleanup.
+- Third review fixes: current-party filtering now also covers role scoring,
+  lockpicking/key scans and the party carry-weight cap; an empty player cache no
+  longer resets a custom weight cap to 900 kg; native `StartTrade` is attributed
+  only when the dialog NPC is the summoned junk merchant; a wares transfer can no
+  longer choose the moved empty bag as its own destination; removed the
+  non-existent `Osi.ItemSetWares` calls and set the authoritative
+  `DontAddToBottomBar` wares flag; removed the invalid `GetPartyMembers` selftest
+  probe; hidden-item dry-run now reports `wouldRemove`; unknown-weight items are
+  estimated conservatively; legacy food sweep honors `SMART_PARTY_DISTRIBUTION`;
+  encumbrance cleanup works in Vanilla Standard; hidden-item cleanup remains
+  opt-in but its dry-run preview works while disabled.
 
 ## 9.90 — localization update (unreleased)
 

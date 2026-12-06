@@ -35,8 +35,10 @@ local CONFIG = {
 	-- enabled for old saves; only explicit false restores the blind transfer.
 	OVERLOAD_GUARD = true,
 	-- Hidden NPC natural weapons (`_Animals_*`) are invisible and undroppable
-	-- but still weigh a lot. Never collect them; remove any that already reached
-	-- a party inventory on load / via !autoloot_clean_animals. nil = enabled.
+	-- but still weigh a lot. Never collect them. Destructive cleanup of items
+	-- that already reached a party inventory is opt-in: false keeps them;
+	-- true removes them on load and via !autoloot_clean_animals. The dry-run
+	-- command previews candidates even while this is false.
 	REMOVE_ANIMAL_TEMPLATE_ITEMS = false,
 	-- Rings/amulets/belts go to the member who already specializes in the
 	-- stats they boost (+2 Warfare/+1 Intelligence -> warrior, +1 Thievery ->
@@ -586,6 +588,7 @@ local DEFAULT_PLAYER_CONFIG = {
 	SMART_BAG_SORTING = false,
 	SMART_PARTY_DISTRIBUTION = true,
 	OVERLOAD_GUARD = true,
+	-- Destructive hidden-NPC cleanup is opt-in; the dry-run command still works.
 	REMOVE_ANIMAL_TEMPLATE_ITEMS = false,
 	SMART_ACCESSORY_ROUTING = true,
 	SMART_ATTRIBUTE_ROUTING = true,

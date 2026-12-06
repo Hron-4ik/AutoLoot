@@ -711,7 +711,6 @@ local DIAG_OSIRIS_FUNCS = {
 	"IsTagged",
 	"CharacterGetAttribute",
 	"CharacterGetAbility",
-	"GetPartyMembers",
 	"CharacterHasSkill",
 	"CharacterAddSkill",
 }
@@ -2108,7 +2107,42 @@ end)
 
 AutoLoot.InFlagSync = false
 
-local function BeginMerchantTrade(char, instance)
+local function ResolveDialogNpc(instance)
+	if instance == nil or instance == "" or instance == 0 then
+		return nil
+	end
+	local npc = nil
+	pcall(function()
+		if Osi.DB_DialogNPCs and Osi.DB_DialogNPCs.Get then
+			local rows = Osi.DB_DialogNPCs:Get(instance, nil, nil)
+			if rows then
+				for _, row in ipairs(rows) do
+					if row and row[2] and row[2] ~= "" then
+						npc = row[2]
+						break
+					end
+				end
+			end
+		end
+	end)
+	if not npc then
+		pcall(function()
+			if Osi.DialogGetNumberOfInvolvedNPCs and Osi.DialogGetInvolvedNPC then
+				local count = tonumber(Osi.DialogGetNumberOfInvolvedNPCs(instance)) or 0
+				for i = 1, count do
+					local candidate = Osi.DialogGetInvolvedNPC(instance, i)
+					if candidate and candidate ~= "" then
+						npc = candidate
+						break
+					end
+				end
+			end
+		end)
+	end
+	return npc
+end
+
+local function BeginMerchantTrade(char, instance, requireDialogMatch)
 	-- Do not require MerchantDialogActive here: the dialog can close before the
 	-- native StartTrade / custom trade flag is processed, which is exactly when
 	-- the trade state must still be recorded so DialogEnded does not dismiss the
@@ -2127,13 +2161,45 @@ local function BeginMerchantTrade(char, instance)
 	if not merchant or merchant == "" then
 		return
 	end
+	local merchantNorm = NormalizeGuid(merchant) or merchant
+
+	-- Vanilla fires ObjectFlagSet("StartTrade", player, instance) for every
+	-- trader. Without checking the dialog NPC, any trade started while the
+	-- skeleton is summoned was attributed to the skeleton and kept it alive.
+	if requireDialogMatch then
+		local dialogNpc = ResolveDialogNpc(instance)
+		local matched = false
+		if dialogNpc then
+			matched = (NormalizeGuid(dialogNpc) or dialogNpc) == merchantNorm
+		elseif AutoLoot.MerchantDialogInstance and instance and AutoLoot.MerchantDialogInstance == instance then
+			matched = true
+		elseif
+			AutoLoot.MerchantDialogActive == true
+			and (not AutoLoot.MerchantDialogInstance or not instance or AutoLoot.MerchantDialogInstance == instance)
+		then
+			matched = true
+		end
+		if not matched then
+			if CONFIG and CONFIG.DEBUG then
+				Log(
+					string.format(
+						"Ignoring StartTrade for %s: dialog instance %s does not belong to the junk merchant",
+						Short(char),
+						tostring(instance)
+					)
+				)
+			end
+			return
+		end
+	end
+
 	if not AutoLoot.MerchantTrade then
 		if AutoLoot.RestockMerchantGold then
 			pcall(AutoLoot.RestockMerchantGold, merchant)
 		end
 		AutoLoot.MerchantTrade = {
 			player = NormalizeGuid(char) or char,
-			merchant = NormalizeGuid(merchant) or merchant,
+			merchant = merchantNorm,
 			dialog = instance,
 		}
 		Log(string.format("Merchant trade started for %s (native StartTrade)", Short(char)))
@@ -2147,10 +2213,10 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 	if flag == "StartTrade" then
 		-- Do not gate this on MerchantDialogActive: DialogEnded can clear it
 		-- before the native StartTrade flag is processed. BeginMerchantTrade
-		-- already verifies that the merchant is summoned and the speaker is a
-		-- player, so recording the trade state here is safe.
+		-- validates the dialog NPC against the summoned junk merchant and the
+		-- speaker against the player list before recording the trade.
 		if AutoLoot.MerchantIsSummoned then
-			BeginMerchantTrade(char, instance)
+			BeginMerchantTrade(char, instance, true)
 		end
 		return
 	end
@@ -2366,7 +2432,7 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 			Osi.ObjectClearFlag(char, "AutoLoot_Merchant_Trade")
 		end)
 		AutoLoot.InFlagSync = false
-		BeginMerchantTrade(char, instance)
+		BeginMerchantTrade(char, instance, false)
 		return
 	end
 

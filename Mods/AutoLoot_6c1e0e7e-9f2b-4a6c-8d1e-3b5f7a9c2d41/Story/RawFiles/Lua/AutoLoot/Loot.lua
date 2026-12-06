@@ -200,14 +200,19 @@ local function GetBestPartyCandidate(pickerGuid, scoreFn)
 		or AutoLoot.CachedPlayers
 		or {}
 	local cachedCount = cached and #cached or 0
+	local strictCurrent = AutoLoot.WorldReady == true
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
 
 	local party = {}
 	local seen = {}
-	local function addCandidate(pg)
+	local function addCandidate(pg, strict)
 		if not pg or pg == "" or tostring(pg):lower() == "s_player" then
 			return
 		end
 		local norm = (NormalizeGuid and NormalizeGuid(pg)) or pg
+		if strict and livingCheck and not livingCheck(norm) then
+			return
+		end
 		if not seen[norm] then
 			seen[norm] = true
 			table.insert(party, norm)
@@ -218,12 +223,15 @@ local function GetBestPartyCandidate(pickerGuid, scoreFn)
 		local ok, members = pcall(GetPartyMembers, pickerGuid)
 		if ok and members then
 			for _, pg in ipairs(members) do
-				addCandidate(pg)
+				addCandidate(pg, strictCurrent)
 			end
 		end
 	end
 	for _, pg in ipairs(cached or {}) do
-		addCandidate(pg)
+		-- The raw cache can retain dismissed companions. Once a level is
+		-- active, require current party membership or their combat scores can
+		-- still win a routing rule for loot they cannot receive.
+		addCandidate(pg, strictCurrent)
 	end
 
 	if not AutoLoot.CandidateSetLogged then
@@ -564,13 +572,23 @@ local function IsValidBagContainer(itemGuid)
 	return true
 end
 
-local function FindBagForCategory(charGuid, category)
+local function FindBagForCategory(charGuid, category, excludeGuid)
 	if not category then
 		return nil
 	end
 	local keywords = (BAG_KEYWORDS and BAG_KEYWORDS[category])
 		or (AutoLoot.BAG_KEYWORDS and AutoLoot.BAG_KEYWORDS[category])
 		or (_G.BAG_KEYWORDS and _G.BAG_KEYWORDS[category])
+	local excludeNorm = excludeGuid and (NormalizeGuid(excludeGuid) or excludeGuid) or nil
+	local function eligible(itemGuid)
+		if not itemGuid then
+			return false
+		end
+		if excludeNorm and (NormalizeGuid(itemGuid) or itemGuid) == excludeNorm then
+			return false
+		end
+		return IsValidBagContainer(itemGuid)
+	end
 
 	local invItems = GetContainerContents(charGuid, true)
 	if not invItems or #invItems == 0 then
@@ -610,7 +628,7 @@ local function FindBagForCategory(charGuid, category)
 	local larianTmpls = LARIAN_BAG_TEMPLATES[category]
 
 	for _, itemGuid in ipairs(invItems) do
-		if IsValidBagContainer(itemGuid) then
+		if eligible(itemGuid) then
 			local tmpl = tostring(Osi.GetTemplate(itemGuid) or ""):lower()
 			local it = SafeGetItemEntity(itemGuid)
 			local sId = it and it.StatsId and tostring(it.StatsId):lower() or ""
@@ -717,8 +735,8 @@ local function FindBagForCategory(charGuid, category)
 	-- Fallbacks:
 	-- A. Materials / Essence / Runes -> check generic ingredients bag
 	if (category == "materials" or category == "essence" or category == "runes") and category ~= "ingredients" then
-		local fb = FindBagForCategory(charGuid, "ingredients")
-		if fb and IsValidBagContainer(fb) then
+		local fb = FindBagForCategory(charGuid, "ingredients", excludeGuid)
+		if fb and eligible(fb) then
 			return fb
 		end
 	end
@@ -730,7 +748,7 @@ local function FindBagForCategory(charGuid, category)
 		and BAG_KEYWORDS.ammo
 	then
 		for _, itemGuid in ipairs(invItems) do
-			if IsValidBagContainer(itemGuid) then
+			if eligible(itemGuid) then
 				local tmpl = tostring(Osi.GetTemplate(itemGuid) or ""):lower()
 				if tmpl == "f5874b2d-ee95-45af-bd87-f37fc6803ef8" or tmpl == "099c3bb5-c32a-4b83-9d45-dae44387ce5f" then
 					return itemGuid
@@ -753,7 +771,7 @@ local function FindBagForCategory(charGuid, category)
 		or category == "rangedweapons"
 	then
 		for _, itemGuid in ipairs(invItems) do
-			if IsValidBagContainer(itemGuid) then
+			if eligible(itemGuid) then
 				local bagText = GetBagIdentifier(itemGuid)
 				if bagText:find("weapon", 1, true) or bagText:find("оружи", 1, true) then
 					return itemGuid
@@ -770,7 +788,7 @@ local function FindBagForCategory(charGuid, category)
 		or category == "shields"
 	then
 		for _, itemGuid in ipairs(invItems) do
-			if IsValidBagContainer(itemGuid) then
+			if eligible(itemGuid) then
 				local bagText = GetBagIdentifier(itemGuid)
 				if
 					bagText:find("armor", 1, true)
@@ -5382,10 +5400,14 @@ local function GetCarriedWeight(charGuid)
 		return nil
 	end
 	if unknown > 0 then
+		-- An item with no readable Weight must not be counted as free. Use the
+		-- same 10 kg conservative estimate as CanCharacterCarryItem, otherwise
+		-- a partially unreadable inventory can look lighter than it is.
+		total = total + unknown * 10000
 		LogUnknownCapacity(
 			"carried:" .. tostring(norm),
 			string.format(
-				"[AutoLoot][OVERLOAD] %s: %d item(s) have no readable Weight; counted as 0 g",
+				"[AutoLoot][OVERLOAD] %s: %d item(s) have no readable Weight; estimating 10 kg each",
 				Short(norm),
 				unknown
 			)
@@ -5482,7 +5504,7 @@ local function CanCharacterCarryItem(charGuid, itemGuid, amount)
 		)
 		return true, info
 	end
-	local carried = GetCarriedWeight(charGuid)
+	local carried, weightKnown = GetCarriedWeight(charGuid)
 	if carried == nil then
 		LogUnknownCapacity(
 			"carried-unknown:" .. tostring(Short(charGuid)),
@@ -5505,7 +5527,9 @@ local function CanCharacterCarryItem(charGuid, itemGuid, amount)
 	info.carried = carried
 	info.capacity = capacity
 	info.slack = capacity - carried
-	info.known = true
+	-- GetCarriedWeight already adds a conservative 10 kg per item whose Weight
+	-- is unreadable; expose that fact instead of claiming the total is exact.
+	info.known = (weightKnown == true)
 	info.fits = (carried + weight) <= capacity
 	return info.fits, info
 end
@@ -6604,14 +6628,19 @@ local function ClearItemWaresState(itemGuid, reason, flagsOnly)
 			pcall(function()
 				ent.DontAddToHotbar = false
 				ent.ForceClientSync = true
-				if isContainer then
-					ent.InPartyInventory = true
+				-- Restore the normal "already in inventory" border for every
+				-- item type; containers also need it to avoid a re-add spill.
+				ent.InPartyInventory = true
+			end)
+			pcall(function()
+				ent.DontAddToBottomBar = false
+			end)
+			pcall(function()
+				if ent.Flags then
+					ent.Flags["DontAddToBottomBar"] = false
 				end
 			end)
 		end
-		pcall(function()
-			Osi.ItemSetWares(norm, 0)
-		end)
 	end
 	pcall(function()
 		Osi.ClearTag(norm, "PIP_ITEMTAGGING_WARES")
@@ -6820,8 +6849,16 @@ local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
 	local cfg = AutoLoot.GetPlayerSettings(normTreasurer)
 	local targetBag = nil
 	if cfg and cfg.SMART_BAG_SORTING == true then
-		local bag = FindBagForCategory(normTreasurer, "junk")
-		if not IsNullGuid(bag) and bag ~= normTreasurer and ResolveWaresOwner(bag) == normTreasurer then
+		-- Never use the item being moved as its own destination bag. Empty
+		-- purses/wares bags are valid containers and used to pass this check,
+		-- which sent ItemToInventory(item, item).
+		local bag = FindBagForCategory(normTreasurer, "junk", norm)
+		if
+			not IsNullGuid(bag)
+			and bag ~= normTreasurer
+			and (NormalizeGuid(bag) or bag) ~= norm
+			and ResolveWaresOwner(bag) == normTreasurer
+		then
 			targetBag = bag
 		end
 	end
@@ -7002,10 +7039,24 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 	then
 		pcall(native.SetMarkedAsWares, itEnt, true)
 	end
-	-- Native Osiris fallbacks for installs where the entity refresh is a no-op.
-	pcall(function()
-		Osi.ItemSetWares(norm, 1)
-	end)
+	-- Containers and equipped gear deliberately skip the native ItemToInventory
+	-- refresh (it would spill/unequip them), but the inventory UI still needs
+	-- the authoritative flags. There is no Osi.ItemSetWares binding in DOS2 DE.
+	if itEnt then
+		pcall(function()
+			itEnt.DontAddToHotbar = true
+			itEnt.ForceClientSync = true
+			itEnt.InPartyInventory = false
+		end)
+		pcall(function()
+			itEnt.DontAddToBottomBar = true
+		end)
+		pcall(function()
+			if itEnt.Flags then
+				itEnt.Flags["DontAddToBottomBar"] = true
+			end
+		end)
+	end
 	pcall(function()
 		Osi.SetTag(norm, "PIP_ITEMTAGGING_WARES")
 	end)
@@ -8350,7 +8401,7 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid, dryRun)
 	if enabled == nil then
 		enabled = not (CONFIG and CONFIG.REMOVE_ANIMAL_TEMPLATE_ITEMS == false)
 	end
-	if enabled == false then
+	if enabled == false and not dryRun then
 		Log("[AutoLoot][HIDDEN] cleanup disabled by REMOVE_ANIMAL_TEMPLATE_ITEMS")
 		return 0
 	end
@@ -8529,6 +8580,9 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid, dryRun)
 			wouldRemove
 		)
 	)
+	if dryRun then
+		return wouldRemove
+	end
 	return removed
 end
 AutoLoot.RemoveHiddenNpcTemplateItemsFromParty = RemoveHiddenNpcTemplateItemsFromParty
@@ -9963,6 +10017,29 @@ local function SweepLegacyFoodFromUndead(triggerCharGuid)
 		if AutoLoot.CONFIG and AutoLoot.CONFIG.LEGACY_FOOD_SWEEP == false then
 			return
 		end
+		if cfg.SMART_PARTY_DISTRIBUTION == false then
+			return
+		end
+		if AutoLoot.CONFIG and AutoLoot.CONFIG.SMART_PARTY_DISTRIBUTION == false then
+			return
+		end
+		if CONFIG and CONFIG.SMART_PARTY_DISTRIBUTION == false then
+			return
+		end
+
+		local function DistributionEnabledFor(g)
+			local c = AutoLoot.GetPlayerSettings and AutoLoot.GetPlayerSettings(g)
+			if c and c.SMART_PARTY_DISTRIBUTION == false then
+				return false
+			end
+			if AutoLoot.CONFIG and AutoLoot.CONFIG.SMART_PARTY_DISTRIBUTION == false then
+				return false
+			end
+			if CONFIG and CONFIG.SMART_PARTY_DISTRIBUTION == false then
+				return false
+			end
+			return true
+		end
 
 		pcall(RefreshPlayerCache, true)
 		local party = nil
@@ -10087,6 +10164,11 @@ local function SweepLegacyFoodFromUndead(triggerCharGuid)
 
 			local normOwner = NormalizeGuid(ownerGuid) or ownerGuid
 			if not target or target == "" or target == normOwner then
+				return
+			end
+			-- SMART_PARTY_DISTRIBUTION is a hard switch for routing. The
+			-- legacy sweep must not move food when either side opted out.
+			if not DistributionEnabledFor(normOwner) or not DistributionEnabledFor(target) then
 				return
 			end
 

@@ -79,6 +79,18 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   remaining invalid `GetPartyMembers`/`HasStatus`/`ItemGetCustomName`/weight/
   `ItemSetIdentified` probes and the no-op stale-merchant cleanup. Static
   validation and 185/185 PAK comparison only; in-game retest still required.
+- **Third-review fixes (same 9.90):** current-party filtering now covers
+  `GetBestPartyCandidate`, lockpicking/key scans and `UpdatePartyCarryWeight`;
+  an empty cache no longer resets a custom weight cap to 900 kg; native
+  `StartTrade` is recorded only when the dialog NPC matches the summoned junk
+  merchant; wares transfers cannot select the moved empty bag as their own
+  destination; the invalid `Osi.ItemSetWares` calls were removed and fallback
+  paths set `DontAddToBottomBar`; the invalid `GetPartyMembers` selftest probe
+  was removed; hidden-item dry-run returns `wouldRemove` (and previews while
+  cleanup is disabled); unknown-weight items are estimated at 10 kg each;
+  legacy food sweep honors `SMART_PARTY_DISTRIBUTION`; encumbrance cleanup works
+  at Vanilla Standard. Hidden-item cleanup remains opt-in (`false` by default).
+  Static validation only; in-game retest still required.
 - Settings book verified in game in Thai and Turkish (runtime-table path) and in
   Russian (plain `.loca` path, the one the other 17 languages use).
 - Native review of the 17 machine-produced languages is deliberately skipped; fix

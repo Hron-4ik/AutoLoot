@@ -220,8 +220,11 @@ Key functions in `Loot.lua`:
 - `CollectInventoryTree(root, depth)` — recursive inventory walk, including bags.
 - `RemoveHiddenNpcTemplateItemsFromParty` uses specific hidden-NPC prefixes and
   `InventoryTab == "hidden"`; the broad `ItemGroup == "EMPTY"` rule was removed
-  because it could match real items. `!autoloot_clean_animals_dry` previews
-  would-remove items without deleting; run it before the destructive command.
+  because it could match real items. Destructive cleanup is opt-in through
+  `REMOVE_ANIMAL_TEMPLATE_ITEMS` (default `false`). `!autoloot_clean_animals_dry`
+  previews would-remove items without deleting, even while cleanup is disabled;
+  run it before the destructive command. Current-party filtering applies to role
+  scoring, lockpicking/key scans and the party carry-weight cap.
 
 `MARK_JUNK_AS_WARES` is a master gate for auto-marking. `AUTO_WARES_SELECTED_JUNK`
 controls the narrower tableware/gem/painting category. Basic arrows are not

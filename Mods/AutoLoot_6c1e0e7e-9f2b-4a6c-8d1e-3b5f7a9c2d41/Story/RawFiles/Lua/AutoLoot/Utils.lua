@@ -1126,7 +1126,19 @@ local function NativeItemSetMarkedAsWares(itemOrGuid, isWares)
 			-- required for the wares category. Restore it when clearing.
 			ent.InPartyInventory = not mark
 		end)
-		applied = flagOk and true or applied
+		-- DontAddToBottomBar is the authoritative wares flag read by the
+		-- inventory UI. DontAddToHotbar alone is also set on quest items and
+		-- equipment, so set both and keep them in sync.
+		pcall(function()
+			ent.DontAddToBottomBar = mark
+		end)
+		local bottomOk = false
+		if ent.Flags then
+			bottomOk = pcall(function()
+				ent.Flags["DontAddToBottomBar"] = mark
+			end)
+		end
+		applied = (flagOk or bottomOk) and true or applied
 
 		local owner = NativeItemOwner(ent, guid)
 		if owner and owner ~= "" then
@@ -1150,15 +1162,10 @@ local function NativeItemSetMarkedAsWares(itemOrGuid, isWares)
 		end
 	end
 
-	if guid then
+	if guid and mark then
 		pcall(function()
-			Osi.ItemSetWares(guid, mark and 1 or 0)
+			Osi.SetTag(guid, "PIP_ITEMTAGGING_WARES")
 		end)
-		if mark then
-			pcall(function()
-				Osi.SetTag(guid, "PIP_ITEMTAGGING_WARES")
-			end)
-		end
 	end
 
 	if not applied and type(_G.Item) == "table" and type(_G.Item.SetMarkedAsWares) == "function" then
@@ -1212,32 +1219,66 @@ local function UpdatePartyCarryWeight()
 	if not Ext.ExtraData then
 		return
 	end
+	local GetCfg = AutoLoot.GetPlayerSettings
+	if not GetCfg then
+		return
+	end
+
+	-- Never derive the party cap from an empty cache. GameStateChanged clears
+	-- CachedPlayers on pause/menu/dialog, and falling back to DEFAULT_PLAYER_CONFIG
+	-- would silently reset a custom 900 kg+ cap while the settings dialog is
+	-- open. Refresh once, then leave the engine value untouched if the party is
+	-- still unknown.
+	local players, seen = {}, {}
+	local strictCurrent = AutoLoot.WorldReady == true
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+	local function addPlayer(p)
+		if not p or p == "" or tostring(p):lower() == "s_player" then
+			return
+		end
+		local norm = NormalizeGuid(p) or p
+		if #norm ~= 36 or seen[norm] then
+			return
+		end
+		if strictCurrent and livingCheck and not livingCheck(norm) then
+			return
+		end
+		seen[norm] = true
+		players[#players + 1] = norm
+	end
+	local function collectPlayers()
+		local source = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
+			or (_G.GetCachedPlayers and _G.GetCachedPlayers())
+			or AutoLoot.CachedPlayers
+			or {}
+		for _, p in ipairs(source) do
+			addPlayer(p)
+		end
+	end
+	collectPlayers()
+	if #players == 0 and RefreshPlayerCache then
+		pcall(RefreshPlayerCache, true)
+		collectPlayers()
+	end
+	if #players == 0 then
+		return
+	end
+
 	local maxBoost = 0
 	local hasAny = false
-	local GetCfg = AutoLoot.GetPlayerSettings
-	local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
-		or (_G.GetCachedPlayers and _G.GetCachedPlayers())
-		or AutoLoot.CachedPlayers
-		or {}
-	if GetCfg and type(players) == "table" and #players > 0 then
-		for _, p in ipairs(players) do
-			local cfg = GetCfg(p)
-			if cfg and cfg.CARRY_WEIGHT_BOOST ~= nil then
-				hasAny = true
-				if cfg.CARRY_WEIGHT_BOOST > maxBoost then
-					maxBoost = cfg.CARRY_WEIGHT_BOOST
-				end
+	for _, p in ipairs(players) do
+		local cfg = GetCfg(p)
+		if cfg and cfg.CARRY_WEIGHT_BOOST ~= nil then
+			hasAny = true
+			if cfg.CARRY_WEIGHT_BOOST > maxBoost then
+				maxBoost = cfg.CARRY_WEIGHT_BOOST
 			end
 		end
 	end
 	if not hasAny then
-		local defCfg = AutoLoot.DEFAULT_PLAYER_CONFIG or _G.DEFAULT_PLAYER_CONFIG
-		if defCfg and defCfg.CARRY_WEIGHT_BOOST ~= nil then
-			maxBoost = defCfg.CARRY_WEIGHT_BOOST
-		end
+		return
 	end
-	local targetBase = math.max(0, maxBoost)
-	Ext.ExtraData["CarryWeightBase"] = targetBase
+	Ext.ExtraData["CarryWeightBase"] = math.max(0, maxBoost)
 	if (Ext.ExtraData["CarryWeightPerStr"] or 0) < 10000 then
 		Ext.ExtraData["CarryWeightPerStr"] = 10000
 	end
@@ -1253,10 +1294,9 @@ local function ClearObsoleteEncumbrance(charGuid, status)
 	if not AutoLoot.GetCarriedWeight or not AutoLoot.GetCarryCapacity then
 		return
 	end
-	local base = Ext.ExtraData and tonumber(Ext.ExtraData["CarryWeightBase"])
-	if not base or base <= 0 then
-		return
-	end
+	-- Vanilla Standard uses CARRY_WEIGHT_BOOST=0, so CarryWeightBase is 0.
+	-- Requiring a positive base skipped this cleanup and left stale
+	-- ENCUMBERED/OVERENCUMBERED statuses even though capacity is per Strength.
 	AutoLoot.InvalidateCarriedWeight()
 	local carried, weightKnown = AutoLoot.GetCarriedWeight(charGuid)
 	local capacity = AutoLoot.GetCarryCapacity(charGuid)

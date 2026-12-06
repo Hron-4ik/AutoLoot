@@ -569,6 +569,14 @@ local function MarkItemAsWaresClient(ent)
 		ent.ForceClientSync = true
 		ent.InPartyInventory = false
 	end)
+	pcall(function()
+		ent.DontAddToBottomBar = true
+	end)
+	pcall(function()
+		if ent.Flags then
+			ent.Flags["DontAddToBottomBar"] = true
+		end
+	end)
 	return ok
 end
 
@@ -599,20 +607,18 @@ local function HandleClientSetWares(payload)
 				item.ForceClientSync = true
 				item.InPartyInventory = true
 			end)
-		end
-		if type(data.ItemGuid) == "string" and data.ItemGuid ~= "" then
 			pcall(function()
-				Osi.ItemSetWares(data.ItemGuid, 0)
+				item.DontAddToBottomBar = false
+			end)
+			pcall(function()
+				if item.Flags then
+					item.Flags["DontAddToBottomBar"] = false
+				end
 			end)
 		end
 		return
 	end
 	MarkItemAsWaresClient(item)
-	if type(data.ItemGuid) == "string" and data.ItemGuid ~= "" then
-		pcall(function()
-			Osi.ItemSetWares(data.ItemGuid, 1)
-		end)
-	end
 end
 
 pcall(function()
@@ -703,7 +709,11 @@ end
 if Ext.Events.SessionLoaded and Ext.UI and Ext.UI.GetByPath then
 	Ext.Events.SessionLoaded:Subscribe(function()
 		for _, file in ipairs({
-			"partyInventory.swf", "containerInventory.swf", "characterSheet.swf", "contextMenu.swf", "contextMenu_c.swf"
+			"partyInventory.swf",
+			"containerInventory.swf",
+			"characterSheet.swf",
+			"contextMenu.swf",
+			"contextMenu_c.swf",
 		}) do
 			local ui = Ext.UI.GetByPath("Public/Game/GUI/" .. file)
 			if ui then
@@ -758,8 +768,9 @@ end
 if Ext.Events.UICall then
 	Ext.Events.UICall:Subscribe(function(e)
 		local call = e.Function
-		if e.When ~= "Before" or (call ~= "slotOver" and call ~= "slotOut" and call ~= "slotUp"
-			and call ~= "buttonPressed")
+		if
+			e.When ~= "Before"
+			or (call ~= "slotOver" and call ~= "slotOut" and call ~= "slotUp" and call ~= "buttonPressed")
 		then
 			return
 		end
@@ -771,8 +782,12 @@ if Ext.Events.UICall then
 				hoveredItems[path] = nil
 			elseif call == "slotUp" and (shiftKeys.lshift or shiftKeys.rshift) then
 				local select = _G.MultiSelect
-				if select and select.HasSelection and select.IsSelectingRange
-					and select.HasSelection() and select.IsSelectingRange()
+				if
+					select
+					and select.HasSelection
+					and select.IsSelectingRange
+					and select.HasSelection()
+					and select.IsSelectingRange()
 				then
 					return
 				end
@@ -817,13 +832,21 @@ Ext.Events.Tick:Subscribe(function()
 			pendingWares[key] = nil
 		elseif #waresSendTimes < 8 then
 			local item = ResolveItemEntityClient(pending.guid)
-			if item and (pending.explicit or ClientInventoryItemIsWares(item)
-				or (not pending.wasExcludedFromHotbar and item.DontAddToHotbar == true))
+			if
+				item
+				and (
+					pending.explicit
+					or ClientInventoryItemIsWares(item)
+					or (not pending.wasExcludedFromHotbar and item.DontAddToHotbar == true)
+				)
 			then
 				pendingWares[key] = nil
 				local send = (Ext.Net and Ext.Net.PostMessageToServer) or Ext.PostMessageToServer
 				local ok = pcall(function()
-					send("AutoLoot_RequestWaresTransfer", Ext.Json.Stringify({ ItemGuid = pending.guid, NetID = item.NetID }))
+					send(
+						"AutoLoot_RequestWaresTransfer",
+						Ext.Json.Stringify({ ItemGuid = pending.guid, NetID = item.NetID })
+					)
 				end)
 				if ok then
 					waresSendTimes[#waresSendTimes + 1] = now
