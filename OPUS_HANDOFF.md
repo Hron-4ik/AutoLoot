@@ -17,8 +17,9 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `DD596D3CE10008C926976E2B2ECBA3F120FA45C70548780E9D6121074CEAA86D`
-  (977,268 bytes; commit `93858ed`, review fixes on top of 9.90, version not bumped)
+  `99B7E85226F56A6C4E0C4867C1616ECB474ADBE5714969A1E7FA3B9ADB75ADB9`
+  (975,463 bytes; commit `74eb746`, API-name review fixes on top of 9.90,
+  version not bumped)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
   SHA256 `21847CC07EB559CC99A5E020F337F380E43E9AA94D139A162B6EAFD9B3241F48`
@@ -55,6 +56,15 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   listeners; skip containers already in inventory in the container-open path;
   dropped the ignored `charGuid` argument from `GetPartyMaxLoremaster`. Static
   validation only; no in-game retest after this commit.
+- **API-name review fixes (commit `74eb746`, same 9.90):** corrected six Osiris
+  names that were silently failing inside `pcall` (`CharacterUnequipItem`,
+  `ItemGetEquipmentSlot`, `ItemSetCanPickUp`, `ItemSetCanMove`,
+  `ObjectIsOnStage`, `SetCanFight`); equipment-slot checks now accept the
+  engine's string slot name and a numeric `item.Slot`; exported
+  `IsProtectedWorldQuestItem` and `IsAutoLootTemplate`; fixed the stuck-NPC
+  cleanup dry-run return; stopped treating off-level merchant rows as removable;
+  `StartTrade` is recorded even if the dialog closes first. Static validation
+  and 185/185 PAK comparison only; no in-game retest after this commit.
 - Settings book verified in game in Thai and Turkish (runtime-table path) and in
   Russian (plain `.loca` path, the one the other 17 languages use).
 - Native review of the 17 machine-produced languages is deliberately skipped; fix
