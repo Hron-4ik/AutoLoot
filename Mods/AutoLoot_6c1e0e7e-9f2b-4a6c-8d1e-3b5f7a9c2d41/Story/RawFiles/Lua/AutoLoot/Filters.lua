@@ -8,6 +8,11 @@ local MODE_STEAL = _G.MODE_STEAL or 2
 local HasUseAction = AutoLoot.HasUseAction or _G.HasUseAction
 local MatchesKeywordSet = AutoLoot.MatchesKeywordSet or _G.MatchesKeywordSet
 local IsUsefulBarrel = nil
+-- Forward declarations: called by filtering code above their definitions.
+local IsContainerLike
+local IsTableware
+local IsFoodOrDrink
+local IsForbiddenJunkItem
 local GEM_PATTERNS = {
 	"loot_gem",
 	"diamond",
@@ -921,9 +926,13 @@ local function IsItemForbiddenInNormalMode(guid, charGuid, sourceContainer)
 
 	charGuid = charGuid or GetAnyActivePlayerGuid()
 	local cfg = AutoLoot.GetPlayerSettings(charGuid)
-	if cfg and cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL == true
-		and ((IsContainerLike and IsContainerLike(guid))
-			or (sourceContainer and IsContainerLike and IsContainerLike(sourceContainer)))
+	if
+		cfg
+		and cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL == true
+		and (
+			(IsContainerLike and IsContainerLike(guid))
+			or (sourceContainer and IsContainerLike and IsContainerLike(sourceContainer))
+		)
 	then
 		return false
 	end
@@ -1421,7 +1430,7 @@ IsUsefulBarrel = function(guidOrSid, optSid, optTmpl)
 	return false
 end
 
-local function IsContainerLike(entityGuid)
+function IsContainerLike(entityGuid)
 	if not entityGuid or entityGuid == "" then
 		return false
 	end
@@ -2443,7 +2452,7 @@ local TABLEWARE_KEYWORDS = {
 	"pottery",
 }
 
-local function IsTableware(guid, sId, tmpl)
+function IsTableware(guid, sId, tmpl)
 	-- STRICT EXCLUSION: Equipment, fish bones, cups, mugs, food, and drinks are NEVER tableware junk!
 	if IsEquipmentItem and IsEquipmentItem(guid, sId, tmpl) then
 		return false
@@ -2896,7 +2905,7 @@ local function HasWord(combined, kw)
 	end
 end
 
-local function IsFoodOrDrink(guidOrS, sIdOrTmpl, tmplMaybe)
+function IsFoodOrDrink(guidOrS, sIdOrTmpl, tmplMaybe)
 	local names = {}
 	local guid = nil
 
@@ -4586,24 +4595,15 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 		return false
 	end
 	if IsDroppedItem(guid) then
-		DebugLog(
-			"drop_" .. guid,
-			string.format("Item %s skipped: in dropped grace period", Short(guid))
-		)
+		DebugLog("drop_" .. guid, string.format("Item %s skipped: in dropped grace period", Short(guid)))
 		return false
 	end
 	if norm and IsDroppedItem(norm) then
-		DebugLog(
-			"drop_" .. guid,
-			string.format("Item %s skipped: norm in dropped grace period", Short(guid))
-		)
+		DebugLog("drop_" .. guid, string.format("Item %s skipped: norm in dropped grace period", Short(guid)))
 		return false
 	end
 	if IsUncollectable(guid) then
-		DebugLog(
-			"uncoll_" .. guid,
-			string.format("Item %s skipped: marked uncollectable", Short(guid))
-		)
+		DebugLog("uncoll_" .. guid, string.format("Item %s skipped: marked uncollectable", Short(guid)))
 		return false
 	end
 	local tmpl = Osi.GetTemplate(guid)
@@ -5168,7 +5168,7 @@ _G.IsScrollItem = IsScrollItem
 AutoLoot.IsCraftingMaterial = IsCraftingMaterial
 _G.IsCraftingMaterial = IsCraftingMaterial
 
-local function IsForbiddenJunkItem(sId, tmpl)
+function IsForbiddenJunkItem(sId, tmpl)
 	local s = tostring(sId or ""):upper()
 	local t = tostring(tmpl or ""):upper()
 	if s == " and t == " then

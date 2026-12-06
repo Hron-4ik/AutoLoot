@@ -1,5 +1,23 @@
 # Changelog
 
+## 9.90 — review fixes (unreleased)
+
+- Stop routing loot, gold, wares, books, keys, food and potions to dead or
+  dismissed companions; recipient selectors now require a living current party
+  member when the world is ready.
+- Fixed the hidden-item cleanup `string.format` arity crash (`wouldRemove`).
+- Exported `FindMerchantGuid`, removed the duplicate native `StartTrade` flag,
+  queried `DB_AutoLoot_JunkMerchant`, cleaned all orphaned merchants, and added
+  pickpocket re-entry protection.
+- Made `SMART_ATTRIBUTE_ROUTING` and `SMART_GRENADE_ROUTING` authoritative in
+  both the explicit router and the legacy fallback.
+- Account for wares weight in treasurer selection and retry the next fitting
+  member when the chosen trader is overloaded.
+- Localized mode and book-read feedback for all shipped languages.
+- Preserve saved `default` settings and snap JSON radii to the dialog values.
+- Removed stale `ManualPlayerItems` / `AddGoldToCharacter` code and replaced
+  fragile `_G` forward references with proper forward declarations.
+
 ## 9.90 — localization update (unreleased)
 
 Localization only; no gameplay, routing, dialog-structure or stat changes.

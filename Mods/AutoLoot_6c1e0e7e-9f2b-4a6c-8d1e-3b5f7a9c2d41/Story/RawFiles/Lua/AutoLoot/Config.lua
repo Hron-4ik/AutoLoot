@@ -721,7 +721,15 @@ local function SanitizePlayerConfig(input)
 			end
 		end
 	end
-	cfg.RADIUS = math.max(0, math.min(30, tonumber(cfg.RADIUS) or 10))
+	local radius = math.max(0, math.min(30, tonumber(cfg.RADIUS) or 10))
+	local radiusChoices = { 5, 10, 15, 20, 30 }
+	local nearest = radiusChoices[1]
+	for _, choice in ipairs(radiusChoices) do
+		if math.abs(choice - radius) < math.abs(nearest - radius) then
+			nearest = choice
+		end
+	end
+	cfg.RADIUS = nearest
 	cfg.CARRY_WEIGHT_BOOST = ClampCarryWeightBoost(cfg.CARRY_WEIGHT_BOOST)
 	cfg.AURA_MODE = math.floor(math.max(0, math.min(2, tonumber(cfg.AURA_MODE) or 0)))
 	if not (AutoLoot.RARITY_FLAGS and AutoLoot.RARITY_FLAGS[1]) then
@@ -808,10 +816,13 @@ AutoLoot.LoadSettingsFromFile = function()
 				if charKey ~= "_AURA_MODE" and type(pCfg) == "table" then
 					local k = tostring(charKey):lower()
 					if k == "default" then
-						-- Imported flat settings carry the migration marker.
-						-- A generated template follows the current code defaults.
-						if pCfg.SMART_BAG_SORTING_MIGRATION == true then
-							defaultConfig = SanitizePlayerConfig(pCfg)
+						-- The default entry is real saved state, not just a generated
+						-- template. Apply it, then run the same one-time bag-sorting
+						-- migration for files written before the marker existed.
+						defaultConfig = SanitizePlayerConfig(pCfg)
+						if pCfg.SMART_BAG_SORTING_MIGRATION ~= true then
+							defaultConfig.SMART_BAG_SORTING = false
+							defaultConfig.SMART_BAG_SORTING_MIGRATION = true
 						end
 					else
 						local cfg = SanitizePlayerConfig(pCfg)

@@ -1963,6 +1963,106 @@ local function DetectLanguage(charGuid)
 	return LanguageForCharacter(charGuid)
 end
 
+local BOOK_READ_TEXTS = {
+	English = { read = "Read", wares = "Read: marked as wares", shared = "Read: marked as wares for sale" },
+	Russian = {
+		read = "Прочитано",
+		wares = "Прочитано: отмечено как товар",
+		shared = "Прочитано: в товары для продажи",
+	},
+	German = { read = "Gelesen", wares = "Gelesen: als Ware markiert", shared = "Gelesen: als Verkaufsware markiert" },
+	French = {
+		read = "Lu",
+		wares = "Lu : marqué comme marchandise",
+		shared = "Lu : marqué comme marchandise à vendre",
+	},
+	Spanish = {
+		read = "Leído",
+		wares = "Leído: marcado como mercancía",
+		shared = "Leído: marcado como mercancía para vender",
+	},
+	Amlatspanish = {
+		read = "Leído",
+		wares = "Leído: marcado como mercancía",
+		shared = "Leído: marcado como mercancía para vender",
+	},
+	Italian = {
+		read = "Letto",
+		wares = "Letto: contrassegnato come merce",
+		shared = "Letto: contrassegnato come merce da vendere",
+	},
+	Polish = {
+		read = "Przeczytano",
+		wares = "Przeczytano: oznaczono jako towar",
+		shared = "Przeczytano: oznaczono jako towar na sprzedaż",
+	},
+	Chinese = {
+		read = "已阅读",
+		wares = "已阅读：已标记为商品",
+		shared = "已阅读：已标记为待售商品",
+	},
+	Chinesetraditional = {
+		read = "已閱讀",
+		wares = "已閱讀：已標記為商品",
+		shared = "已閱讀：已標記為待售商品",
+	},
+	Japanese = {
+		read = "読了",
+		wares = "読了：商品としてマーク",
+		shared = "読了：売り物としてマーク",
+	},
+	Korean = {
+		read = "읽음",
+		wares = "읽음: 상품으로 표시됨",
+		shared = "읽음: 판매 상품으로 표시됨",
+	},
+	Turkish = {
+		read = "Okundu",
+		wares = "Okundu: satılık olarak işaretlendi",
+		shared = "Okundu: satış için işaretlendi",
+	},
+	Ukrainian = {
+		read = "Прочитано",
+		wares = "Прочитано: позначено як товар",
+		shared = "Прочитано: позначено як товар для продажу",
+	},
+	Indonesian = {
+		read = "Dibaca",
+		wares = "Dibaca: ditandai sebagai barang dagangan",
+		shared = "Dibaca: ditandai untuk dijual",
+	},
+	Vietnamese = {
+		read = "Đã đọc",
+		wares = "Đã đọc: đã đánh dấu là hàng hóa",
+		shared = "Đã đọc: đã đánh dấu để bán",
+	},
+	Thai = {
+		read = "อ่านแล้ว",
+		wares = "อ่านแล้ว: ทำเครื่องหมายเป็นสินค้า",
+		shared = "อ่านแล้ว: ทำเครื่องหมายเป็นสินค้าขาย",
+	},
+	Portuguesebrazil = {
+		read = "Lido",
+		wares = "Lido: marcado como mercadoria",
+		shared = "Lido: marcado como mercadoria para venda",
+	},
+	Czech = {
+		read = "Přečteno",
+		wares = "Přečteno: označeno jako zboží",
+		shared = "Přečteno: označeno jako zboží na prodej",
+	},
+}
+local function GetBookReadText(charGuid, markWares, shareParty)
+	local lang = DetectLanguage(charGuid)
+	local text = BOOK_READ_TEXTS[lang] or BOOK_READ_TEXTS.English
+	if not markWares then
+		return text.read
+	elseif not shareParty then
+		return text.wares
+	end
+	return text.shared
+end
+
 -- Last-resort fallback for an outdated client that cannot echo a character
 -- GUID: use its language only if the host never answered.
 local function AdoptPendingLegacyLanguage()
@@ -2225,7 +2325,10 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		end)
 		AutoLoot.InFlagSync = false
 		local merchant = AutoLoot.FindMerchantGuid and AutoLoot.FindMerchantGuid()
-		if merchant and AutoLoot.MerchantIsSummoned and not AutoLoot.MerchantTrade
+		if
+			merchant
+			and AutoLoot.MerchantIsSummoned
+			and not AutoLoot.MerchantTrade
 			and Osi.CharacterIsPlayer(char) == 1
 		then
 			if AutoLoot.RestockMerchantGold then
@@ -2907,11 +3010,16 @@ end
 -- log while every party member already had the book.
 local function GetBookRecipients()
 	local list, seen = {}, {}
+	local filterLiving = AutoLoot.WorldReady == true
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
 	local function add(g)
 		if not g or g == "" or tostring(g):lower() == "s_player" then
 			return
 		end
 		local norm = NormalizeGuid(g) or g
+		if filterLiving and livingCheck and not livingCheck(norm) then
+			return
+		end
 		if norm and #norm == 36 and not seen[norm] then
 			seen[norm] = true
 			table.insert(list, norm)
@@ -3294,18 +3402,7 @@ local function HandleBookRead(char, itemGuid)
 	end
 	if speaker and speaker ~= "" and tostring(speaker):lower() ~= "s_player" then
 		pcall(function()
-			local lang = DetectLanguage(char)
-			local msg
-			if not markWares then
-				msg = (lang == "Russian") and "Прочитано" or "Read"
-			elseif not shareParty then
-				msg = (lang == "Russian") and "Прочитано: отмечено как товар"
-					or "Read: marked as wares"
-			else
-				msg = (lang == "Russian") and "Прочитано: в товары для продажи"
-					or "Read: marked as wares for sale"
-			end
-			Osi.CharacterStatusText(speaker, msg)
+			Osi.CharacterStatusText(speaker, GetBookReadText(char, markWares, shareParty))
 		end)
 	end
 	Log(
@@ -3343,11 +3440,9 @@ local function OnBookUsed(char, tmpl, itemGuid)
 	end
 
 	Log(">>> AutoLoot book USED by " .. Short(char))
-	ScheduleCheck(100, function()
-		pcall(function()
-			Osi.Proc_StartDialog(0, SETTINGS_DIALOG, char, char)
-		end)
-	end)
+	-- The story goal AutoLoot_01_Book owns dialog opening through
+	-- CharacterMoveToAndTalk. Starting a second Proc_StartDialog here raced it
+	-- and could produce two settings instances.
 end
 
 Ext.Osiris.RegisterListener("CharacterUsedItemTemplate", 3, "before", function(char, template, item)

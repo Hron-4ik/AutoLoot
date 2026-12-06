@@ -4,6 +4,10 @@
 _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
 local CONFIG = AutoLoot.CONFIG or _G.CONFIG
+-- Forward declarations: these helpers are used by early cache/access code but
+-- defined near the bottom of the file. Relying only on the _G export is fragile.
+local SafeGetItemEntity
+local SafeGetCharacterEntity
 
 AutoLoot.DeadGuids = AutoLoot.DeadGuids or {}
 AutoLoot.LuckCache = AutoLoot.LuckCache or {}
@@ -494,6 +498,19 @@ end
 
 local PLAYER_CACHE_TTL_MS = 500
 
+local IsPlayerOrPartyMember
+
+local function IsCharacterDeadSafe(g)
+	if not g or g == "" then
+		return false
+	end
+	local dead = false
+	pcall(function()
+		dead = (Osi.CharacterIsDead(g) == 1)
+	end)
+	return dead
+end
+
 local function RefreshPlayerCache(force)
 	local isReady = IsWorldReady and IsWorldReady()
 	if not isReady then
@@ -641,8 +658,15 @@ end
 local function GetAnyActivePlayerGuid()
 	pcall(RefreshPlayerCache)
 	local players = GetCachedPlayers()
+	local filterCurrent = AutoLoot.WorldReady == true
 	for _, g in ipairs(players) do
-		if g and g ~= "" and tostring(g):lower() ~= "s_player" then
+		if
+			g
+			and g ~= ""
+			and tostring(g):lower() ~= "s_player"
+			and not IsCharacterDeadSafe(g)
+			and (not filterCurrent or IsPlayerOrPartyMember(g, true))
+		then
 			local m = AutoLoot.State[g]
 			if m and m ~= MODE_OFF then
 				return g
@@ -650,14 +674,26 @@ local function GetAnyActivePlayerGuid()
 		end
 	end
 	for g, m in pairs(AutoLoot.State or {}) do
-		if m and m ~= MODE_OFF and tostring(g):lower() ~= "s_player"
-			and AutoLoot.IsPlayerOrPartyMember(g, true)
+		if
+			m
+			and m ~= MODE_OFF
+			and tostring(g):lower() ~= "s_player"
+			and not IsCharacterDeadSafe(g)
+			and (not filterCurrent or IsPlayerOrPartyMember(g, true))
 		then
 			return g
 		end
 	end
-	if players and players[1] and tostring(players[1]):lower() ~= "s_player" then
-		return players[1]
+	for _, g in ipairs(players) do
+		if
+			g
+			and g ~= ""
+			and tostring(g):lower() ~= "s_player"
+			and not IsCharacterDeadSafe(g)
+			and (not filterCurrent or IsPlayerOrPartyMember(g, true))
+		then
+			return g
+		end
 	end
 	return nil
 end
@@ -668,15 +704,22 @@ local function GetPartyLeaderGuid()
 		return g
 	end
 	local players = GetCachedPlayers()
+	local filterCurrent = AutoLoot.WorldReady == true
 	for _, p in ipairs(players) do
-		if p and p ~= "" and tostring(p):lower() ~= "s_player" then
+		if
+			p
+			and p ~= ""
+			and tostring(p):lower() ~= "s_player"
+			and not IsCharacterDeadSafe(p)
+			and (not filterCurrent or IsPlayerOrPartyMember(p, true))
+		then
 			return p
 		end
 	end
 	return nil
 end
 
-local function IsPlayerOrPartyMember(g, requireCurrent)
+function IsPlayerOrPartyMember(g, requireCurrent)
 	if IsNullGuid(g) then
 		return false
 	end
@@ -688,8 +731,7 @@ local function IsPlayerOrPartyMember(g, requireCurrent)
 	-- query can return 0 for a real companion and would reject valid transfers.
 	local partyStateReady = false
 	pcall(function()
-		partyStateReady = (AutoLoot.WorldReady == true)
-			or (AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
+		partyStateReady = (AutoLoot.WorldReady == true) or (AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
 	end)
 	local leader = nil
 	if requireCurrent then
@@ -785,6 +827,21 @@ local function IsPlayerOrPartyMember(g, requireCurrent)
 	return false
 end
 
+-- A recipient must be both currently in the party and alive. CachedPlayers is
+-- refreshed from the party DBs but can briefly retain a dismissed companion,
+-- and it intentionally includes dead members so their state is not lost.
+local function IsLivingCurrentPartyMember(g)
+	if not g or g == "" or IsNullGuid(g) then
+		return false
+	end
+	if IsCharacterDeadSafe(g) then
+		return false
+	end
+	return IsPlayerOrPartyMember(g, true)
+end
+AutoLoot.IsLivingCurrentPartyMember = IsLivingCurrentPartyMember
+_G.IsLivingCurrentPartyMember = IsLivingCurrentPartyMember
+
 local NOT_GOLD_CURRENCY_KEYWORDS = {
 	"ring",
 	"necklace",
@@ -828,7 +885,7 @@ local NOT_GOLD_CURRENCY_KEYWORDS = {
 
 local UUID_EXACT = "^[0-9a-fA-F]+%-[0-9a-fA-F]+%-[0-9a-fA-F]+%-[0-9a-fA-F]+%-[0-9a-fA-F]+$"
 
-local function SafeGetItemEntity(g)
+function SafeGetItemEntity(g)
 	if not g or g == "" then
 		return nil
 	end
@@ -863,7 +920,7 @@ local function SafeGetItemEntity(g)
 	return nil
 end
 
-local function SafeGetCharacterEntity(g)
+function SafeGetCharacterEntity(g)
 	if not g or g == "" then
 		return nil
 	end
@@ -1495,7 +1552,7 @@ local function GetPartyLuckTable(g)
 		best = lvl
 	end
 	for _, pg in ipairs(GetCachedPlayers()) do
-		if pg ~= g then
+		if pg ~= g and IsLivingCurrentPartyMember(pg) then
 			local l = GetLuckyCharmLevel(pg)
 			if l > best then
 				best = l

@@ -11,6 +11,115 @@ local SKILL_NORMAL = _G.SKILL_NORMAL or "Shout_AutoLoot_Normal"
 local SKILL_STEAL = _G.SKILL_STEAL or "Shout_AutoLoot_Steal"
 local STATUS_NORMAL = _G.STATUS_NORMAL or "AUTOLOOT_NORMAL"
 local STATUS_STEAL = _G.STATUS_STEAL or "AUTOLOOT_STEAL"
+
+local MODE_TEXTS = {
+	English = { on = "AutoLoot ON (Radius: %dm)", steal = "AutoLoot with theft ON (Radius: %dm)", off = "AutoLoot OFF" },
+	Russian = {
+		on = "Автосбор ВКЛЮЧЕН (Радиус: %dм)",
+		steal = "Автосбор с кражей ВКЛЮЧЕН (Радиус: %dм)",
+		off = "Автосбор ВЫКЛЮЧЕН",
+	},
+	German = {
+		on = "AutoLoot AN (Radius: %dm)",
+		steal = "AutoLoot mit Diebstahl AN (Radius: %dm)",
+		off = "AutoLoot AUS",
+	},
+	French = {
+		on = "AutoLoot ACTIVÉ (Rayon : %dm)",
+		steal = "AutoLoot avec vol ACTIVÉ (Rayon : %dm)",
+		off = "AutoLoot DÉSACTIVÉ",
+	},
+	Spanish = {
+		on = "AutoLoot ACTIVADO (Radio: %dm)",
+		steal = "AutoLoot con robo ACTIVADO (Radio: %dm)",
+		off = "AutoLoot DESACTIVADO",
+	},
+	Amlatspanish = {
+		on = "AutoLoot ACTIVADO (Radio: %dm)",
+		steal = "AutoLoot con robo ACTIVADO (Radio: %dm)",
+		off = "AutoLoot DESACTIVADO",
+	},
+	Italian = {
+		on = "AutoLoot ATTIVO (Raggio: %dm)",
+		steal = "AutoLoot con furto ATTIVO (Raggio: %dm)",
+		off = "AutoLoot DISATTIVATO",
+	},
+	Polish = {
+		on = "AutoLoot WŁ. (Promień: %dm)",
+		steal = "AutoLoot z kradzieżą WŁ. (Promień: %dm)",
+		off = "AutoLoot WYŁ.",
+	},
+	Chinese = {
+		on = "自动拾取开启（半径：%d米）",
+		steal = "自动拾取（偷窃）开启（半径：%d米）",
+		off = "自动拾取关闭",
+	},
+	Chinesetraditional = {
+		on = "自動拾取開啟（半徑：%d公尺）",
+		steal = "自動拾取（偷竊）開啟（半徑：%d公尺）",
+		off = "自動拾取關閉",
+	},
+	Japanese = {
+		on = "オートルート ON（範囲: %dm）",
+		steal = "盗み付きオートルート ON（範囲: %dm）",
+		off = "オートルート OFF",
+	},
+	Korean = {
+		on = "자동 줍기 켬 (반경: %dm)",
+		steal = "절도 자동 줍기 켬 (반경: %dm)",
+		off = "자동 줍기 끔",
+	},
+	Turkish = {
+		on = "Otomatik Toplama AÇIK (Yarıçap: %dm)",
+		steal = "Hırsızlıklı Otomatik Toplama AÇIK (Yarıçap: %dm)",
+		off = "Otomatik Toplama KAPALI",
+	},
+	Ukrainian = {
+		on = "Автозбір УВІМКНЕНО (Радіус: %dм)",
+		steal = "Автозбір із крадіжкою УВІМКНЕНО (Радіус: %dм)",
+		off = "Автозбір ВИМКНЕНО",
+	},
+	Indonesian = {
+		on = "AutoLoot AKTIF (Radius: %dm)",
+		steal = "AutoLoot dengan mencuri AKTIF (Radius: %dm)",
+		off = "AutoLoot NONAKTIF",
+	},
+	Vietnamese = {
+		on = "Tự động nhặt BẬT (Bán kính: %dm)",
+		steal = "Tự động nhặt kèm trộm cắp BẬT (Bán kính: %dm)",
+		off = "Tự động nhặt TẮT",
+	},
+	Thai = {
+		on = "เก็บอัตโนมัติ เปิด (รัศมี: %dm)",
+		steal = "เก็บอัตโนมัติพร้อมขโมย เปิด (รัศมี: %dm)",
+		off = "เก็บอัตโนมัติ ปิด",
+	},
+	Portuguesebrazil = {
+		on = "AutoLoot ATIVADO (Raio: %dm)",
+		steal = "AutoLoot com roubo ATIVADO (Raio: %dm)",
+		off = "AutoLoot DESATIVADO",
+	},
+	Czech = {
+		on = "AutoLoot ZAPNUTO (Poloměr: %dm)",
+		steal = "AutoLoot s krádeží ZAPNUTO (Poloměr: %dm)",
+		off = "AutoLoot VYPNUTO",
+	},
+}
+
+local function GetModeFeedback(charGuid, mode, radius)
+	local lang = (AutoLoot.LanguageForCharacter and AutoLoot.LanguageForCharacter(charGuid))
+		or _G.ActiveLanguage
+		or AutoLoot.ActiveLanguage
+		or "English"
+	local text = MODE_TEXTS[lang] or MODE_TEXTS.English
+	local r = math.floor(tonumber(radius) or 10)
+	if mode == MODE_NORMAL then
+		return string.format(text.on, r)
+	elseif mode == MODE_STEAL then
+		return string.format(text.steal, r)
+	end
+	return text.off
+end
 local function IterateEntitiesNear(px, py, pz, radius, cb)
 	if not px or not py or not pz then
 		return
@@ -282,6 +391,9 @@ function RunScan(charGuid, parts)
 			or (GetCachedPlayers and GetCachedPlayers()[1])
 	end
 	local targetChar = (realGuid and realGuid ~= "" and realGuid) or charGuid
+	if not targetChar or targetChar == "" or tostring(targetChar):lower() == "s_player" then
+		return
+	end
 	local mode = AutoLoot.State[targetChar]
 		or AutoLoot.State[charGuid]
 		or (realGuid and AutoLoot.State[realGuid])
@@ -814,17 +926,10 @@ local function SetAuraMode(charGuid, targetMode)
 			end
 		end
 
-		-- Floating feedback text on screen for the player
-		local modeFeedback = ""
+		-- Floating feedback text on screen for the player. Keep it in the
+		-- player's language instead of always showing Russian.
 		local rad = (pCfg and pCfg.RADIUS) or (CONFIG and CONFIG.RADIUS) or 10.0
-		if newMode == MODE_NORMAL then
-			modeFeedback = string.format("Автосбор ВКЛЮЧЕН (Радиус: %dм)", math.floor(rad))
-		elseif newMode == MODE_STEAL then
-			modeFeedback =
-				string.format("Автосбор с кражей ВКЛЮЧЕН (Радиус: %dм)", math.floor(rad))
-		else
-			modeFeedback = "Автосбор ВЫКЛЮЧЕН"
-		end
+		local modeFeedback = GetModeFeedback(charGuid, newMode, rad)
 		pcall(function()
 			Osi.CharacterStatusText(charGuid, modeFeedback)
 		end)

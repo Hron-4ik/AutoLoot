@@ -14,6 +14,7 @@ local MODE_OFF = _G.MODE_OFF or 0
 local MODE_STEAL = _G.MODE_STEAL or 2
 local IsContainerLocked = AutoLoot.IsContainerLocked or _G.IsContainerLocked
 local GetPartyMembers = nil
+local IsContainerOpened
 local function IsUncollectable(g)
 	local t = UncollectableItems[g]
 	if not t then
@@ -313,11 +314,26 @@ local function GetBestPartyCandidate(pickerGuid, scoreFn)
 	return bestChar
 end
 
-local function GetBestTreasurer(charGuid)
+local function GetBestTreasurer(charGuid, itemGuid, amount)
 	local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
 		or (_G.GetCachedPlayers and _G.GetCachedPlayers())
 		or AutoLoot.CachedPlayers
 		or {}
+
+	local function eligible(g)
+		if not g or g == "" or tostring(g):lower() == "s_player" then
+			return false
+		end
+		local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+		if livingCheck then
+			return livingCheck(g) == true
+		end
+		local dead = false
+		pcall(function()
+			dead = (Osi.CharacterIsDead(g) == 1)
+		end)
+		return not dead
+	end
 
 	local leader = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
 		or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
@@ -328,19 +344,29 @@ local function GetBestTreasurer(charGuid)
 		leader = (NormalizeGuid and NormalizeGuid(players[1])) or players[1]
 	end
 
-	local bestChar = leader
+	local bestChar = nil
 	local bestBarter = -1
 	-- An overloaded trader must not win on Barter alone: score only members who
 	-- can actually take the item. The guard still reroutes if nobody can.
 	local function blocked(g)
-		return AutoLoot.CapacityBlocksForRouting and AutoLoot.CapacityBlocksForRouting(g)
+		if AutoLoot.CapacityBlocksForRouting and AutoLoot.CapacityBlocksForRouting(g) then
+			return true
+		end
+		if itemGuid and AutoLoot.CanCharacterCarryItem then
+			local fits = AutoLoot.CanCharacterCarryItem(g, itemGuid, amount)
+			if fits == false then
+				return true
+			end
+		end
+		return false
 	end
-	if leader and leader ~= "" and tostring(leader):lower() ~= "s_player" and not blocked(leader) then
+	if eligible(leader) and not blocked(leader) then
+		bestChar = leader
 		bestBarter = GetBarterLevel(leader)
 	end
 
 	for _, pg in ipairs(players or {}) do
-		if pg and pg ~= "" and tostring(pg):lower() ~= "s_player" then
+		if eligible(pg) then
 			local normPg = (NormalizeGuid and NormalizeGuid(pg)) or pg
 			local b = GetBarterLevel(normPg)
 			if blocked(normPg) then
@@ -354,7 +380,7 @@ local function GetBestTreasurer(charGuid)
 	end
 
 	if not bestChar or tostring(bestChar):lower() == "s_player" then
-		bestChar = leader
+		bestChar = eligible(leader) and leader or charGuid
 	end
 	return bestChar or charGuid
 end
@@ -768,7 +794,7 @@ GetPartyMembers = function(charGuid)
 	local party = {}
 	local seen = {}
 
-	local function addMember(pg)
+	local function addMember(pg, strict)
 		if not pg or pg == "" or IsNullGuid(pg) or tostring(pg):lower() == "s_player" then
 			return
 		end
@@ -778,6 +804,10 @@ GetPartyMembers = function(charGuid)
 		end)
 		if not isDead then
 			local norm = NormalizeGuid(pg) or pg
+			local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+			if strict and livingCheck and not livingCheck(norm) then
+				return
+			end
 			if norm and #norm == 36 and not seen[norm] and not seen[pg] then
 				seen[pg] = true
 				seen[norm] = true
@@ -806,9 +836,12 @@ GetPartyMembers = function(charGuid)
 		addMember(normChar)
 	end
 
-	-- 3. Add all members from cached party
+	-- 3. Add all members from cached party. Once the world is ready, require
+	-- current party membership so a dismissed cached companion cannot keep a
+	-- share of bags or loot until the next cache refresh.
+	local strictCached = AutoLoot.WorldReady == true
 	for _, pg in ipairs(cached) do
-		addMember(pg)
+		addMember(pg, strictCached)
 	end
 
 	-- 4. Check AutoLoot.State
@@ -2043,9 +2076,10 @@ local function GetBestElf(pickerGuid)
 		or (_G.GetCachedPlayers and _G.GetCachedPlayers())
 		or AutoLoot.CachedPlayers
 		or {}
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
 
 	for _, pg in ipairs(players) do
-		if pg and pg ~= "" and tostring(pg):lower() ~= "s_player" and IsPlayerOrPartyMember(pg) then
+		if pg and pg ~= "" and tostring(pg):lower() ~= "s_player" and (not livingCheck or livingCheck(pg)) then
 			local isElf = false
 			pcall(function()
 				if
@@ -3473,27 +3507,26 @@ local function GetLivingPartyMember(preferredPicker)
 		or (_G.GetCachedPlayers and _G.GetCachedPlayers())
 		or AutoLoot.CachedPlayers
 		or {}
-	if
-		preferredPicker
-		and preferredPicker ~= ""
-		and tostring(preferredPicker):lower() ~= "s_player"
-		and not IsCharacterUndead(preferredPicker)
-	then
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+	local function isLiving(g)
+		if not g or g == "" or tostring(g):lower() == "s_player" then
+			return false
+		end
+		if livingCheck and not livingCheck(g) then
+			return false
+		end
+		return not IsCharacterUndead(g)
+	end
+	if isLiving(preferredPicker) then
 		return preferredPicker
 	end
 	local leader = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
 		or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
-	if leader and leader ~= "" and tostring(leader):lower() ~= "s_player" and not IsCharacterUndead(leader) then
+	if isLiving(leader) then
 		return leader
 	end
 	for _, pg in ipairs(players) do
-		if
-			pg
-			and pg ~= ""
-			and tostring(pg):lower() ~= "s_player"
-			and IsPlayerOrPartyMember(pg)
-			and not IsCharacterUndead(pg)
-		then
+		if isLiving(pg) then
 			return pg
 		end
 	end
@@ -3511,11 +3544,15 @@ local function GetHighestLivingAttributeMember(pickerGuid, attrName)
 	end
 
 	local party, seen = {}, {}
-	local function add(g)
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+	local function add(g, strict)
 		if not g or g == "" or tostring(g):lower() == "s_player" then
 			return
 		end
 		local norm = NormalizeGuid(g) or g
+		if strict and livingCheck and not livingCheck(norm) then
+			return
+		end
 		if not seen[norm] then
 			seen[norm] = true
 			table.insert(party, norm)
@@ -3535,9 +3572,9 @@ local function GetHighestLivingAttributeMember(pickerGuid, attrName)
 		or AutoLoot.CachedPlayers
 		or {}
 	for _, pg in ipairs(cached) do
-		add(pg)
+		add(pg, true)
 	end
-	add(pickerGuid)
+	add(pickerGuid, true)
 
 	local normPicker = NormalizeGuid(pickerGuid) or pickerGuid
 	local best, bestVal = nil, -1
@@ -3963,11 +4000,15 @@ AutoLoot.IsGrenadeItem = IsGrenadeItem
 local NeutralFoodIndex = 0
 local function GetBalancedLivingFoodRecipient(pickerGuid)
 	local party, seen = {}, {}
-	local function add(g)
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+	local function add(g, strict)
 		if not g or g == "" or tostring(g):lower() == "s_player" then
 			return
 		end
 		local norm = NormalizeGuid(g) or g
+		if strict and livingCheck and not livingCheck(norm) then
+			return
+		end
 		if not seen[norm] then
 			seen[norm] = true
 			table.insert(party, norm)
@@ -3987,9 +4028,9 @@ local function GetBalancedLivingFoodRecipient(pickerGuid)
 		or AutoLoot.CachedPlayers
 		or {}
 	for _, pg in ipairs(cached) do
-		add(pg)
+		add(pg, true)
 	end
-	add(pickerGuid)
+	add(pickerGuid, true)
 
 	local living = {}
 	for _, pg in ipairs(party) do
@@ -4016,12 +4057,8 @@ local function GetUndeadPartyMember(preferredPicker)
 		or (_G.GetCachedPlayers and _G.GetCachedPlayers())
 		or AutoLoot.CachedPlayers
 		or {}
-	if
-		preferredPicker
-		and preferredPicker ~= ""
-		and tostring(preferredPicker):lower() ~= "s_player"
-		and IsCharacterUndead(preferredPicker)
-	then
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+	if livingCheck and preferredPicker and livingCheck(preferredPicker) and IsCharacterUndead(preferredPicker) then
 		return preferredPicker
 	end
 	local undeadMembers = {}
@@ -4030,7 +4067,7 @@ local function GetUndeadPartyMember(preferredPicker)
 			pg
 			and pg ~= ""
 			and tostring(pg):lower() ~= "s_player"
-			and IsPlayerOrPartyMember(pg)
+			and (not livingCheck or livingCheck(pg))
 			and IsCharacterUndead(pg)
 		then
 			table.insert(undeadMembers, pg)
@@ -4053,6 +4090,7 @@ local function GetPotionRecipient(itemGuid, sIdLower, tmplLower, pickerGuid)
 		or (_G.GetCachedPlayers and _G.GetCachedPlayers())
 		or AutoLoot.CachedPlayers
 		or {}
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
 
 	-- 1. Poison potions -> ONLY to Undead members of the party!
 	-- USER DIRECTIVE: яд отправляется только нежити в отряде.
@@ -4070,7 +4108,7 @@ local function GetPotionRecipient(itemGuid, sIdLower, tmplLower, pickerGuid)
 				pg
 				and pg ~= ""
 				and tostring(pg):lower() ~= "s_player"
-				and IsPlayerOrPartyMember(pg)
+				and (not livingCheck or livingCheck(pg))
 				and IsCharacterUndead(pg)
 			then
 				table.insert(undeadMembers, pg)
@@ -4103,7 +4141,7 @@ local function GetPotionRecipient(itemGuid, sIdLower, tmplLower, pickerGuid)
 				pg
 				and pg ~= ""
 				and tostring(pg):lower() ~= "s_player"
-				and IsPlayerOrPartyMember(pg)
+				and (not livingCheck or livingCheck(pg))
 				and not IsCharacterUndead(pg)
 			then
 				table.insert(livingMembers, pg)
@@ -4235,11 +4273,14 @@ local function GetUniqueOwnerRecipient(itemGuid, pickerGuid, sIdLower, tmplLower
 			or {}
 	end
 
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
 	for _, pg in ipairs(party) do
-		local label = tostring(CharLabel(pg) or ""):lower()
-		for _, name in ipairs(ownerGroup.names) do
-			if label:find(name, 1, true) then
-				return NormalizeGuid(pg) or pg
+		if not livingCheck or livingCheck(pg) then
+			local label = tostring(CharLabel(pg) or ""):lower()
+			for _, name in ipairs(ownerGroup.names) do
+				if label:find(name, 1, true) then
+					return NormalizeGuid(pg) or pg
+				end
 			end
 		end
 	end
@@ -4541,6 +4582,9 @@ local function FindBestPartyMemberForItem(itemGuid, pickerGuid, cat, sIdLower, t
 		or sIdLower:find("^grn_", 1, true)
 		or tmplLower:find("^grn_", 1, true)
 	then
+		if cfg and cfg.SMART_GRENADE_ROUTING == false then
+			return effectivePicker or pickerGuid
+		end
 		local bombChar = GetBestRogue(pickerGuid) or GetBestWitsMember(pickerGuid)
 		if bombChar and bombChar ~= "" and tostring(bombChar):lower() ~= "s_player" then
 			return bombChar
@@ -4740,6 +4784,10 @@ local function FindBestPartyMemberForItem(itemGuid, pickerGuid, cat, sIdLower, t
 
 	-- 20. Armor requiring Finesse / Strength / Intelligence -> character with highest respective attribute
 	local armorAttr = GetArmorRequiredAttribute(itemGuid, cat, sIdLower, tmplLower)
+	local armorCat = cat == "chestandpants" or cat == "helmetsandgloves" or cat == "bootsandbelts" or cat == "armor"
+	if cfg and cfg.SMART_ATTRIBUTE_ROUTING == false and (armorAttr or armorCat) then
+		return effectivePicker or pickerGuid
+	end
 	if armorAttr then
 		LogPartyRoutingStats(pickerGuid)
 		local attrMember = GetBestAttributeMember(pickerGuid, armorAttr)
@@ -4995,7 +5043,10 @@ local function ResolveExplicitFallback(itemGuid, pickerGuid, cat, sIdLower, tmpl
 		return target
 	end
 
-	if CONFIG and CONFIG.SMART_GRENADE_ROUTING ~= false and Has(IsGrenadeItem, itemGuid, cat, sIdLower, tmplLower) then
+	if Has(IsGrenadeItem, itemGuid, cat, sIdLower, tmplLower) then
+		if CONFIG and CONFIG.SMART_GRENADE_ROUTING == false then
+			return pickerGuid
+		end
 		local target, talentText = GetBestGrenadeMember(pickerGuid)
 		if not target or target == "" then
 			Log(
@@ -5024,11 +5075,13 @@ local function ResolveExplicitFallback(itemGuid, pickerGuid, cat, sIdLower, tmpl
 	local isStrength = Has(IsStrengthItem, itemGuid, sIdLower, tmplLower)
 	local smartAttr = not (CONFIG and CONFIG.SMART_ATTRIBUTE_ROUTING == false)
 	local gearAttr = nil
-	if smartAttr then
-		local ok, a = pcall(GetGearRequiredAttribute, itemGuid, cat, sIdLower, tmplLower)
-		if ok then
-			gearAttr = a
-		end
+	local okAttr, requiredAttr = pcall(GetGearRequiredAttribute, itemGuid, cat, sIdLower, tmplLower)
+	if okAttr then
+		gearAttr = requiredAttr
+	end
+	local armorCat = cat == "chestandpants" or cat == "helmetsandgloves" or cat == "bootsandbelts" or cat == "armor"
+	if not smartAttr and (isStrength or Valid(gearAttr) or armorCat) then
+		return pickerGuid
 	end
 	if isStrength and not gearAttr then
 		gearAttr = "Strength"
@@ -5511,12 +5564,16 @@ end
 -- CharacterIsInPartyWith, or a four-member party collapses to two.
 local function GetPartyCandidates(pickerGuid)
 	local list, seen = {}, {}
-	local function add(g)
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+	local function add(g, strict)
 		if not g or g == "" or tostring(g):lower() == "s_player" then
 			return
 		end
 		local norm = NormalizeGuid(g) or g
 		if #norm ~= 36 or seen[norm] then
+			return
+		end
+		if strict and livingCheck and not livingCheck(norm) then
 			return
 		end
 		local dead = false
@@ -5530,7 +5587,7 @@ local function GetPartyCandidates(pickerGuid)
 		list[#list + 1] = norm
 	end
 
-	add(pickerGuid)
+	add(pickerGuid, true)
 	local okMembers, members = pcall(GetPartyMembers, pickerGuid)
 	if okMembers and type(members) == "table" then
 		for _, g in ipairs(members) do
@@ -5542,7 +5599,7 @@ local function GetPartyCandidates(pickerGuid)
 		or AutoLoot.CachedPlayers
 		or {}
 	for _, g in ipairs(cached) do
-		add(g)
+		add(g, true)
 	end
 	return list
 end
@@ -5770,7 +5827,9 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 			AutoLoot.PartyDistributionOffLogged = true
 			Log("[AutoLoot][ROUTE-DISABLED] party distribution is OFF; items stay with the picker", true)
 		end
-		if (not CONFIG or CONFIG.OVERLOAD_GUARD ~= false) and (not cfg or cfg.OVERLOAD_GUARD ~= false)
+		if
+			(not CONFIG or CONFIG.OVERLOAD_GUARD ~= false)
+			and (not cfg or cfg.OVERLOAD_GUARD ~= false)
 			and not CanCharacterCarryItem(effectivePicker, itemGuid, amount)
 		then
 			return nil, "overload"
@@ -6282,41 +6341,6 @@ local function IsItemEquippedOnCharacter(itemGuid, charGuid)
 	return set[NormalizeGuid(itemGuid) or itemGuid] == true
 end
 
-local function AddGoldToCharacter(charGuid, amount)
-	if not charGuid or not amount or amount <= 0 then
-		return false
-	end
-	local targetChar = charGuid
-	local function GetGold(g)
-		local v = 0
-		pcall(function()
-			v = Osi.CharacterGetGold(g) or 0
-		end)
-		return v
-	end
-	local before = GetGold(targetChar)
-	local ok = pcall(function()
-		Osi.CharacterAddGold(targetChar, amount)
-	end)
-	if not ok then
-		local norm = NormalizeGuid(targetChar)
-		if norm and norm ~= targetChar then
-			ok = pcall(function()
-				Osi.CharacterAddGold(norm, amount)
-			end)
-		end
-	end
-	if not ok then
-		ok = pcall(function()
-			Osi.PartyAddGold(targetChar, amount)
-		end)
-	end
-	-- A successful pcall is not proof that gold was credited. Verify the
-	-- character's purse actually increased so the caller never deletes a pile
-	-- it did not pay for.
-	return ok and (GetGold(targetChar) > before)
-end
-
 local function MarkItemPickedUp(itemGuid)
 	if itemGuid and itemGuid ~= "" then
 		MarkDeadGuid(itemGuid)
@@ -6596,7 +6620,13 @@ local function ClearItemWaresState(itemGuid, reason, flagsOnly)
 	-- run it on a container. Clearing only the flags/tag is safe.
 	local isContainer = IsWaresContainer(norm)
 	local isEquipment = IsEquipmentItem and IsEquipmentItem(norm)
-	if not flagsOnly and not isContainer and not isEquipment and native and type(native.SetMarkedAsWares) == "function" then
+	if
+		not flagsOnly
+		and not isContainer
+		and not isEquipment
+		and native
+		and type(native.SetMarkedAsWares) == "function"
+	then
 		pcall(native.SetMarkedAsWares, ent or norm, false)
 	else
 		if ent then
@@ -6707,24 +6737,6 @@ local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
 	if not normOwner then
 		return false
 	end
-	local treasurer = (AutoLoot.GetBestTreasurer and AutoLoot.GetBestTreasurer(normOwner))
-		or (_G.GetBestTreasurer and _G.GetBestTreasurer(normOwner))
-		or (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
-	local normTreasurer = NormalizeGuid(treasurer)
-	if IsNullGuid(normTreasurer) or tostring(normTreasurer):lower() == "s_player" then
-		local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
-			or (_G.GetCachedPlayers and _G.GetCachedPlayers())
-			or {}
-		normTreasurer = NormalizeGuid(players[1]) or normOwner
-	end
-	if normOwner == normTreasurer then
-		return true
-	end
-	local ownerCfg = AutoLoot.GetPlayerSettings(normOwner)
-	if not force and ownerCfg and ownerCfg.SMART_PARTY_DISTRIBUTION == false then
-		return false
-	end
-
 	local itEnt = SafeGetItemEntity(norm)
 	if not itEnt and AutoLoot.NativeItem and AutoLoot.NativeItem.Get then
 		pcall(function()
@@ -6739,10 +6751,54 @@ local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
 		amt = itEnt.Amount or Osi.ItemGetAmount(norm) or 1
 	end)
 	amt = math.max(1, tonumber(amt) or 1)
+
+	-- Let the treasurer selector see the actual item. Without it, the
+	-- CapacityBlocksForRouting hook is a no-op and an overloaded high-Barter
+	-- member wins, only for the later guard to leave the wares in place.
+	local treasurer = (AutoLoot.GetBestTreasurer and AutoLoot.GetBestTreasurer(normOwner, norm, amt))
+		or (_G.GetBestTreasurer and _G.GetBestTreasurer(normOwner, norm, amt))
+		or (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
+	local normTreasurer = NormalizeGuid(treasurer)
+	if IsNullGuid(normTreasurer) or tostring(normTreasurer):lower() == "s_player" then
+		local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
+			or (_G.GetCachedPlayers and _G.GetCachedPlayers())
+			or {}
+		normTreasurer = nil
+		local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+		for _, p in ipairs(players) do
+			if not livingCheck or livingCheck(p) then
+				normTreasurer = NormalizeGuid(p) or p
+				break
+			end
+		end
+		normTreasurer = normTreasurer or normOwner
+	end
+	if normOwner == normTreasurer then
+		return true
+	end
+	local ownerCfg = AutoLoot.GetPlayerSettings(normOwner)
+	if not force and ownerCfg and ownerCfg.SMART_PARTY_DISTRIBUTION == false then
+		return false
+	end
+
 	local guard = (not CONFIG or CONFIG.OVERLOAD_GUARD ~= false) and (not ownerCfg or ownerCfg.OVERLOAD_GUARD ~= false)
 	if guard and not CanCharacterCarryItem(normTreasurer, norm, amt) then
-		-- Wares already have a home. If the trader is full, keep them there.
-		return false
+		-- Wares already have a home. If the selected trader is full, try the
+		-- next fitting living party member before leaving them in place.
+		local ranked = AutoLoot.RankCandidatesForItem
+			and AutoLoot.RankCandidatesForItem(norm, normOwner, nil, { amount = amt })
+		if ranked then
+			for _, candidate in ipairs(ranked) do
+				local key = NormalizeGuid(candidate) or candidate
+				if key ~= normOwner and key ~= normTreasurer then
+					normTreasurer = key
+					break
+				end
+			end
+		end
+		if not CanCharacterCarryItem(normTreasurer, norm, amt) then
+			return false
+		end
 	end
 
 	local equippedSlot = GetWaresEquippedSlot(norm, itEnt)
@@ -6755,11 +6811,6 @@ local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
 			return false
 		end
 	end
-	if AutoLoot.ManualPlayerItems then
-		AutoLoot.ManualPlayerItems[norm] = nil
-		AutoLoot.ManualPlayerItems[itemGuid] = nil
-	end
-
 	local cfg = AutoLoot.GetPlayerSettings(normTreasurer)
 	local targetBag = nil
 	if cfg and cfg.SMART_BAG_SORTING == true then
@@ -6926,9 +6977,13 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 	AutoLoot.MarkedWares = AutoLoot.MarkedWares or {}
 	AutoLoot.MarkedWares[norm] = true
 
-	if AutoLoot.ManualPlayerItems then
-		AutoLoot.ManualPlayerItems[norm] = nil
-		AutoLoot.ManualPlayerItems[itemGuid] = nil
+	if AutoLoot.PlayerDropped then
+		AutoLoot.PlayerDropped[norm] = nil
+		AutoLoot.PlayerDropped[itemGuid] = nil
+	end
+	if AutoLoot.RecentlyRemovedFromPlayer then
+		AutoLoot.RecentlyRemovedFromPlayer[norm] = nil
+		AutoLoot.RecentlyRemovedFromPlayer[itemGuid] = nil
 	end
 
 	-- Re-adding containers can spill them. Re-adding equipped gear can unequip
@@ -7802,11 +7857,7 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	else
 		DebugLog(
 			"fail_collect_" .. itemGuid,
-			string.format(
-				"Item %s (%s) transfer failed",
-				Short(itemGuid),
-				tostring(tmpl or "")
-			)
+			string.format("Item %s (%s) transfer failed", Short(itemGuid), tostring(tmpl or ""))
 		)
 	end
 	return collected
@@ -8466,7 +8517,8 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid, dryRun)
 			scanned,
 			matched,
 			removed,
-			kept
+			kept,
+			wouldRemove
 		)
 	)
 	return removed
@@ -8736,7 +8788,7 @@ local function ExtractFromCharacter(tg, g, mode, cfg)
 	return count
 end
 
-local function IsContainerOpened(g)
+function IsContainerOpened(g)
 	local t = AutoLoot.OpenedContainers[g]
 	if not t then
 		return false
@@ -9041,8 +9093,7 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 	if IsNullGuid(template) then
 		return false
 	end
-	local recipient, status =
-		FindBestPartyMemberForItemEx(guid, picker, "junk", "", template:lower(), cfg, nil, 1)
+	local recipient, status = FindBestPartyMemberForItemEx(guid, picker, "junk", "", template:lower(), cfg, nil, 1)
 	if not recipient or (guard and status ~= "overload-sink" and not CanCharacterCarryItem(recipient, guid, 1)) then
 		return false
 	end
@@ -9164,7 +9215,9 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 		or IsContainerOpened(workGuid)
 		or IsEmptyMarked(workGuid)
 	if alreadyProcessed then
-		if isPortable and HasConfirmedEmptyContents(workGuid)
+		if
+			isPortable
+			and HasConfirmedEmptyContents(workGuid)
 			and PickupPortableContainer(workGuid, charGuid, mode, cfg)
 		then
 			Log("Collected container/barrel: " .. Short(workGuid) .. " for " .. Short(charGuid))
@@ -9220,7 +9273,9 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 					return
 				end
 				local currentCfg = AutoLoot.GetPlayerSettings(charGuid)
-				if currentCfg.GROUND_ONLY or currentCfg.SEARCH_CONTAINERS == false
+				if
+					currentCfg.GROUND_ONLY
+					or currentCfg.SEARCH_CONTAINERS == false
 					or not IsWithinLootRadius(workGuid, charGuid, currentCfg, true)
 				then
 					return
@@ -9322,7 +9377,9 @@ local function OnContainerOpenedDelayed(cg, opener)
 		or IsContainerOpened(normGuid)
 		or IsEmptyMarked(normGuid)
 	if alreadyProcessed then
-		if (isPortable or isUsefulBarrel) and HasConfirmedEmptyContents(normGuid)
+		if
+			(isPortable or isUsefulBarrel)
+			and HasConfirmedEmptyContents(normGuid)
 			and PickupPortableContainer(normGuid, g, mode, cfg)
 		then
 			MarkContainerOpened(normGuid)
@@ -9697,7 +9754,9 @@ local function TryHarvestGardenCrop(guid, charGuid)
 			return ResolveWaresOwner(guid) == picker
 		end
 		local current = AutoLoot.GetPlayerSettings(charGuid)
-		if CONFIG.OVERLOAD_GUARD ~= false and current.OVERLOAD_GUARD ~= false
+		if
+			CONFIG.OVERLOAD_GUARD ~= false
+			and current.OVERLOAD_GUARD ~= false
 			and not CanCharacterCarryItem(picker, guid, 1)
 		then
 			return false, "overloaded"
@@ -9861,7 +9920,8 @@ local function TryHarvestGardenCrop(guid, charGuid)
 			-- inventory and use it there. Surface-based special loot may be
 			-- lost in this fallback, so it is a last resort.
 			local current = AutoLoot.GetPlayerSettings(charGuid)
-			if current.GARDEN_INSTANT_HARVEST ~= false
+			if
+				current.GARDEN_INSTANT_HARVEST ~= false
 				and (not AutoLoot.CONFIG or AutoLoot.CONFIG.GARDEN_INSTANT_HARVEST ~= false)
 				and putCropInInventory()
 			then
@@ -10036,7 +10096,9 @@ local function SweepLegacyFoodFromUndead(triggerCharGuid)
 			if amount <= 0 then
 				amount = 1
 			end
-			if CONFIG.OVERLOAD_GUARD ~= false and cfg.OVERLOAD_GUARD ~= false
+			if
+				CONFIG.OVERLOAD_GUARD ~= false
+				and cfg.OVERLOAD_GUARD ~= false
 				and not CanCharacterCarryItem(target, normItem, amount)
 			then
 				return
@@ -10411,8 +10473,13 @@ local function SortPartyInventories(triggerCharGuid, force)
 									end
 
 									local guard = CONFIG.OVERLOAD_GUARD ~= false and cfg.OVERLOAD_GUARD ~= false
-									if not recipient or (recipient ~= normPg and guard
-										and not CanCharacterCarryItem(recipient, normIg, amount))
+									if
+										not recipient
+										or (
+											recipient ~= normPg
+											and guard
+											and not CanCharacterCarryItem(recipient, normIg, amount)
+										)
 									then
 										recipient = normPg
 									end
@@ -10425,8 +10492,16 @@ local function SortPartyInventories(triggerCharGuid, force)
 									end
 
 									local bagOwner = targetBag and ResolveWaresOwner(targetBag)
-									if targetBag and (not bagOwner or (bagOwner ~= normPg and guard
-										and not CanCharacterCarryItem(bagOwner, normIg, amount)))
+									if
+										targetBag
+										and (
+											not bagOwner
+											or (
+												bagOwner ~= normPg
+												and guard
+												and not CanCharacterCarryItem(bagOwner, normIg, amount)
+											)
+										)
 									then
 										targetBag = nil
 									end
@@ -10595,7 +10670,6 @@ _G.IsShieldItem = IsShieldItem
 _G.IsSkillbook = IsSkillbook
 _G.IsArcherItem = IsArcherItem
 _G.ItemInContainer = ItemInContainer
-_G.AddGoldToCharacter = AddGoldToCharacter
 _G.MarkItemPickedUp = MarkItemPickedUp
 _G.CollectItem = CollectItem
 _G.GetContainerContents = GetContainerContents
@@ -10647,7 +10721,6 @@ AutoLoot.GetFoodTargetAttribute = GetFoodTargetAttribute
 AutoLoot.IsSkillbook = IsSkillbook
 AutoLoot.IsArcherItem = IsArcherItem
 AutoLoot.ItemInContainer = ItemInContainer
-AutoLoot.AddGoldToCharacter = AddGoldToCharacter
 AutoLoot.MarkItemPickedUp = MarkItemPickedUp
 AutoLoot.CollectItem = CollectItem
 AutoLoot.GetContainerContents = GetContainerContents
