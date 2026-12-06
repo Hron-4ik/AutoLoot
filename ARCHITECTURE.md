@@ -110,10 +110,9 @@ flags, tick loops, and startup/shutdown behavior.
    - validates the item again;
    - handles gold;
    - protects story items;
-   - routes to the best character/bag; transfers use `SafeTransferItem` and
-     `VerifyCollectionState`;
-   - retries other candidates when verification fails, even if the first transfer
-     reported success; logs `[AutoLoot][TRANSFER] verify failed`;
+   - routes to the best character or bag. `SafeTransferItem` checks the
+     destination and retries only while it can confirm the item is still at its source.
+     Unverified moves log `[AutoLoot][TRANSFER] verify failed`;
    - for container loot, `ExtractFromContainer` returns a failed-item count and
      `ProcessContainer` keeps the container retryable while valid items remain;
    - optionally marks selected junk as wares;
@@ -198,12 +197,10 @@ containers may need free inventory or a larger weight setting.
 
 Wares are marked server-side. The client only reports candidates. Server-side
 `ObjectWasTagged` events with `PIP_ITEMTAGGING_WARES` are handled by setting
-`MarkedWares` and calling the same transfer path. Manual vanilla marks that exist
-only on the client use the client scan, which now walks nested bags instead of only
-the root inventory. When EE's party inventory UI is present, the vanilla Shift
-`IE UIMarkWares` slot-up action is also observed and the hovered item is reported on
-the next tick, after the client toggle and only if it is actually marked. A transfer
-whose resolved owner already equals the chosen treasurer is a successful no-op.
+`MarkedWares` and calling the same transfer path. The client also listens for
+the inventory context menu's Add to Wares action and Shift-clicks in inventory,
+equipment, and bag windows. It reports the specific item after the UI processes
+the action. A transfer to the current owner succeeds without moving the item.
 
 Key functions in `Loot.lua`:
 

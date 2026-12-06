@@ -127,10 +127,10 @@ capacity**, or disable `Overload guard` if you accept the over-capacity risk.
 `!autoloot_capacity` reports capacity state and `!autoloot_explain` explains routing
 decisions.
 
-Container contents are transferred individually. If a transfer reports success but
-cannot be verified, AutoLoot retries other candidates; a container with failed
-contents is not marked fully opened, so a later scan can retry. With diagnostics
-enabled, `[AutoLoot][TRANSFER] verify failed` identifies the item and recipient.
+Container contents are transferred individually. AutoLoot tries another recipient
+when it confirms the item is still at its original location. Containers with failed
+pickups remain eligible for later scans. With diagnostics enabled,
+`[AutoLoot][TRANSFER] verify failed` identifies the item and recipient.
 
 ---
 
@@ -301,10 +301,10 @@ listed in `RUNTIME_LANGUAGES` in the generator, and both are complete.
   including keys, food, empty containers and weapons/armor, to the party trader.
   Equipped gear is unequipped first; automatic marking never moves equipment.
 - Wares transfer requires a server-side wares mark; the client flag alone is not trusted.
-- Server-side wares tags are routed immediately. Manual vanilla marks that exist
-  only on the client are still picked up by the client scan, which now walks nested
-  bags as well; an item already on the chosen treasurer stays there by design.
-  `!autoloot_wares` shows each member's Barter plus the owner and treasurer.
+- Server-side wares tags are routed immediately. The client reports individual
+  Add to Wares and Shift-click actions in inventories and bags. An item on the
+  chosen treasurer stays there. `!autoloot_wares` shows each member's Barter,
+  the owner, and the treasurer.
 - Network wares/language handlers validate sender identity and item ownership.
 - Player-dropped items are ignored until a mode is toggled or the game reloads.
 - Collection must be armed; background inventory-wide movement is disabled.

@@ -250,7 +250,7 @@ local function DrainScanWork(ctx, px, py, pz)
 end
 
 function RunScan(charGuid, parts)
-	local isReady = (WorldReady == true or _G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
+	local isReady = AutoLoot.WorldReady == true
 	if not isReady then
 		-- Pause/menu/dialog transitions clear the readiness flag, but the level
 		-- stays loaded. Collection is still gated by CollectionArmed, so it is
@@ -262,12 +262,7 @@ function RunScan(charGuid, parts)
 		if not hasLvl then
 			return
 		end
-		if _G.WorldReady == nil then
-			_G.WorldReady = true
-		end
-		if AutoLoot then
-			AutoLoot.WorldReady = true
-		end
+		AutoLoot.WorldReady = true
 		LogOnce("world_ready_restore_scan", "[AutoLoot] world-ready restored after pause/dialog")
 	end
 	-- Safety: after loading a save/game do not touch the world until the
@@ -314,7 +309,7 @@ function RunScan(charGuid, parts)
 		return
 	end
 
-	local cfg = GetPlayerConfig(charGuid)
+	local cfg = AutoLoot.GetPlayerSettings(charGuid)
 	local searchContainers = cfg.SEARCH_CONTAINERS ~= false
 	local doCont = ((parts == nil) or parts.containers)
 		and (searchContainers or cfg.PICKUP_PORTABLE_CONTAINERS)
@@ -555,14 +550,14 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 	end
 
 	local function doLootPass()
-		if not WorldReady or not IsPlayerOrPartyMember(targetPlayer, true) then
+		if not AutoLoot.WorldReady or not IsPlayerOrPartyMember(targetPlayer, true) then
 			return
 		end
 		local curMode = AutoLoot.State[targetPlayer] or MODE_OFF
 		if curMode == MODE_OFF then
 			return
 		end
-		local curCfg = GetPlayerConfig(targetPlayer)
+		local curCfg = AutoLoot.GetPlayerSettings(targetPlayer)
 		local collectCorpses = curCfg.PROCESS_CORPSES and not curCfg.GROUND_ONLY
 
 		-- 1. Process specific reward objects
@@ -797,8 +792,12 @@ local function SetAuraMode(charGuid, targetMode)
 			end
 		end
 		ClearDroppedItems()
-		LuckyCharmRolled = {}
-		LastHookProcess = {}
+		for guid in pairs(AutoLoot.LuckyCharmRolled) do
+			AutoLoot.LuckyCharmRolled[guid] = nil
+		end
+		for guid in pairs(AutoLoot.LastHookProcess) do
+			AutoLoot.LastHookProcess[guid] = nil
+		end
 		AutoLoot.LastScan[charGuid] = 0
 		AutoLoot.LastScanContainer[charGuid] = 0
 		AutoLoot.LastScanItem[charGuid] = 0
@@ -842,7 +841,7 @@ local function SetAuraMode(charGuid, targetMode)
 		pcall(RunScan, charGuid, nil)
 		for _, delay in ipairs({ 50, 150, 400, 1000 }) do
 			ScheduleCheck(delay, function()
-				if not WorldReady then
+				if not AutoLoot.WorldReady then
 					return
 				end
 				if (AutoLoot.State[charGuid] or MODE_OFF) == MODE_OFF then

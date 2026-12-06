@@ -945,7 +945,7 @@ end)
 
 -- Cleanup leftover merchant from previous sessions: tuck him into the void safely after world is ready
 local function CleanupOrphanedMerchant()
-	local isReady = (_G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
+	local isReady = AutoLoot.WorldReady == true
 	local hasLvl = (AutoLoot and AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
 		or (_G.HasActiveLevel and _G.HasActiveLevel())
 	if not isReady or not hasLvl then

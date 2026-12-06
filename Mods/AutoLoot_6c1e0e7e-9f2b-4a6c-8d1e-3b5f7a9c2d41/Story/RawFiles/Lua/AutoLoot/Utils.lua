@@ -74,10 +74,6 @@ _G.DugUpTreasures = AutoLoot.DugUpTreasures
 _G.lastShovelDbRefresh = AutoLoot.lastShovelDbRefresh
 _G.NormalizeCache = AutoLoot.NormalizeCache
 _G.RecentlyRemovedFromPlayer = AutoLoot.RecentlyRemovedFromPlayer
-if _G.WorldReady == nil then
-	_G.WorldReady = false
-end
-AutoLoot.WorldReady = false
 
 _G.SKILL_NORMAL = "Shout_AutoLoot_Normal"
 _G.SKILL_STEAL = "Shout_AutoLoot_Steal"
@@ -378,9 +374,8 @@ AutoLoot.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 Log("=== v9.90 SCRIPT LOADED ===")
 FlushLogToFile()
 
-local WorldReady = false
 local function IsWorldReady()
-	local isReady = (WorldReady == true or _G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
+	local isReady = AutoLoot.WorldReady == true
 	local hasLvl = (AutoLoot and AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
 		or (_G.HasActiveLevel and _G.HasActiveLevel())
 		or (type(HasActiveLevel) == "function" and HasActiveLevel())
@@ -694,7 +689,6 @@ local function IsPlayerOrPartyMember(g, requireCurrent)
 	local partyStateReady = false
 	pcall(function()
 		partyStateReady = (AutoLoot.WorldReady == true)
-			or (_G.WorldReady == true)
 			or (AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
 	end)
 	local leader = nil
@@ -1129,7 +1123,7 @@ local function UpdatePartyCarryWeight()
 	end
 	local maxBoost = 0
 	local hasAny = false
-	local GetCfg = AutoLoot.GetPlayerConfig or _G.GetPlayerConfig
+	local GetCfg = AutoLoot.GetPlayerSettings
 	local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
 		or (_G.GetCachedPlayers and _G.GetCachedPlayers())
 		or AutoLoot.CachedPlayers
@@ -1160,36 +1154,32 @@ end
 AutoLoot.UpdatePartyCarryWeight = UpdatePartyCarryWeight
 _G.UpdatePartyCarryWeight = UpdatePartyCarryWeight
 
-local function ApplyIndividualWeightBoost(charGuid, boostAmount)
-	local boost = tonumber(boostAmount) or 0
-	if Ext.ExtraData then
-		local currentBase = 0
-		pcall(function()
-			currentBase = tonumber(Ext.ExtraData["CarryWeightBase"]) or 0
-		end)
-		local targetBase = math.max(math.max(0, boost), currentBase)
-		Ext.ExtraData["CarryWeightBase"] = targetBase
-		if (Ext.ExtraData["CarryWeightPerStr"] or 0) < 10000 then
-			Ext.ExtraData["CarryWeightPerStr"] = 10000
-		end
+-- Settings sync and status events use the same party-wide limit.
+local function ClearObsoleteEncumbrance(charGuid, status)
+	if not IsPlayerOrPartyMember(charGuid, true) then
+		return
 	end
-
-	if boost > 0 and charGuid and charGuid ~= "" then
-		pcall(function()
-			Osi.CharacterRemoveStatus(charGuid, "ENCUMBERED")
-			Osi.CharacterRemoveStatus(charGuid, "OVERENCUMBERED")
-		end)
-		local norm = NormalizeGuid(charGuid)
-		if norm and norm ~= charGuid then
-			pcall(function()
-				Osi.CharacterRemoveStatus(norm, "ENCUMBERED")
-				Osi.CharacterRemoveStatus(norm, "OVERENCUMBERED")
-			end)
-		end
+	if not AutoLoot.GetCarriedWeight or not AutoLoot.GetCarryCapacity then
+		return
+	end
+	local base = Ext.ExtraData and tonumber(Ext.ExtraData["CarryWeightBase"])
+	if not base or base <= 0 then
+		return
+	end
+	AutoLoot.InvalidateCarriedWeight()
+	local carried, weightKnown = AutoLoot.GetCarriedWeight(charGuid)
+	local capacity = AutoLoot.GetCarryCapacity(charGuid)
+	if not weightKnown or not capacity or carried > capacity then
+		return
+	end
+	if status then
+		pcall(Osi.RemoveStatus, charGuid, status)
+	else
+		pcall(Osi.RemoveStatus, charGuid, "ENCUMBERED")
+		pcall(Osi.RemoveStatus, charGuid, "OVERENCUMBERED")
 	end
 end
-AutoLoot.ApplyIndividualWeightBoost = ApplyIndividualWeightBoost
-_G.ApplyIndividualWeightBoost = ApplyIndividualWeightBoost
+AutoLoot.ClearObsoleteEncumbrance = ClearObsoleteEncumbrance
 
 local function GetAnyTemplate(guid)
 	local e = SafeGetItemEntity(guid)
@@ -1396,11 +1386,11 @@ local function CrimeSuppress(g)
 			affected[key] = changed
 		end
 	end
-	Suppress(g)
-	local px, py, pz = Osi.GetPosition(g)
-	if not px then
+	local hasPosition, px, py, pz = pcall(Osi.GetPosition, g)
+	if not hasPosition or not px or not py or not pz then
 		return
 	end
+	Suppress(g)
 	local ok, chars = pcall(Ext.Entity.GetCharacterGuidsAroundPosition, px, py, pz, 25.0)
 	if not ok or not chars then
 		return

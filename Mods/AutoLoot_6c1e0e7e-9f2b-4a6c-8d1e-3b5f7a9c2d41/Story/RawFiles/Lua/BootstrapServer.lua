@@ -14,11 +14,6 @@ AutoLoot.SkillsGranted = AutoLoot.SkillsGranted or {}
 AutoLoot.MarkedWares = AutoLoot.MarkedWares or {}
 AutoLoot.CachedPlayers = nil
 AutoLoot.WorldReady = false
-if _G.WorldReady == nil then
-	_G.WorldReady = false
-end
-AutoLoot.WorldReady = false
-local WorldReady = false
 
 -- Require submodules in dependency order
 Ext.Require("AutoLoot/Config.lua")
@@ -287,7 +282,7 @@ Ext.Events.Tick:Subscribe(function()
 	if not CONFIG.USE_DROP_POLLING then
 		return
 	end
-	local isReady = (WorldReady == true or _G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
+	local isReady = AutoLoot.WorldReady == true
 	local hasLvl = (AutoLoot and AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
 		or (_G.HasActiveLevel and _G.HasActiveLevel())
 	if not isReady or not hasLvl then
@@ -336,12 +331,7 @@ end
 Ext.Osiris.RegisterListener("CharacterDied", 1, "after", DeactivatePlayerMode)
 
 local function SetWorldReady(state)
-	local val = (state == true)
-	WorldReady = val
-	if _G.WorldReady == nil then
-		_G.WorldReady = val
-	end
-	AutoLoot.WorldReady = val
+	AutoLoot.WorldReady = (state == true)
 end
 SetWorldReady(false)
 
@@ -473,7 +463,7 @@ if Ext.RegisterConsoleCommand then
 			local cfg, boost, cap, carried, strength, over = nil, nil, nil, nil, nil, nil
 			local dist, og, name, nameHandle = "?", "?", nil, nil
 			pcall(function()
-				cfg = GetPlayerConfig(g)
+				cfg = AutoLoot.GetPlayerSettings(g)
 			end)
 			if cfg then
 				boost = cfg.CARRY_WEIGHT_BOOST
@@ -825,7 +815,7 @@ local function RunAutoLootDiagnostics(selftest)
 	end
 
 	local leader = DiagLeader()
-	local ready = (AutoLoot.WorldReady == true) or (_G.WorldReady == true)
+	local ready = AutoLoot.WorldReady == true
 	local hasLevel = false
 	pcall(function()
 		hasLevel = AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel() and true or false
@@ -887,7 +877,7 @@ local function RunAutoLootDiagnostics(selftest)
 	)
 	Log(string.format("%s osirisMissing=%s", prefix, (#missing == 0) and "none" or table.concat(missing, ",")))
 	if leader then
-		local cfgDiag = GetPlayerConfig(leader)
+		local cfgDiag = AutoLoot.GetPlayerSettings(leader)
 		if cfgDiag then
 			Log(
 				string.format(
@@ -924,7 +914,7 @@ local function RunAutoLootDiagnostics(selftest)
 		if not GetPlayerConfig then
 			return false
 		end
-		local cfg = GetPlayerConfig(leader)
+		local cfg = AutoLoot.GetPlayerSettings(leader)
 		return type(cfg) == "table"
 	end)
 	check("scanner module", function()
@@ -1033,7 +1023,7 @@ local function RunWaresAudit(fix)
 	end)
 	local total, marked, protectedMarked, cleared = 0, 0, 0, 0
 	for _, p in ipairs(players) do
-		local cfg = GetPlayerConfig(p)
+		local cfg = AutoLoot.GetPlayerSettings(p)
 		local barter = nil
 		if AutoLoot.GetBarterLevel then
 			pcall(function()
@@ -1250,7 +1240,7 @@ end)
 
 AutoLoot.lastSkillPoll = 0
 Ext.Events.Tick:Subscribe(function()
-	local isReady = (WorldReady == true or _G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
+	local isReady = AutoLoot.WorldReady == true
 	local hasLvl = (AutoLoot and AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
 		or (_G.HasActiveLevel and _G.HasActiveLevel())
 	if not isReady or not hasLvl then
@@ -2040,6 +2030,9 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		Log("ObjectFlagSet: " .. flag .. " on " .. Short(char))
 	end
 
+	if char ~= "S_Player" and not IsPlayerOrPartyMember(char, true) then
+		return
+	end
 	AutoLoot.CurrentSettingsSpeaker = char
 	local cfg = GetPlayerConfig(char)
 
@@ -2160,13 +2153,8 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		local cfgWeight = GetPlayerConfig(target)
 		newBoost = AutoLoot.ClampCarryWeightBoost(newBoost)
 		cfgWeight.CARRY_WEIGHT_BOOST = newBoost
-		if ApplyIndividualWeightBoost then
-			ApplyIndividualWeightBoost(target, newBoost)
-		end
-		local updateWeight = AutoLoot.UpdatePartyCarryWeight or _G.UpdatePartyCarryWeight
-		if updateWeight then
-			updateWeight()
-		end
+		AutoLoot.UpdatePartyCarryWeight()
+		AutoLoot.ClearObsoleteEncumbrance(target)
 		if AutoLoot.SaveSettingsToFile then
 			AutoLoot.SaveSettingsToFile()
 		end
@@ -2287,7 +2275,7 @@ Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
 end)
 
 Ext.Events.Tick:Subscribe(function()
-	local isReady = (WorldReady == true or _G.WorldReady == true or (AutoLoot and AutoLoot.WorldReady == true))
+	local isReady = AutoLoot.WorldReady == true
 	local hasLvl = (AutoLoot and AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
 		or (_G.HasActiveLevel and _G.HasActiveLevel())
 	if not hasLvl then
@@ -2388,8 +2376,8 @@ Ext.Events.Tick:Subscribe(function()
 		end
 	end
 	if EmptyContainers then
-		for g, t in pairs(EmptyContainers) do
-			if (now - t) > CONFIG.EMPTY_RECHECK_TTL then
+		for g, expiresAt in pairs(EmptyContainers) do
+			if now >= expiresAt then
 				EmptyContainers[g] = nil
 			end
 		end
@@ -2603,7 +2591,7 @@ local function HandleToggleWares(payloadStr, userId)
 	end
 end
 
--- Client-side scan bridge for vanilla single-item "Mark as wares" (the flag
+-- Client UI bridge for vanilla single-item "Mark as wares" (the flag
 -- exists only on the client, so server polling cannot see it).
 local function HandleWaresTransferRequest(payloadStr, userId)
 	payloadStr = tostring(payloadStr or "")
@@ -3073,28 +3061,11 @@ Ext.Events.SessionLoaded:Subscribe(function()
 	end)
 end)
 
--- Remove obsolete encumbrance only after confirming the player still fits
--- under the active capacity. Unknown weights and genuine overload stay intact.
-local function ClearObsoleteEncumbrance(target, status)
-	if status ~= "ENCUMBERED" and status ~= "OVERENCUMBERED" then
-		return
+Ext.Osiris.RegisterListener("CharacterStatusApplied", 3, "after", function(target, status)
+	if status == "ENCUMBERED" or status == "OVERENCUMBERED" then
+		AutoLoot.ClearObsoleteEncumbrance(target, status)
 	end
-	if not IsPlayerOrPartyMember(target, true) then
-		return
-	end
-	local cfg = GetPlayerConfig(target, false)
-	if not cfg or (cfg.CARRY_WEIGHT_BOOST or 0) <= 0 then
-		return
-	end
-	AutoLoot.InvalidateCarriedWeight()
-	local carried = AutoLoot.GetCarriedWeight(target)
-	local capacity = AutoLoot.GetCarryCapacity(target)
-	if carried and capacity and carried <= capacity then
-		pcall(Osi.RemoveStatus, target, status)
-	end
-end
-Ext.Osiris.RegisterListener("CharacterStatusAttempt", 3, "before", ClearObsoleteEncumbrance)
-Ext.Osiris.RegisterListener("CharacterStatusApplied", 3, "after", ClearObsoleteEncumbrance)
+end)
 
 Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
 	SetWorldReady(false)
@@ -3293,7 +3264,7 @@ local function HandleBookRead(char, itemGuid)
 		end
 	end
 
-	local cfg = GetPlayerConfig(char)
+	local cfg = AutoLoot.GetPlayerSettings(char)
 	local markWares = (cfg == nil) or (cfg.MARK_JUNK_AS_WARES ~= false)
 	local shareParty = (cfg == nil) or (cfg.SMART_PARTY_DISTRIBUTION ~= false)
 

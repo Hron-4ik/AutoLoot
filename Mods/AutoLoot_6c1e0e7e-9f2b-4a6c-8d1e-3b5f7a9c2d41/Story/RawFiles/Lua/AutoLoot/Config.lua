@@ -22,8 +22,7 @@ local CONFIG = {
 	-- for old saves; only an explicit false restores the old behaviour.
 	PROTECT_STORY_ITEMS = true,
 	-- Targeted post-pickup wares: only plates/forks/bowls/dishes/platters,
-	-- gems except ruby, and basic WPN_Arrow_A arrows. Independent of
-	-- MARK_JUNK_AS_WARES so it also works when generic junk marking is off.
+	-- eligible gems and paintings. Independent of MARK_JUNK_AS_WARES.
 	AUTO_WARES_SELECTED_JUNK = true,
 	-- Automatic bag sorting is opt-in. It is also used when loot is picked
 	-- up, so a fresh save must not reorganise the party's inventory by itself.
@@ -651,12 +650,10 @@ AutoLoot.GetPlayerConfig = function(charGuid, createIfMissing)
 			or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
 		key = ResolvePlayerGuid(leader) or "default"
 	end
+	if createIfMissing == false then
+		return AutoLoot.PlayerConfigs[key]
+	end
 	if not AutoLoot.PlayerConfigs[key] then
-		-- Read-only lookups (for example, the owner of a stolen wares item)
-		-- must not create a permanent settings entry for an NPC.
-		if createIfMissing == false then
-			return nil
-		end
 		local base = AutoLoot.PlayerConfigs["default"] or DEFAULT_PLAYER_CONFIG
 		local cfg = {}
 		for k, v in pairs(base) do
@@ -674,10 +671,14 @@ AutoLoot.GetPlayerConfig = function(charGuid, createIfMissing)
 	return AutoLoot.PlayerConfigs[key]
 end
 
+-- Read the same defaults a newly initialized character would receive.
+function AutoLoot.GetPlayerSettings(charGuid)
+	return AutoLoot.GetPlayerConfig(charGuid, false) or AutoLoot.PlayerConfigs.default or DEFAULT_PLAYER_CONFIG
+end
+
 AutoLoot.Config = setmetatable({}, {
 	__index = function(_, k)
-		local cfg = AutoLoot.GetPlayerConfig()
-		return cfg[k]
+		return AutoLoot.GetPlayerSettings()[k]
 	end,
 	__newindex = function(_, k, v)
 		local cfg = AutoLoot.GetPlayerConfig()
@@ -952,14 +953,9 @@ local function SyncOsirisFlagsForPlayerImpl(charGuid)
 		end
 	end
 
-	local applyWeight = AutoLoot.ApplyIndividualWeightBoost or _G.ApplyIndividualWeightBoost
-	if applyWeight then
-		pcall(function()
-			applyWeight(charGuid, cfg.CARRY_WEIGHT_BOOST or 0)
-		end)
-	end
 	if AutoLoot.UpdatePartyCarryWeight then
-		pcall(AutoLoot.UpdatePartyCarryWeight)
+		AutoLoot.UpdatePartyCarryWeight()
+		AutoLoot.ClearObsoleteEncumbrance(charGuid)
 	end
 end
 

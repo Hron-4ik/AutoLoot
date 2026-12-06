@@ -572,10 +572,6 @@ local function MarkItemAsWaresClient(ent)
 	return ok
 end
 
--- Items already reported by this client, or marked by the server itself
--- (server marks are echoed through AutoLoot_SetWares and need no request).
-local waresReported = {}
-
 local function HandleClientSetWares(payload)
 	if not payload or payload == "" then
 		return
@@ -608,7 +604,6 @@ local function HandleClientSetWares(payload)
 			pcall(function()
 				Osi.ItemSetWares(data.ItemGuid, 0)
 			end)
-			waresReported[data.ItemGuid:lower()] = nil
 		end
 		return
 	end
@@ -617,7 +612,6 @@ local function HandleClientSetWares(payload)
 		pcall(function()
 			Osi.ItemSetWares(data.ItemGuid, 1)
 		end)
-		waresReported[data.ItemGuid:lower()] = { suppressed = true, count = 0, last = 0 }
 	end
 end
 
@@ -634,16 +628,6 @@ pcall(function()
 		end)
 	end
 end)
-
--- Vanilla single-item "Mark as wares" only flips a client-side item flag; the
--- server never sees it through polling. Scan the client's party inventory and
--- ask the server to perform the transfer for each newly marked item.
-local WARES_SCAN_INTERVAL = 5000
-local WARES_RETRY_INTERVAL = 5000
-local WARES_MAX_REPORTS = 3
--- Keep a margin below the server's ten-request window. UI hooks and the
--- fallback scan share this budget.
-local waresSendTimes = {}
 
 local function ClientInventoryItemIsWares(ent)
 	if not ent then
@@ -680,344 +664,173 @@ local function ClientInventoryItemIsWares(ent)
 	return marked
 end
 
-local function ResolveInventoryItemClient(ref)
-	if ref == nil then
-		return nil
-	end
-	if type(ref) == "userdata" then
-		if ref.MyGuid or ref.Stats or ref.ItemType then
-			return ref
-		end
-		local ok, ent = pcall(Ext.Entity.GetItem, ref)
-		if ok and ent then
-			return ent
-		end
-		return nil
-	end
-	return ResolveItemEntityClient(ref)
+-- Capture the specific inventory item the player acted on. The same native
+-- Flash callbacks are available with and without Epip.
+local pendingWares = {}
+local waresSendTimes = {}
+local hoveredItems = {}
+local shiftKeys = {}
+local inventoryUI = {
+	["partyinventory.swf"] = true,
+	["containerinventory.swf"] = true,
+	["charactersheet.swf"] = true,
+}
+local contextUI = {
+	["contextmenu.swf"] = true,
+	["contextmenu_c.swf"] = true,
+}
+local ADD_TO_WARES = 50
+local WARES_WINDOW_MS = 5000
+
+local function UIFileName(ui)
+	return (ui.Path or ""):lower():match("[^/\\]+$")
 end
 
-local function ReportClientWaresItem(ent, guid, now)
+local function CaptureInventoryCalls(ui)
+	local path = UIFileName(ui)
+	if inventoryUI[path] or contextUI[path] then
+		ui:CaptureExternalInterfaceCalls()
+	end
+end
+
+if Ext.Events.UIObjectCreated then
+	Ext.Events.UIObjectCreated:Subscribe(function(e)
+		CaptureInventoryCalls(e.UI)
+	end)
+end
+
+-- The game's preloaded windows may already exist when the Lua VM starts.
+if Ext.Events.SessionLoaded and Ext.UI and Ext.UI.GetByPath then
+	Ext.Events.SessionLoaded:Subscribe(function()
+		for _, file in ipairs({
+			"partyInventory.swf", "containerInventory.swf", "characterSheet.swf", "contextMenu.swf", "contextMenu_c.swf"
+		}) do
+			local ui = Ext.UI.GetByPath("Public/Game/GUI/" .. file)
+			if ui then
+				CaptureInventoryCalls(ui)
+			end
+		end
+	end)
+end
+
+local function ItemFromFlashHandle(value)
+	if type(value) == "number" and value ~= 0 then
+		local decode = (Ext.UI and Ext.UI.DoubleToHandle) or Ext.DoubleToHandle
+		local ok, item = pcall(function()
+			return Ext.Entity.GetItem(decode(value))
+		end)
+		if ok then
+			return item
+		end
+	end
+end
+
+local function QueueWaresAction(item, explicit)
+	if not item or not item.MyGuid then
+		return
+	end
+	local guid = item.MyGuid
 	local key = guid:lower()
-	local rec = waresReported[key]
-	if not rec then
-		rec = { count = 0, last = -math.huge }
-		waresReported[key] = rec
-	end
-	if rec.suppressed then
-		return
-	end
-	if rec.count >= WARES_MAX_REPORTS then
-		return
-	end
-	if (now - rec.last) < WARES_RETRY_INTERVAL then
-		return
-	end
-	while waresSendTimes[1] and now - waresSendTimes[1] >= WARES_RETRY_INTERVAL do
-		table.remove(waresSendTimes, 1)
-	end
-	if #waresSendTimes >= 8 then
-		return
-	end
-
-	local payload = nil
-	pcall(function()
-		payload = Ext.Json.Stringify({ ItemGuid = guid, NetID = ent.NetID })
-	end)
-	if not payload then
-		return
-	end
-	local send = Ext.Net and Ext.Net.PostMessageToServer or Ext.PostMessageToServer
-	if send and pcall(send, "AutoLoot_RequestWaresTransfer", payload) then
-		rec.last = now
-		rec.count = rec.count + 1
-		waresSendTimes[#waresSendTimes + 1] = now
-	end
-end
-
-local function ScanClientWares()
 	local now = Ext.Utils.MonotonicTime()
-	local seenMarked, candidates = {}, {}
-	local scannedChars = {}
-	local scannedContainers = {}
-
-	local function ScanItemEntity(ent, depth)
-		if not ent then
-			return
-		end
-		local guid = nil
-		pcall(function()
-			guid = ent.MyGuid
-		end)
-		if not guid or guid == "" then
-			return
-		end
-		local key = guid:lower()
-		if not seenMarked[key] and ClientInventoryItemIsWares(ent) then
-			seenMarked[key] = true
-			local rec = waresReported[key]
-			if not rec or (not rec.suppressed and rec.count < WARES_MAX_REPORTS) then
-				candidates[#candidates + 1] = { entity = ent, guid = guid, last = rec and rec.last or -math.huge }
-			end
-		end
-		-- Wares can be marked while inside a bag. The direct-inventory scan
-		-- missed those items; walk containers a couple of levels deep.
-		if depth >= 2 or scannedContainers[key] then
-			return
-		end
-		scannedContainers[key] = true
-		local ok, items = pcall(function()
-			return ent:GetInventoryItems()
-		end)
-		if not ok or type(items) ~= "table" then
-			return
-		end
-		for _, ref in pairs(items) do
-			ScanItemEntity(ResolveInventoryItemClient(ref), depth + 1)
-		end
+	if not explicit and ClientInventoryItemIsWares(item) then
+		pendingWares[key] = nil
+		return
 	end
-
-	local function ScanCharacter(ch)
-		if not ch then
-			return
-		end
-		local charGuid = nil
-		pcall(function()
-			charGuid = ch.MyGuid
-		end)
-		if charGuid then
-			if scannedChars[charGuid] then
-				return
-			end
-			scannedChars[charGuid] = true
-		end
-
-		local ok, items = pcall(function()
-			return ch:GetInventoryItems()
-		end)
-		if not ok or type(items) ~= "table" then
-			return
-		end
-
-		for _, ref in pairs(items) do
-			ScanItemEntity(ResolveInventoryItemClient(ref), 0)
-		end
-	end
-
-	-- Local player (works on every client).
-	pcall(function()
-		local pm = Ext.Entity.GetPlayerManager()
-		local data = pm and pm.ClientPlayerData
-		if data then
-			for _, playerData in pairs(data) do
-				local netID = playerData and (playerData.CharacterNetId or playerData.CharacterNetID)
-				if netID then
-					local okCh, ch = pcall(Ext.Entity.GetCharacter, netID)
-					if okCh then
-						ScanCharacter(ch)
-					end
-				end
-			end
-		end
-	end)
-
-	-- Other party members (their items share the same party inventory UI).
-	pcall(function()
-		local okAll, chars = pcall(Ext.Entity.GetAllCharacters)
-		if okAll and type(chars) == "table" then
-			for _, ch in pairs(chars) do
-				local isPlayer = false
-				pcall(function()
-					isPlayer = (ch.IsPlayer == true)
-				end)
-				if isPlayer then
-					ScanCharacter(ch)
-				end
-			end
-		end
-	end)
-
-	-- Prioritize items that have been waiting longest when a burst exceeds
-	-- the per-window budget.
-	table.sort(candidates, function(a, b)
-		return a.last < b.last
-	end)
-	for _, candidate in ipairs(candidates) do
-		ReportClientWaresItem(candidate.entity, candidate.guid, now)
-	end
-
-	-- Forget items that are no longer marked so re-marking reports again.
-	for key, _ in pairs(waresReported) do
-		if not seenMarked[key] then
-			waresReported[key] = nil
-		end
-	end
+	pendingWares[key] = {
+		guid = guid,
+		explicit = explicit,
+		wasExcludedFromHotbar = item.DontAddToHotbar == true,
+		confirmBy = now + 250,
+		expires = now + 2 * WARES_WINDOW_MS,
+	}
 end
 
-local lastWaresScan = 0
-local pendingWares = nil
-local waresUIHooked = false
-local waresMenuHooked = false
-local lastPartyHoveredHandle = nil
-
--- Shift is the vanilla IE UIMarkWares binding. The vanilla party inventory
--- toggle is client-side, so wait one tick and report the item only if the
--- client actually ended up with the wares flag/tag set. This also avoids
--- re-marking an item when the same shortcut is used to unmark it.
-local function TryHookWaresUI()
-	if waresUIHooked then
-		return
-	end
-	local client = _G.Client
-	local partyInventory = client and client.UI and client.UI.PartyInventory
-	if not partyInventory or not partyInventory.RegisterCallListener then
-		return
-	end
-	local function hoveredItem()
-		local select = _G.MultiSelect
-		local handle = lastPartyHoveredHandle
-		if not handle or handle == 0 then
-			handle = select and select._CurrentHoveredItemHandle
+if Ext.Events.RawInput then
+	Ext.Events.RawInput:Subscribe(function(e)
+		local input = e.Input
+		local key = tostring(input.Input.InputId)
+		if key == "lshift" or key == "rshift" then
+			shiftKeys[key] = (input.Value.State == "Pressed")
 		end
-		if not handle or handle == 0 then
-			return nil
-		end
-		local isRange = false
-		pcall(function()
-			if select and select.HasSelection and select.IsSelectingRange then
-				isRange = select.HasSelection() and select.IsSelectingRange()
-			end
-		end)
-		if isRange then
-			return nil
-		end
-		local item = nil
-		pcall(function()
-			local api = _G.Item
-			if api and api.Get then
-				item = api.Get(handle)
-			end
-		end)
-		return item
-	end
-	local ok = pcall(function()
-		partyInventory:RegisterCallListener("slotOver", function(_, flashItemHandle)
-			if flashItemHandle and flashItemHandle ~= 0 then
-				lastPartyHoveredHandle = flashItemHandle
-			end
-		end)
-		partyInventory:RegisterCallListener("slotOut", function(_, _)
-			lastPartyHoveredHandle = nil
-		end)
-		partyInventory:RegisterCallListener("slotUp", function(_)
-			local input = _G.Input or (client and client.Input)
-			local shift = false
-			pcall(function()
-				if input and input.IsShiftPressed then
-					shift = input.IsShiftPressed() == true
-				end
-			end)
-			if not shift then
-				return
-			end
-			local item = hoveredItem()
-			local guid = nil
-			pcall(function()
-				guid = item and item.MyGuid
-			end)
-			if guid and guid ~= "" then
-				local wasMarked = false
-				pcall(function()
-					local ent = ResolveItemEntityClient(guid) or item
-					wasMarked = ClientInventoryItemIsWares(ent) == true
-				end)
-				pendingWares = { guid = guid, ent = item, wasMarked = wasMarked }
-				lastWaresScan = 0
-			end
-		end)
 	end)
-	if ok then
-		waresUIHooked = true
-	end
 end
 
--- Vanilla context-menu action 50 is "Add to wares". EE exposes it through its
--- ContextMenu wrapper; use the same deferred state check as the Shift path.
-local function TryHookWaresMenu()
-	if waresMenuHooked then
-		return
-	end
-	local client = _G.Client
-	local contextMenu = _G.ContextMenu or (client and client.UI and client.UI.ContextMenu)
-	if not contextMenu or not contextMenu.Events or not contextMenu.Events.EntryPressed then
-		return
-	end
-	local ok = pcall(function()
-		contextMenu.Events.EntryPressed:Subscribe(function(ev)
-			if tonumber(ev.ID) ~= 50 then
-				return
-			end
-			local item = nil
-			pcall(function()
-				if contextMenu.GetCurrentEntity then
-					item = contextMenu.GetCurrentEntity()
+if Ext.Events.UICall then
+	Ext.Events.UICall:Subscribe(function(e)
+		local call = e.Function
+		if e.When ~= "Before" or (call ~= "slotOver" and call ~= "slotOut" and call ~= "slotUp"
+			and call ~= "buttonPressed")
+		then
+			return
+		end
+		local path = UIFileName(e.UI)
+		if inventoryUI[path] then
+			if call == "slotOver" then
+				hoveredItems[path] = e.Args[1]
+			elseif call == "slotOut" then
+				hoveredItems[path] = nil
+			elseif call == "slotUp" and (shiftKeys.lshift or shiftKeys.rshift) then
+				local select = _G.MultiSelect
+				if select and select.HasSelection and select.IsSelectingRange
+					and select.HasSelection() and select.IsSelectingRange()
+				then
+					return
 				end
-			end)
-			local guid = nil
-			pcall(function()
-				guid = item and item.MyGuid
-			end)
-			if not guid or guid == "" then
+				QueueWaresAction(ItemFromFlashHandle(hoveredItems[path]), false)
+			end
+		elseif call == "buttonPressed" and contextUI[path] then
+			local action = tonumber(e.Args[2])
+			if action ~= ADD_TO_WARES then
 				return
 			end
-			local wasMarked = false
-			local ent = nil
-			pcall(function()
-				ent = ResolveItemEntityClient(guid) or item
-				wasMarked = ClientInventoryItemIsWares(ent) == true
-			end)
-			-- Action 50 is explicitly "Add to wares"; report it directly in
-			-- addition to the deferred state check so a client-only menu action
-			-- cannot leave the item on its owner.
-			if ent then
-				ReportClientWaresItem(ent, guid, Ext.Utils.MonotonicTime())
+			local item = ItemFromFlashHandle(e.Args[3])
+			if not item then
+				local menu = _G.ContextMenu or (_G.Client and _G.Client.UI and _G.Client.UI.ContextMenu)
+				local ok, current = pcall(function()
+					return menu and menu.GetCurrentEntity()
+				end)
+				if ok and current and current.MyGuid then
+					item = ResolveItemEntityClient(current.MyGuid)
+				end
 			end
-			pendingWares = { guid = guid, ent = item, wasMarked = wasMarked }
-			lastWaresScan = 0
-		end)
+			QueueWaresAction(item, true)
+		end
 	end)
-	if ok then
-		waresMenuHooked = true
-	end
+end
+
+if Ext.Events.SessionLoading then
+	Ext.Events.SessionLoading:Subscribe(function()
+		pendingWares, waresSendTimes, hoveredItems, shiftKeys = {}, {}, {}, {}
+	end)
 end
 
 Ext.Events.Tick:Subscribe(function()
-	TryHookWaresUI()
-	TryHookWaresMenu()
-	local now = Ext.Utils.MonotonicTime()
-	if pendingWares then
-		local pending = pendingWares
-		pendingWares = nil
-		local ent = ResolveItemEntityClient(pending.guid) or pending.ent
-		local marked = false
-		if ent then
-			marked = ClientInventoryItemIsWares(ent)
-			if not marked and not pending.wasMarked then
-				-- Some shift-mark paths only expose DontAddToHotbar briefly.
-				-- Do not use this fallback when the item was already marked, so
-				-- an unmark action cannot be mistaken for a new mark.
-				pcall(function()
-					marked = ent.DontAddToHotbar == true
-				end)
-			end
-		end
-		if marked and ent then
-			ReportClientWaresItem(ent, pending.guid, now)
-		end
-	end
-	if (now - lastWaresScan) < WARES_SCAN_INTERVAL then
+	if not next(pendingWares) then
 		return
 	end
-	lastWaresScan = now
-	pcall(ScanClientWares)
+	local now = Ext.Utils.MonotonicTime()
+	while waresSendTimes[1] and now - waresSendTimes[1] >= WARES_WINDOW_MS do
+		table.remove(waresSendTimes, 1)
+	end
+	for key, pending in pairs(pendingWares) do
+		if now >= pending.expires then
+			pendingWares[key] = nil
+		elseif #waresSendTimes < 8 then
+			local item = ResolveItemEntityClient(pending.guid)
+			if item and (pending.explicit or ClientInventoryItemIsWares(item)
+				or (not pending.wasExcludedFromHotbar and item.DontAddToHotbar == true))
+			then
+				pendingWares[key] = nil
+				local send = (Ext.Net and Ext.Net.PostMessageToServer) or Ext.PostMessageToServer
+				local ok = pcall(function()
+					send("AutoLoot_RequestWaresTransfer", Ext.Json.Stringify({ ItemGuid = pending.guid, NetID = item.NetID }))
+				end)
+				if ok then
+					waresSendTimes[#waresSendTimes + 1] = now
+				end
+			elseif now >= pending.confirmBy then
+				pendingWares[key] = nil
+			end
+		end
+	end
 end)

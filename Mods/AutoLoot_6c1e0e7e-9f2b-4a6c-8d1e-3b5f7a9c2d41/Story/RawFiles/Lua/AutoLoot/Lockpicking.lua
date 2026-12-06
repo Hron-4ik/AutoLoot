@@ -227,7 +227,7 @@ local function ConsumeLockpick(charGuid, lockpickItemGuid)
 end
 
 local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
-	cfg = cfg or GetPlayerConfig(charGuid)
+	cfg = cfg or AutoLoot.GetPlayerSettings(charGuid)
 	-- Locked containers are only opened automatically in Steal mode, unless
 	-- the player explicitly enabled UNLOCK_IN_NORMAL_MODE in the settings book.
 	if mode ~= MODE_STEAL and not (cfg and cfg.UNLOCK_IN_NORMAL_MODE == true) then

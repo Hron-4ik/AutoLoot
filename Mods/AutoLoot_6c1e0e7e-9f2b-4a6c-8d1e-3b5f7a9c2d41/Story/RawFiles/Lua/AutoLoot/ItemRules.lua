@@ -282,9 +282,11 @@ ItemRules.IsRawFoodIngredient = ItemRules.IsCraftingIngredient
 
 function ItemRules.IsKeyItem(itemGuid, cat, sIdLower, tmplLower)
     if tostring(cat or ""):lower() == "keys" then return true end
-    local text = tostring(sIdLower or ""):lower() .. " " .. tostring(tmplLower or ""):lower()
-    if text:find("_key", 1, true) or text:find("^key", 1, true)
-       or text:find("keyring", 1, true) then
+    local stats = tostring(sIdLower or ""):lower()
+    local template = tostring(tmplLower or ""):lower()
+    local text = stats .. " " .. template
+    if stats:sub(1, 3) == "key" or template:sub(1, 3) == "key"
+       or text:find("_key", 1, true) or text:find("keyring", 1, true) then
         return true
     end
     return false
@@ -480,11 +482,12 @@ ItemRules.ACCESSORY_STAT_FIELDS = {
 }
 
 -- Targeted "auto-wares after pickup" selection (CONFIG.AUTO_WARES_SELECTED_JUNK).
--- Only three narrow groups are included on purpose:
+-- Item categories used by the pickup-time wares policy:
 --   * tableware: plates, forks, bowls, dishes/platters, spoons incl. the
 --     "Light Golden Teaspoon" (ITEM_SpoonGold) (NOT cups/mugs/knives);
 --   * gems except ruby and diamond dust (both are crafting materials);
---   * basic arrows only (WPN_Arrow_A), never special/elemental arrowheads.
+--   * decorative paintings.
+-- The classifier also identifies basic ammunition so Loot can keep it out of wares.
 -- The helpers below are pure: callers pass already-lowercased StatsId/template
 -- names. Osi-specific protections (equipment, food, story items) stay in Loot.
 

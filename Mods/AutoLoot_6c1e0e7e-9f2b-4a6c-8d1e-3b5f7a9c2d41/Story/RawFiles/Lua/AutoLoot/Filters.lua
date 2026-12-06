@@ -358,7 +358,7 @@ local function MarkContainerKnown(cg)
 end
 
 local function RefreshShovelDatabases(force)
-	if not WorldReady then
+	if not AutoLoot.WorldReady then
 		return
 	end
 	if Ext.Osiris.IsCallable and not Ext.Osiris.IsCallable() then
@@ -895,64 +895,13 @@ local function IsPortableContainer(guid)
 	return true
 end
 
-local CachedOwnershipTriggers = nil
-local LastOwnershipTriggersFetch = 0
-
-local function GetOwnershipTriggers()
-	if not WorldReady or (Ext.Osiris.IsCallable and not Ext.Osiris.IsCallable()) then
-		return CachedOwnershipTriggers or {}
+local function IsPartyOwnedItem(guid)
+	local ok, owner = pcall(Osi.ItemGetOwner, guid)
+	if ok and IsPlayerOrPartyMember(owner, true) then
+		return true
 	end
-	local now = Ext.Utils.MonotonicTime()
-	if CachedOwnershipTriggers and (now - LastOwnershipTriggersFetch < 5000) then
-		return CachedOwnershipTriggers
-	end
-	CachedOwnershipTriggers = {}
-	LastOwnershipTriggersFetch = now
-	if IsOsirisDb(Osi.DB_OwnershipTrigger) then
-		local ok, rows = pcall(function()
-			return Osi.DB_OwnershipTrigger:Get(nil)
-		end)
-		if ok and type(rows) == "table" then
-			for _, r in ipairs(rows) do
-				if r and r[1] and r[1] ~= "" then
-					table.insert(CachedOwnershipTriggers, r[1])
-				end
-			end
-		end
-	end
-	if IsOsirisDb(Osi.DB_ItemOwnerShipTriggers) then
-		local ok, rows = pcall(function()
-			return Osi.DB_ItemOwnerShipTriggers:Get(nil, nil, nil)
-		end)
-		if ok and type(rows) == "table" then
-			for _, r in ipairs(rows) do
-				if r and r[2] and r[2] ~= "" then
-					table.insert(CachedOwnershipTriggers, r[2])
-				end
-			end
-		end
-	end
-	return CachedOwnershipTriggers
-end
-
-local function IsItemInOwnershipTrigger(guid)
-	if not guid or guid == "" then
-		return false
-	end
-	local triggers = GetOwnershipTriggers()
-	if not triggers or #triggers == 0 then
-		return false
-	end
-	for _, trig in ipairs(triggers) do
-		local inTrig = 0
-		pcall(function()
-			inTrig = Osi.ObjectIsInTrigger(guid, trig)
-		end)
-		if inTrig == 1 then
-			return true, trig
-		end
-	end
-	return false
+	local read, originalOwner = pcall(Osi.ItemGetOriginalOwner, guid)
+	return read and IsPlayerOrPartyMember(originalOwner, true)
 end
 
 local function IsItemForbiddenInNormalMode(guid, charGuid, sourceContainer)
@@ -971,7 +920,7 @@ local function IsItemForbiddenInNormalMode(guid, charGuid, sourceContainer)
 	end
 
 	charGuid = charGuid or GetAnyActivePlayerGuid()
-	local cfg = GetPlayerConfig(charGuid)
+	local cfg = AutoLoot.GetPlayerSettings(charGuid)
 	if cfg and cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL == true
 		and ((IsContainerLike and IsContainerLike(guid))
 			or (sourceContainer and IsContainerLike and IsContainerLike(sourceContainer)))
@@ -1520,7 +1469,7 @@ local function IsContainerLike(entityGuid)
 	end
 
 	-- Useful barrels are items to pick up, NEVER containers to search
-	local cfg = GetPlayerConfig()
+	local cfg = AutoLoot.GetPlayerSettings()
 	if
 		(cfg == nil or cfg.PICKUP_USEFUL_BARRELS ~= false)
 		and (IsUsefulBarrel(entityGuid) or (norm and IsUsefulBarrel(norm)))
@@ -4639,21 +4588,21 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 	if IsDroppedItem(guid) then
 		DebugLog(
 			"drop_" .. guid,
-			string.format("Item %s (%s) skipped: in dropped grace period", Short(guid), tostring(tmpl))
+			string.format("Item %s skipped: in dropped grace period", Short(guid))
 		)
 		return false
 	end
 	if norm and IsDroppedItem(norm) then
 		DebugLog(
 			"drop_" .. guid,
-			string.format("Item %s (%s) skipped: norm in dropped grace period", Short(guid), tostring(tmpl))
+			string.format("Item %s skipped: norm in dropped grace period", Short(guid))
 		)
 		return false
 	end
 	if IsUncollectable(guid) then
 		DebugLog(
 			"uncoll_" .. guid,
-			string.format("Item %s (%s) skipped: marked uncollectable", Short(guid), tostring(tmpl))
+			string.format("Item %s skipped: marked uncollectable", Short(guid))
 		)
 		return false
 	end
@@ -4676,7 +4625,7 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 		return false
 	end
 
-	cfg = cfg or GetPlayerConfig(charGuid)
+	cfg = cfg or AutoLoot.GetPlayerSettings(charGuid)
 
 	local _itEarly = SafeGetItemEntity(guid)
 	local _sIdEarly = _itEarly and _itEarly.StatsId
@@ -5029,8 +4978,7 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 	if not isFromContainer then
 		local isProtQuest, questReason = IsProtectedWorldQuestItem(guid, sIdL, tmplL, rtName)
 		if isProtQuest then
-			local isPartyItem = IsPlayerOrPartyMember(Osi.ItemGetOwner(guid))
-				or IsPlayerOrPartyMember(Osi.ItemGetOriginalOwner(guid))
+			local isPartyItem = IsPartyOwnedItem(guid)
 			local strictProtect = tmplL:find("pyramid", 1, true)
 				or sIdL:find("pyramid", 1, true)
 				or tmplL:find("ritual", 1, true)
@@ -5071,8 +5019,7 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 
 		local isKey = sIdL:find("key", 1, true) or tmplL:find("key", 1, true) or tmplL:find("lockpick", 1, true)
 		local isBook = isBookOrScroll
-		local isPartyItem = IsPlayerOrPartyMember(Osi.ItemGetOwner(guid))
-			or IsPlayerOrPartyMember(Osi.ItemGetOriginalOwner(guid))
+		local isPartyItem = IsPartyOwnedItem(guid)
 		if not isEquipment then
 			isEquipment = sIdL:find("wpn_", 1, true)
 				or tmplL:find("wpn_", 1, true)
@@ -5151,8 +5098,6 @@ _G.IsDirtMound = IsDirtMound
 _G.IsBuriedOrDirtMound = IsBuriedOrDirtMound
 _G.IsProtectedContainer = IsProtectedContainer
 _G.IsPortableContainer = IsPortableContainer
-_G.GetOwnershipTriggers = GetOwnershipTriggers
-_G.IsItemInOwnershipTrigger = IsItemInOwnershipTrigger
 _G.IsItemForbiddenInNormalMode = IsItemForbiddenInNormalMode
 _G.IsBedrollItem = IsBedrollItem
 _G.IsCookingPotItem = IsCookingPotItem
@@ -5184,8 +5129,6 @@ AutoLoot.IsDirtMound = IsDirtMound
 AutoLoot.IsBuriedOrDirtMound = IsBuriedOrDirtMound
 AutoLoot.IsProtectedContainer = IsProtectedContainer
 AutoLoot.IsPortableContainer = IsPortableContainer
-AutoLoot.GetOwnershipTriggers = GetOwnershipTriggers
-AutoLoot.IsItemInOwnershipTrigger = IsItemInOwnershipTrigger
 AutoLoot.IsItemForbiddenInNormalMode = IsItemForbiddenInNormalMode
 AutoLoot.IsBedrollItem = IsBedrollItem
 AutoLoot.IsCookingPotItem = IsCookingPotItem
