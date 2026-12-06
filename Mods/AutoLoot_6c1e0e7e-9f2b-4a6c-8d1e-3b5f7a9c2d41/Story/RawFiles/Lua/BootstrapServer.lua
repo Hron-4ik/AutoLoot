@@ -2365,10 +2365,20 @@ Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
 			Log("Merchant dialog ended while trade was active -> keeping merchant active")
 			return
 		end
-		Log("Merchant dialog ended -> dismissing junk merchant")
-		if AutoLoot.DismissJunkMerchant then
-			AutoLoot.DismissJunkMerchant()
-		end
+		-- StartTrade closes the dialog, and the order of DialogEnded versus
+		-- ObjectFlagSet(AutoLoot_Merchant_Trade) is not guaranteed. Give the
+		-- trade-state flag a short grace period before dismissing.
+		Log("Merchant dialog ended -> checking trade state")
+		ScheduleCheck(300, function()
+			if AutoLoot.MerchantTrade then
+				Log("Merchant dialog ended after trade started -> keeping merchant active")
+				return
+			end
+			Log("Merchant dialog ended -> dismissing junk merchant")
+			if AutoLoot.DismissJunkMerchant then
+				AutoLoot.DismissJunkMerchant()
+			end
+		end)
 	elseif dlg == SETTINGS_DIALOG then
 		Log("Settings dialog ended for " .. Short(AutoLoot.CurrentSettingsSpeaker))
 		AutoLoot.SaveSettingsToFile()
