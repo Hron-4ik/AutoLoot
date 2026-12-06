@@ -349,16 +349,13 @@ local function GetBestTreasurer(charGuid, itemGuid, amount)
 	-- An overloaded trader must not win on Barter alone: score only members who
 	-- can actually take the item. The guard still reroutes if nobody can.
 	local function blocked(g)
-		if AutoLoot.CapacityBlocksForRouting and AutoLoot.CapacityBlocksForRouting(g) then
-			return true
-		end
+		-- When the caller supplies the actual item, that item is authoritative.
+		-- Do not consult the global RoutingItem here: it can still point at a
+		-- different pickup and would hide a perfectly valid treasurer.
 		if itemGuid and AutoLoot.CanCharacterCarryItem then
-			local fits = AutoLoot.CanCharacterCarryItem(g, itemGuid, amount)
-			if fits == false then
-				return true
-			end
+			return AutoLoot.CanCharacterCarryItem(g, itemGuid, amount) == false
 		end
-		return false
+		return AutoLoot.CapacityBlocksForRouting and AutoLoot.CapacityBlocksForRouting(g) or false
 	end
 	if eligible(leader) and not blocked(leader) then
 		bestChar = leader
@@ -7294,25 +7291,9 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 			amount = 1
 		end
 
-		-- Old builds could leave a paid stack behind after an interrupted removal.
-		local ledger = AutoLoot.GetSaveState().CreditedGold
-		local key = norm or itemGuid
-		local collected
-		if ledger and ledger[key] then
-			amount = ledger[key]
-			pcall(Osi.ItemRemove, itemGuid)
-			local checked, gone = pcall(function()
-				return Osi.ObjectExists(itemGuid) == 0 or Osi.ItemIsDestroyed(itemGuid) == 1
-			end)
-			if checked and gone then
-				ledger[key] = nil
-				collected = true
-			end
-		else
-			-- Move the original stack. Never mint a second stack when the
-			-- inventory or balance cannot yet confirm what happened.
-			collected = SafeTransferItem(itemGuid, treasurer, amount)
-		end
+		-- Move the original stack. Never mint a second stack when the
+		-- inventory or balance cannot yet confirm what happened.
+		local collected = SafeTransferItem(itemGuid, treasurer, amount)
 
 		if collected then
 			MarkItemPickedUp(itemGuid)

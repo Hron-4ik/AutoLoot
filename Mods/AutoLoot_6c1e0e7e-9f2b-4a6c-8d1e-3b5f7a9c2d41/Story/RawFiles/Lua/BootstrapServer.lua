@@ -2080,8 +2080,12 @@ end
 AutoLoot.AdoptPendingLegacyLanguage = AdoptPendingLegacyLanguage
 
 Ext.Osiris.RegisterListener("DialogStarted", 2, "after", function(dlg, instance)
-	if dlg == SETTINGS_DIALOG then
+	if dlg == "AutoLoot_MerchantDialog" then
+		AutoLoot.MerchantDialogActive = true
+		AutoLoot.MerchantDialogInstance = instance
+	elseif dlg == SETTINGS_DIALOG then
 		AutoLoot.CurrentSettingsDialogInstance = instance
+		AutoLoot.SettingsDialogOpenedAt = Ext.Utils.MonotonicTime()
 		if AutoLoot.CurrentSettingsSpeaker and SyncOsirisFlagsForPlayer then
 			pcall(function()
 				SyncOsirisFlagsForPlayer(AutoLoot.CurrentSettingsSpeaker)
@@ -2099,8 +2103,12 @@ Ext.Osiris.RegisterListener("DialogStarted", 2, "after", function(dlg, instance)
 end)
 
 Ext.Osiris.RegisterListener("AutomatedDialogStarted", 2, "after", function(dlg, instance)
-	if dlg == SETTINGS_DIALOG then
+	if dlg == "AutoLoot_MerchantDialog" then
+		AutoLoot.MerchantDialogActive = true
+		AutoLoot.MerchantDialogInstance = instance
+	elseif dlg == SETTINGS_DIALOG then
 		AutoLoot.CurrentSettingsDialogInstance = instance
+		AutoLoot.SettingsDialogOpenedAt = Ext.Utils.MonotonicTime()
 		if AutoLoot.CurrentSettingsSpeaker and SyncOsirisFlagsForPlayer then
 			pcall(function()
 				SyncOsirisFlagsForPlayer(AutoLoot.CurrentSettingsSpeaker)
@@ -2111,7 +2119,44 @@ end)
 
 AutoLoot.InFlagSync = false
 
+local function BeginMerchantTrade(char, instance)
+	if not char or not AutoLoot.MerchantIsSummoned or not AutoLoot.MerchantDialogActive then
+		return
+	end
+	local isPlayer = false
+	pcall(function()
+		isPlayer = (Osi.CharacterIsPlayer(char) == 1)
+	end)
+	if not isPlayer then
+		return
+	end
+	local merchant = AutoLoot.FindMerchantGuid and AutoLoot.FindMerchantGuid()
+	if not merchant or merchant == "" then
+		return
+	end
+	if not AutoLoot.MerchantTrade then
+		if AutoLoot.RestockMerchantGold then
+			pcall(AutoLoot.RestockMerchantGold, merchant)
+		end
+		AutoLoot.MerchantTrade = {
+			player = NormalizeGuid(char) or char,
+			merchant = NormalizeGuid(merchant) or merchant,
+			dialog = instance,
+		}
+		Log(string.format("Merchant trade started for %s (native StartTrade)", Short(char)))
+	end
+end
+
 Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, instance)
+	-- Native StartTrade is the first flag in the merchant answer. Record the
+	-- trade state here too, because the dialog may close before the custom
+	-- AutoLoot_Merchant_Trade flag is processed.
+	if flag == "StartTrade" then
+		if AutoLoot.MerchantIsSummoned and AutoLoot.MerchantDialogActive then
+			BeginMerchantTrade(char, instance)
+		end
+		return
+	end
 	if not flag or string.sub(flag, 1, 9) ~= "AutoLoot_" then
 		return
 	end
@@ -2324,27 +2369,7 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 			Osi.ObjectClearFlag(char, "AutoLoot_Merchant_Trade")
 		end)
 		AutoLoot.InFlagSync = false
-		local merchant = AutoLoot.FindMerchantGuid and AutoLoot.FindMerchantGuid()
-		if
-			merchant
-			and AutoLoot.MerchantIsSummoned
-			and not AutoLoot.MerchantTrade
-			and Osi.CharacterIsPlayer(char) == 1
-		then
-			if AutoLoot.RestockMerchantGold then
-				AutoLoot.RestockMerchantGold(merchant)
-			end
-			-- The dialog's native StartTrade flag opens the trade window.
-			-- This custom flag only records that state so DialogEnded does not
-			-- dismiss the merchant while the trade UI is still open. Do not
-			-- call ActivateTrade here as well, or the trade opens twice.
-			AutoLoot.MerchantTrade = {
-				player = NormalizeGuid(char) or char,
-				merchant = NormalizeGuid(merchant) or merchant,
-				dialog = instance,
-			}
-			Log(string.format("Merchant trade started for %s (native StartTrade)", Short(char)))
-		end
+		BeginMerchantTrade(char, instance)
 		return
 	end
 
@@ -2360,6 +2385,10 @@ end)
 
 Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
 	if dlg == "AutoLoot_MerchantDialog" then
+		if not instance or not AutoLoot.MerchantDialogInstance or AutoLoot.MerchantDialogInstance == instance then
+			AutoLoot.MerchantDialogActive = false
+			AutoLoot.MerchantDialogInstance = nil
+		end
 		local trade = AutoLoot.MerchantTrade
 		if trade and (not trade.dialog or trade.dialog == 0 or trade.dialog == instance) then
 			Log("Merchant dialog ended while trade was active -> keeping merchant active")
@@ -2370,6 +2399,10 @@ Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
 		-- trade-state flag a short grace period before dismissing.
 		Log("Merchant dialog ended -> checking trade state")
 		ScheduleCheck(300, function()
+			if AutoLoot.MerchantDialogActive then
+				Log("Merchant dialog reopened before dismissal -> keeping merchant active")
+				return
+			end
 			if AutoLoot.MerchantTrade then
 				Log("Merchant dialog ended after trade started -> keeping merchant active")
 				return
@@ -3450,9 +3483,22 @@ local function OnBookUsed(char, tmpl, itemGuid)
 	end
 
 	Log(">>> AutoLoot book USED by " .. Short(char))
-	-- The story goal AutoLoot_01_Book owns dialog opening through
-	-- CharacterMoveToAndTalk. Starting a second Proc_StartDialog here raced it
-	-- and could produce two settings instances.
+	-- The story goal AutoLoot_01_Book normally opens the dialog through
+	-- CharacterMoveToAndTalk. Keep a guarded fallback for the case where the
+	-- goal is inactive (GM mode, mod conflict, or a missed story event).
+	AutoLoot.SettingsDialogOpenedAt = nil
+	ScheduleCheck(600, function()
+		if AutoLoot.CurrentSettingsDialogInstance then
+			return
+		end
+		if AutoLoot.SettingsDialogOpenedAt then
+			return
+		end
+		Log(">>> Settings dialog did not open; using guarded fallback")
+		pcall(function()
+			Osi.Proc_StartDialog(0, SETTINGS_DIALOG, char, char)
+		end)
+	end)
 end
 
 Ext.Osiris.RegisterListener("CharacterUsedItemTemplate", 3, "before", function(char, template, item)

@@ -18,6 +18,14 @@
 - Preserve saved `default` settings and snap JSON radii to the dialog values.
 - Removed stale `ManualPlayerItems` / `AddGoldToCharacter` code and replaced
   fragile `_G` forward references with proper forward declarations.
+- Follow-up review fixes: party-recipient filtering no longer uses
+  `CharacterIsInPartyWith` (avoids the documented four-member collapse), merchant
+  dialog/trade state is tracked across `StartTrade`/`DialogEnded`/`TradeEnds`,
+  a guarded settings-book fallback was restored, stale registered merchants and
+  same-level crime entries are cleaned up, wares treasurer selection ignores a
+  stale global `RoutingItem`, merchant slot equips verify the actual item, the
+  dead `CreditedGold` ledger path was removed, and pickpocket feedback follows
+  the player's language.
 
 ## 9.90 — localization update (unreleased)
 

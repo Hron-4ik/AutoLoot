@@ -499,6 +499,7 @@ end
 local PLAYER_CACHE_TTL_MS = 500
 
 local IsPlayerOrPartyMember
+local IsLivingCurrentPartyMember
 
 local function IsCharacterDeadSafe(g)
 	if not g or g == "" then
@@ -665,7 +666,7 @@ local function GetAnyActivePlayerGuid()
 			and g ~= ""
 			and tostring(g):lower() ~= "s_player"
 			and not IsCharacterDeadSafe(g)
-			and (not filterCurrent or IsPlayerOrPartyMember(g, true))
+			and (not filterCurrent or IsLivingCurrentPartyMember(g))
 		then
 			local m = AutoLoot.State[g]
 			if m and m ~= MODE_OFF then
@@ -679,7 +680,7 @@ local function GetAnyActivePlayerGuid()
 			and m ~= MODE_OFF
 			and tostring(g):lower() ~= "s_player"
 			and not IsCharacterDeadSafe(g)
-			and (not filterCurrent or IsPlayerOrPartyMember(g, true))
+			and (not filterCurrent or IsLivingCurrentPartyMember(g))
 		then
 			return g
 		end
@@ -690,7 +691,7 @@ local function GetAnyActivePlayerGuid()
 			and g ~= ""
 			and tostring(g):lower() ~= "s_player"
 			and not IsCharacterDeadSafe(g)
-			and (not filterCurrent or IsPlayerOrPartyMember(g, true))
+			and (not filterCurrent or IsLivingCurrentPartyMember(g))
 		then
 			return g
 		end
@@ -711,7 +712,7 @@ local function GetPartyLeaderGuid()
 			and p ~= ""
 			and tostring(p):lower() ~= "s_player"
 			and not IsCharacterDeadSafe(p)
-			and (not filterCurrent or IsPlayerOrPartyMember(p, true))
+			and (not filterCurrent or IsLivingCurrentPartyMember(p))
 		then
 			return p
 		end
@@ -830,6 +831,11 @@ end
 -- A recipient must be both currently in the party and alive. CachedPlayers is
 -- refreshed from the party DBs but can briefly retain a dismissed companion,
 -- and it intentionally includes dead members so their state is not lost.
+--
+-- Deliberately do not use CharacterIsInPartyWith() here: Loot.lua documents
+-- that it can return 0 for a valid companion and collapse a four-member party.
+-- CharacterIsPartyMember/CharacterIsPlayer are the authoritative membership
+-- queries; host is accepted explicitly.
 local function IsLivingCurrentPartyMember(g)
 	if not g or g == "" or IsNullGuid(g) then
 		return false
@@ -837,7 +843,35 @@ local function IsLivingCurrentPartyMember(g)
 	if IsCharacterDeadSafe(g) then
 		return false
 	end
-	return IsPlayerOrPartyMember(g, true)
+	local norm = NormalizeGuid(g) or g
+	local host = nil
+	pcall(function()
+		host = Osi.CharacterGetHostCharacter()
+	end)
+	if not IsNullGuid(host) and NormalizeGuid(host) == norm then
+		return true
+	end
+	local function isPlayerOrMember(x)
+		local v = 0
+		pcall(function()
+			v = Osi.CharacterIsPlayer(x)
+		end)
+		if v == 1 then
+			return true
+		end
+		v = 0
+		pcall(function()
+			v = Osi.CharacterIsPartyMember(x)
+		end)
+		return v == 1
+	end
+	if isPlayerOrMember(g) then
+		return true
+	end
+	if norm ~= g and isPlayerOrMember(norm) then
+		return true
+	end
+	return false
 end
 AutoLoot.IsLivingCurrentPartyMember = IsLivingCurrentPartyMember
 _G.IsLivingCurrentPartyMember = IsLivingCurrentPartyMember
@@ -1420,26 +1454,55 @@ local function SetTheftCrimesEnabled(g, enabled)
 	return complete
 end
 
+local function GetCurrentLevelKey()
+	local key = nil
+	pcall(function()
+		local level = Ext.Entity.GetCurrentLevel and Ext.Entity.GetCurrentLevel()
+		if level then
+			if type(level) == "string" or type(level) == "number" then
+				key = tostring(level)
+			else
+				key = level.MyGuid or level.Guid
+			end
+		end
+	end)
+	if not key or key == "" then
+		return nil
+	end
+	return tostring(key)
+end
+
 local function CrimeSuppress(g)
 	local state = AutoLoot.GetSaveState()
 	local affected = state.AffectedNpcs or {}
 	state.AffectedNpcs = affected
+	local levelKey = GetCurrentLevelKey()
 	local function Suppress(guid)
 		local key = NormalizeGuid(guid) or guid
 		if affected[key] == true then
 			-- Older saves recorded the NPC without recording which reactions changed.
+			local legacy = { __level = levelKey }
+			for _, crime in ipairs(THEFT_CRIMES) do
+				legacy[crime] = true
+			end
+			affected[key] = legacy
 			return
 		end
 		local changed = affected[key] or {}
+		local hasCrime = false
 		for _, crime in ipairs(THEFT_CRIMES) do
-			if not changed[crime] then
+			if changed[crime] then
+				hasCrime = true
+			else
 				local ok, enabled = pcall(Osi.CharacterIsCrimeEnabled, guid, crime)
 				if ok and (enabled == true or enabled == 1) and SetTheftCrimeEnabled(guid, crime, false) then
 					changed[crime] = true
+					hasCrime = true
 				end
 			end
 		end
-		if next(changed) then
+		if hasCrime then
+			changed.__level = levelKey
 			affected[key] = changed
 		end
 	end
@@ -1473,25 +1536,44 @@ local function CrimeRestoreAll(retries)
 		return
 	end
 	local failed = false
+	local currentLevel = GetCurrentLevelKey()
 	for g in pairs(affected) do
-		local ok, exists = pcall(Osi.ObjectExists, g)
-		if ok and exists == 1 then
-			local changed = affected[g]
-			if changed == true then
-				changed = {}
-				for _, crime in ipairs(THEFT_CRIMES) do
-					changed[crime] = true
-				end
-				affected[g] = changed
+		local changed = affected[g]
+		if changed == true then
+			changed = {}
+			for _, crime in ipairs(THEFT_CRIMES) do
+				changed[crime] = true
 			end
-			for crime in pairs(changed) do
-				if SetTheftCrimeEnabled(g, crime, true) then
-					changed[crime] = nil
-				else
-					failed = true
+			changed.__level = currentLevel
+			affected[g] = changed
+		end
+		if type(changed) ~= "table" then
+			affected[g] = nil
+		else
+			local ok, exists = pcall(Osi.ObjectExists, g)
+			if ok and exists == 1 then
+				for crime in pairs(changed) do
+					if string.sub(tostring(crime), 1, 2) ~= "__" then
+						if SetTheftCrimeEnabled(g, crime, true) then
+							changed[crime] = nil
+						else
+							failed = true
+						end
+					end
 				end
-			end
-			if not next(changed) then
+				local hasCrimeLeft = false
+				for crime in pairs(changed) do
+					if string.sub(tostring(crime), 1, 2) ~= "__" then
+						hasCrimeLeft = true
+						break
+					end
+				end
+				if not hasCrimeLeft then
+					affected[g] = nil
+				end
+			elseif changed.__level and currentLevel and changed.__level == currentLevel then
+				-- Same active level, but the NPC no longer exists: the entry is
+				-- stale and can never be restored by returning to this region.
 				affected[g] = nil
 			end
 		end

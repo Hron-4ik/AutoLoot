@@ -23,6 +23,7 @@ local LEATHER_GLOVES_RAW = "9d919a7d-f09b-469e-8783-574f77204dc9"
 local MERCHANT_TAG = "AUTOLOOT_JUNK_MERCHANT"
 local MERCHANT_DIALOG = "AutoLoot_MerchantDialog"
 local merchantRevision = 0
+AutoLoot.MerchantDialogActive = false
 local MERCHANT_NAMES = {
 	Chinese = "骷髅商人",
 	Chinesetraditional = "骷髏商人",
@@ -269,6 +270,43 @@ local function IsJunkMerchant(guid)
 	return false
 end
 
+local function TryRemoveCharacter(g)
+	for _, name in ipairs({ "CharacterRemove", "RemoveCharacter", "DestroyCharacter" }) do
+		local fn = Osi and Osi[name]
+		if type(fn) == "function" then
+			local ok, result = pcall(fn, g)
+			if ok and result ~= false then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function CleanupStaleRegisteredMerchants()
+	if AutoLoot.WorldReady ~= true then
+		return
+	end
+	pcall(function()
+		if not (Osi.DB_AutoLoot_JunkMerchant and Osi.DB_AutoLoot_JunkMerchant.Get) then
+			return
+		end
+		local rows = Osi.DB_AutoLoot_JunkMerchant:Get(nil)
+		for _, row in ipairs(rows or {}) do
+			local g = row and row[1]
+			if g and g ~= "" and not IsValidActiveCharacter(g) then
+				if TryRemoveCharacter(g) then
+					-- Remove the stale registry row when the engine exposes a DB
+					-- delete method; harmless no-op on older extenders.
+					pcall(function()
+						Osi.DB_AutoLoot_JunkMerchant:Delete(g)
+					end)
+				end
+			end
+		end
+	end)
+end
+
 local function FindMerchantGuid()
 	if AutoLoot.JunkMerchantGuid and AutoLoot.JunkMerchantGuid ~= "" then
 		if IsJunkMerchant(AutoLoot.JunkMerchantGuid) and IsValidActiveCharacter(AutoLoot.JunkMerchantGuid) then
@@ -276,6 +314,7 @@ local function FindMerchantGuid()
 		end
 		AutoLoot.JunkMerchantGuid = nil
 	end
+	CleanupStaleRegisteredMerchants()
 
 	-- The DB survives region changes and save reloads, unlike the transient
 	-- entity cache. Prefer a registered merchant that is active now; inactive
@@ -432,8 +471,19 @@ local function EnsureMerchantSlot(m, slotName, fullTemplate, rawGuid, fallbackFu
 			pcall(function()
 				equipped = Osi.CharacterGetEquippedItem(m, slotName)
 			end)
-			if not equipped or equipped == "" then
-				Log(string.format("Merchant %s failed to equip %s in slot %s", Short(m), fTmpl, slotName))
+			local function normGuid(x)
+				return (NormalizeGuid and NormalizeGuid(x)) or tostring(x or ""):lower()
+			end
+			if not equipped or equipped == "" or normGuid(equipped) ~= normGuid(itm) then
+				Log(
+					string.format(
+						"Merchant %s failed to equip %s in slot %s (slot has %s)",
+						Short(m),
+						fTmpl,
+						slotName,
+						Short(equipped)
+					)
+				)
 				return nil
 			end
 			local ch = SafeGetCharacterEntity(m)
@@ -762,6 +812,8 @@ local function DismissJunkMerchant()
 	merchantRevision = merchantRevision + 1
 	local revision = merchantRevision
 	AutoLoot.MerchantIsSummoned = false
+	AutoLoot.MerchantDialogActive = false
+	AutoLoot.MerchantDialogInstance = nil
 	AutoLoot.MerchantTrade = nil
 
 	local m = FindMerchantGuid()
@@ -810,11 +862,19 @@ Ext.Osiris.RegisterListener("TradeEnds", 2, "after", function(player, trader)
 		isM = true
 	end
 	if isM then
+		-- The GUID form or dialog instance may differ from the recorded state;
+		-- any ended trade involving the junk merchant means that state is stale.
+		AutoLoot.MerchantTrade = nil
 		local now = Ext.Utils.MonotonicTime()
 		if (now - lastTradeEndTime) > 1000 then
 			lastTradeEndTime = now
 			Log("Junk merchant trade window closed")
 			ScheduleCheck(500, function()
+				if AutoLoot.MerchantDialogActive then
+					-- A new merchant dialog was opened; let its own end event
+					-- decide whether to dismiss.
+					return
+				end
 				if AutoLoot.MerchantIsSummoned and not AutoLoot.MerchantTrade then
 					DismissJunkMerchant()
 				end
@@ -843,8 +903,11 @@ local CANNOT_PICKPOCKET_TEXTS = {
 	Thai = "ขโมยไม่ได้!",
 }
 
-local function GetCannotPickpocketText()
-	local lang = _G.ActiveLanguage or (AutoLoot and AutoLoot.ActiveLanguage) or "English"
+local function GetCannotPickpocketText(charGuid)
+	local lang = (AutoLoot and AutoLoot.LanguageForCharacter and AutoLoot.LanguageForCharacter(charGuid))
+		or _G.ActiveLanguage
+		or (AutoLoot and AutoLoot.ActiveLanguage)
+		or "English"
 	return CANNOT_PICKPOCKET_TEXTS[lang] or "Cannot pickpocket!"
 end
 
@@ -860,7 +923,7 @@ local function BlockPickpocketAttempt(player, target, context)
 	pcall(function()
 		Osi.DB_PickpocketingBlocked(1)
 		Osi.Proc_StartDialog(1, "GEB_AD_CannotPickpocket", player)
-		Osi.CharacterStatusText(target, GetCannotPickpocketText())
+		Osi.CharacterStatusText(target, GetCannotPickpocketText(player))
 		Osi.PlaySound(target, "UI_Game_Inventory_Error")
 	end)
 	pickpocketBlockBusy = false
@@ -900,7 +963,7 @@ Ext.Osiris.RegisterListener("CharacterPickpocketSuccess", 4, "before", function(
 		amount = math.max(1, tonumber(amount) or 1)
 		pcall(function()
 			Osi.ItemToInventory(item, victim, amount, 0, 0)
-			Osi.CharacterStatusText(victim, GetCannotPickpocketText())
+			Osi.CharacterStatusText(victim, GetCannotPickpocketText(thief))
 			Osi.PlaySound(victim, "UI_Game_Inventory_Error")
 		end)
 		Log(
@@ -1019,6 +1082,9 @@ local function CleanupOrphanedMerchant()
 			if cg and IsJunkMerchant(cg) then
 				AutoLoot.JunkMerchantGuid = cg
 				AutoLoot.MerchantIsSummoned = false
+				AutoLoot.MerchantDialogActive = false
+				AutoLoot.MerchantDialogInstance = nil
+				AutoLoot.MerchantTrade = nil
 				pcall(function()
 					Osi.SetVisible(cg, 0)
 					Osi.CharacterSetCanTrade(cg, 0)
