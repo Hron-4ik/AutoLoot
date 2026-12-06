@@ -74,7 +74,7 @@ clobbering other mods.
 | `Loot.lua` | Collection, container/corpse extraction, routing, wares, gold, bags, sorting, garden harvest. |
 | `Routing.lua` | Pure routing decision table; no Osi calls. |
 | `Scanner.lua` | Area scan, batching, dropped-item tracking, aura mode, player setup, sync. |
-| `Merchant.lua` | Persistent skeleton junk merchant (fixed 20,000 gold stock), summon/dismiss, restock, cleanup. |
+| `Merchant.lua` | Persistent skeleton junk merchant (fixed 20,000 gold stock), summon/dismiss, restock, cleanup. One active merchant per level; off-level rows are retained so each level's saved inventory is not destroyed. |
 
 `BootstrapServer.lua` wires Osiris events, net handlers, console commands, settings
 flags, tick loops, and startup/shutdown behavior.
@@ -305,8 +305,16 @@ false. If you add a setting, keep three places in sync:
   reports `CanBePickedUp=false`; an emptied world pot that the engine refuses to
   move is converted to the same template in the recipient inventory and removed from
   the world; story and owned-property protections still apply; the bucket-helmet is
-  handled as ordinary equipment;
+  handled as ordinary equipment. Known roots in `PORTABLE_PICKUP_KNOWN_ROOTS`
+  (including flower pots and vases) are an explicit allow-list and bypass the
+  generic `PORTABLE_PICKUP_WHITELIST`, which only limits name-only furniture;
+
 - `SEARCH_CONTAINERS` — search world containers.
+
+Bag sorting and the legacy undead-food sweep are per-character settings. A normal
+sort only scans members with `SMART_BAG_SORTING` enabled, and the food sweep checks
+`LEGACY_FOOD_SWEEP` on both the current owner and the destination. An explicit
+`AutoLoot_SortNow`/`autoloot_sort` is a manual party-wide operation.
 
 ---
 

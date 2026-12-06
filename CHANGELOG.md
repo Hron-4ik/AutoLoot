@@ -57,6 +57,15 @@
   estimated conservatively; legacy food sweep honors `SMART_PARTY_DISTRIBUTION`;
   encumbrance cleanup works in Vanilla Standard; hidden-item cleanup remains
   opt-in but its dry-run preview works while disabled.
+- Fourth review fixes: portable pickup lets known roots (flower pots, vases and
+  quest reward containers) bypass the generic keyword whitelist; all-unknown
+  inventory weight is estimated at 10 kg per item instead of deferring every
+  transfer; bag sorting and the legacy food sweep honor each affected character's
+  setting; dead/dismissed picker fallbacks are rejected; wares marking returns
+  the actual transfer result and the client mirrors/clears the wares tag; gold
+  stacks use `ItemGetAmount`, not `ItemGetGoldValue`; single-player network
+  fallback fails closed on an empty player cache. Merchant persistence remains
+  one active merchant per level so off-level inventories are never destroyed.
 
 ## 9.90 — localization update (unreleased)
 

@@ -577,6 +577,12 @@ local function MarkItemAsWaresClient(ent)
 			ent.Flags["DontAddToBottomBar"] = true
 		end
 	end)
+	pcall(function()
+		local guid = ent.MyGuid
+		if guid and guid ~= "" and Osi and Osi.SetTag then
+			Osi.SetTag(guid, "PIP_ITEMTAGGING_WARES")
+		end
+	end)
 	return ok
 end
 
@@ -613,6 +619,12 @@ local function HandleClientSetWares(payload)
 			pcall(function()
 				if item.Flags then
 					item.Flags["DontAddToBottomBar"] = false
+				end
+			end)
+			pcall(function()
+				local guid = item.MyGuid
+				if guid and guid ~= "" and Osi and Osi.ClearTag then
+					Osi.ClearTag(guid, "PIP_ITEMTAGGING_WARES")
 				end
 			end)
 		end

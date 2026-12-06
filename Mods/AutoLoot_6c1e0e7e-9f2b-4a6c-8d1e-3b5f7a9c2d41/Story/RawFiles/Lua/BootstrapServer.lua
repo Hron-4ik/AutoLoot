@@ -1613,12 +1613,12 @@ local function IsSinglePlayerSession()
 			detected = true
 		end
 	end)
-	-- Older Script Extender builds expose neither API.  In that case a party
-	-- with at most one cached player is the best available single-player hint;
-	-- two or more cached characters are treated as multiplayer and fail closed.
+	-- Older Script Extender builds expose neither API. Only a single cached
+	-- player is a usable single-player hint; an empty/stale cache must fail
+	-- closed rather than authorizing an anonymous request as host.
 	if not detected then
 		local players = AutoLoot.CachedPlayers or (GetCachedPlayers and GetCachedPlayers()) or {}
-		single = (#players <= 1)
+		single = (#players == 1)
 	end
 	return single
 end
@@ -1777,9 +1777,7 @@ local function RegisterAuthNetListener(channel, handler)
 				Log("[AutoLoot][NET] " .. channel .. " error: " .. tostring(err))
 			end
 		end)
-		return
-	end
-	if Ext.RegisterNetListener then
+	elseif Ext.RegisterNetListener then
 		-- Script Extender passes the sender user id as the third argument;
 		-- discarding it would make every fallback request anonymous.
 		Ext.RegisterNetListener(channel, function(_, payload, userId)
@@ -2762,20 +2760,18 @@ local function HandleToggleWares(payloadStr, userId)
 				local authorized, owner = IsAuthorizedItemForContext(guid, ctx)
 				if authorized then
 					if mark then
-						local marked = false
 						if AutoLoot.IsItemMarkedAsWares and AutoLoot.IsItemMarkedAsWares(guid) then
-							marked = true
-						else
-							local markFn = AutoLoot.MarkItemAsWares or _G.MarkItemAsWares
-							if markFn then
-								local okMark, result = pcall(markFn, guid, owner, it, nil, true)
-								marked = okMark and result == true
-							end
-						end
-						if marked then
+							-- Already marked: retry the transfer without re-marking.
 							local fn = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
 							if fn then
 								pcall(fn, guid, nil, true)
+							end
+						else
+							local markFn = AutoLoot.MarkItemAsWares or _G.MarkItemAsWares
+							if markFn then
+								-- MarkItemAsWares transfers internally; do not call
+								-- the transfer a second time here.
+								pcall(markFn, guid, owner, it, nil, true)
 							end
 						end
 					else
@@ -2867,8 +2863,10 @@ local function HandleWaresTransferRequest(payloadStr, userId)
 	else
 		local markFn = AutoLoot.MarkItemAsWares or _G.MarkItemAsWares
 		if markFn then
-			local okMark, result = pcall(markFn, guid, owner, itemEntity, nil, true)
-			moved = okMark and result == true
+			-- Second return value is the actual transfer result; the first only
+			-- says the item was marked, which is not the same as moved.
+			local okMark, result, transferResult = pcall(markFn, guid, owner, itemEntity, nil, true)
+			moved = okMark and result == true and transferResult == true
 		end
 	end
 

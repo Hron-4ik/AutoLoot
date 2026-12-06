@@ -91,6 +91,16 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   legacy food sweep honors `SMART_PARTY_DISTRIBUTION`; encumbrance cleanup works
   at Vanilla Standard. Hidden-item cleanup remains opt-in (`false` by default).
   Static validation and 185/185 PAK comparison; in-game retest still required.
+- **Fourth-review fixes (same 9.90):** known portable roots (flower pots, vases,
+  quest reward containers) bypass the generic keyword whitelist; all-unknown
+  inventory weight is estimated instead of blocking transfers; bag sorting and
+  the legacy food sweep honor each affected character's setting; dead/dismissed
+  picker fallbacks are rejected; wares marking returns the actual transfer result,
+  suppresses its own tag event and mirrors/clears the tag on the client; gold uses
+  `ItemGetAmount`, not `ItemGetGoldValue`; the single-player network fallback fails
+  closed on an empty cache. Merchant persistence is one active merchant per level
+  so off-level inventories are never destroyed. Static validation only; in-game
+  retest still required.
 - Settings book verified in game in Thai and Turkish (runtime-table path) and in
   Russian (plain `.loca` path, the one the other 17 languages use).
 - Native review of the 17 machine-produced languages is deliberately skipped; fix

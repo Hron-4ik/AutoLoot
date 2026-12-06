@@ -892,7 +892,11 @@ local function IsPortableContainer(guid)
 	if not dynamicFtj and MatchesKeywordSet(guid, CONFIG.PORTABLE_PICKUP_BLACKLIST) then
 		return false
 	end
-	if #CONFIG.PORTABLE_PICKUP_WHITELIST > 0 then
+	-- Known roots (including flower pots and vases) are already an explicit
+	-- allow-list: the keyword whitelist must not veto them. Placed flower pots
+	-- report CanBePickedUp=false and their template name is not in the generic
+	-- crate/chest keyword set, so requiring both lists silently skipped them.
+	if #CONFIG.PORTABLE_PICKUP_WHITELIST > 0 and not knownRoot then
 		if not MatchesKeywordSet(guid, CONFIG.PORTABLE_PICKUP_WHITELIST) then
 			return false
 		end

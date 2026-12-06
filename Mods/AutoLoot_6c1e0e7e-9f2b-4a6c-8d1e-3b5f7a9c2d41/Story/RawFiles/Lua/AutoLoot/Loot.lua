@@ -202,6 +202,22 @@ local function GetBestPartyCandidate(pickerGuid, scoreFn)
 	local cachedCount = cached and #cached or 0
 	local strictCurrent = AutoLoot.WorldReady == true
 	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+	local function pickerEligible(norm)
+		if not norm or norm == "" then
+			return false
+		end
+		if not strictCurrent then
+			return true
+		end
+		if livingCheck then
+			return livingCheck(norm) == true
+		end
+		local dead = false
+		pcall(function()
+			dead = (Osi.CharacterIsDead(norm) == 1)
+		end)
+		return not dead
+	end
 
 	local party = {}
 	local seen = {}
@@ -262,7 +278,7 @@ local function GetBestPartyCandidate(pickerGuid, scoreFn)
 				break
 			end
 		end
-		if not found then
+		if not found and pickerEligible(normPicker) then
 			table.insert(party, normPicker)
 		end
 	end
@@ -313,10 +329,15 @@ local function GetBestPartyCandidate(pickerGuid, scoreFn)
 		end
 	end
 
-	-- If no candidate has a positive score (no specialist found), keep item on current holder:
+	-- If no candidate has a positive score (no specialist found), keep the item
+	-- on the current holder only when that holder is still eligible. A dead or
+	-- dismissed picker must not be returned merely because it was the fallback.
 	if bestScore <= 0 then
 		local normPicker = (pickerGuid and NormalizeGuid(pickerGuid)) or pickerGuid
-		return normPicker or bestChar
+		if normPicker and pickerEligible(normPicker) then
+			return normPicker
+		end
+		return bestChar
 	end
 
 	return bestChar
@@ -385,9 +406,14 @@ local function GetBestTreasurer(charGuid, itemGuid, amount)
 	end
 
 	if not bestChar or tostring(bestChar):lower() == "s_player" then
-		bestChar = eligible(leader) and leader or charGuid
+		bestChar = eligible(leader) and leader or nil
+		if not bestChar and eligible(charGuid) then
+			bestChar = (NormalizeGuid and NormalizeGuid(charGuid)) or charGuid
+		end
 	end
-	return bestChar or charGuid
+	-- Do not return a dead/dismissed holder as a last resort; callers provide
+	-- their own explicit fallback and scans still validate the final target.
+	return bestChar
 end
 
 local function GetBagIdentifier(bagGuid)
@@ -838,7 +864,10 @@ GetPartyMembers = function(charGuid)
 		or AutoLoot.CachedPlayers
 		or {}
 
-	-- 2. Resolve effective leader/picker
+	-- 2. Resolve effective leader/picker. Once the world is ready, the picker
+	-- itself must also be a current living party member; a dismissed cached
+	-- companion cannot re-enter through this explicit add.
+	local strictCached = AutoLoot.WorldReady == true
 	local normChar = nil
 	if charGuid and charGuid ~= "" and tostring(charGuid):lower() ~= "s_player" then
 		normChar = NormalizeGuid(charGuid) or charGuid
@@ -848,13 +877,12 @@ GetPartyMembers = function(charGuid)
 	end
 
 	if normChar and #normChar == 36 then
-		addMember(normChar)
+		addMember(normChar, strictCached)
 	end
 
 	-- 3. Add all members from cached party. Once the world is ready, require
 	-- current party membership so a dismissed cached companion cannot keep a
 	-- share of bags or loot until the next cache refresh.
-	local strictCached = AutoLoot.WorldReady == true
 	for _, pg in ipairs(cached) do
 		addMember(pg, strictCached)
 	end
@@ -872,14 +900,14 @@ GetPartyMembers = function(charGuid)
 					end
 				end)
 				if inParty then
-					addMember(pg)
+					addMember(pg, strictCached)
 				end
 			end
 		end
 	end
 
 	if #party == 0 and normChar and #normChar == 36 then
-		addMember(normChar)
+		addMember(normChar, strictCached)
 	end
 
 	return party
@@ -5389,20 +5417,11 @@ local function GetCarriedWeight(charGuid)
 		overloadCharWeights[norm] = { t = now, g = 0, known = true }
 		return 0, true
 	end
-	if counted == 0 and unknown == 0 then
-		overloadLastTotal[norm] = total
-		overloadCharWeights[norm] = { t = now, g = total, known = true }
-		return total, true
-	end
-	if counted == 0 then
-		-- Every item is missing a Weight field; keep the guard permissive.
-		overloadCharWeights[norm] = { t = now, g = nil }
-		return nil
-	end
+	-- An item with no readable Weight must not be counted as free. Apply the
+	-- same 10 kg conservative estimate as CanCharacterCarryItem even when the
+	-- whole inventory is unreadable; returning nil used to make the caller
+	-- defer every transfer instead of using the conservative total.
 	if unknown > 0 then
-		-- An item with no readable Weight must not be counted as free. Use the
-		-- same 10 kg conservative estimate as CanCharacterCarryItem, otherwise
-		-- a partially unreadable inventory can look lighter than it is.
 		total = total + unknown * 10000
 		LogUnknownCapacity(
 			"carried:" .. tostring(norm),
@@ -5412,6 +5431,11 @@ local function GetCarriedWeight(charGuid)
 				unknown
 			)
 		)
+	end
+	if counted == 0 and unknown == 0 then
+		overloadLastTotal[norm] = total
+		overloadCharWeights[norm] = { t = now, g = total, known = true }
+		return total, true
 	end
 	overloadLastTotal[norm] = total
 	overloadCharWeights[norm] = { t = now, g = total, known = (unknown == 0) }
@@ -5563,10 +5587,11 @@ local function GetPartyCandidates(pickerGuid)
 	end
 
 	add(pickerGuid, true)
+	local strictCurrent = AutoLoot.WorldReady == true
 	local okMembers, members = pcall(GetPartyMembers, pickerGuid)
 	if okMembers and type(members) == "table" then
 		for _, g in ipairs(members) do
-			add(g)
+			add(g, strictCurrent)
 		end
 	end
 	local cached = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
@@ -6607,6 +6632,9 @@ local function ClearItemWaresState(itemGuid, reason, flagsOnly)
 	if AutoLoot.MarkedWares then
 		AutoLoot.MarkedWares[norm] = nil
 	end
+	if AutoLoot.WaresMarkedByMod then
+		AutoLoot.WaresMarkedByMod[norm] = nil
+	end
 
 	local ent = SafeGetItemEntity(norm)
 	local native = AutoLoot.NativeItem or _G.AutoLootNativeItem
@@ -7057,12 +7085,25 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 			end
 		end)
 	end
-	pcall(function()
+	-- Suppress the ObjectWasTagged handler for our own tag. The tag event may
+	-- arrive before or after the explicit transfer below; leave the marker until
+	-- the handler consumes it, or clear it if the transfer did not succeed.
+	AutoLoot.WaresMarkedByMod = AutoLoot.WaresMarkedByMod or {}
+	AutoLoot.WaresMarkedByMod[norm] = true
+	local tagOk = pcall(function()
 		Osi.SetTag(norm, "PIP_ITEMTAGGING_WARES")
 	end)
+	if not tagOk then
+		AutoLoot.WaresMarkedByMod[norm] = nil
+	end
 
-	-- The transfer rechecks sharing on the current inventory owner.
-	TransferWaresItemToTreasurer(norm, nil, allowManual)
+	-- The transfer rechecks sharing on the current inventory owner. Return it as
+	-- a second value so callers can distinguish "marked" from "actually moved"
+	-- without running the transfer a second time.
+	local transferred = TransferWaresItemToTreasurer(norm, nil, allowManual)
+	if not transferred then
+		AutoLoot.WaresMarkedByMod[norm] = nil
+	end
 
 	-- Notify client
 	pcall(function()
@@ -7078,7 +7119,7 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 		end
 	end)
 
-	return true
+	return true, transferred == true
 end
 
 -- Wares marking paths that set PIP_ITEMTAGGING_WARES on the item should route
@@ -7093,6 +7134,12 @@ local function HandleWaresTag(object, tag)
 		return
 	end
 	local norm = NormalizeGuid(object) or object
+	-- Our own mark already ran the transfer explicitly. Consume the suppressed
+	-- event so it cannot transfer the same item a second time.
+	if AutoLoot.WaresMarkedByMod and AutoLoot.WaresMarkedByMod[norm] then
+		AutoLoot.WaresMarkedByMod[norm] = nil
+		return
+	end
 	local current = nil
 	pcall(function()
 		current = Osi.GetInventoryOwner(norm)
@@ -7341,12 +7388,9 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		elseif item and type(item.Amount) == "number" and item.Amount > 0 then
 			amount = item.Amount
 		end
-		local okVal, val = pcall(function()
-			return Osi.ItemGetGoldValue(itemGuid)
-		end)
-		if okVal and type(val) == "number" and val > amount then
-			amount = val
-		end
+		-- ItemGetGoldValue is the item's gold value, not its stack count. Never
+		-- use it as the transfer amount: a valuable non-gold item or a gold
+		-- stack whose amount is reported separately could over-transfer.
 		if amount <= 0 then
 			amount = 1
 		end
@@ -10041,6 +10085,20 @@ local function SweepLegacyFoodFromUndead(triggerCharGuid)
 			return true
 		end
 
+		local function LegacyFoodEnabledFor(g)
+			local c = AutoLoot.GetPlayerSettings and AutoLoot.GetPlayerSettings(g)
+			if c and c.LEGACY_FOOD_SWEEP == false then
+				return false
+			end
+			if AutoLoot.CONFIG and AutoLoot.CONFIG.LEGACY_FOOD_SWEEP == false then
+				return false
+			end
+			if CONFIG and CONFIG.LEGACY_FOOD_SWEEP == false then
+				return false
+			end
+			return true
+		end
+
 		pcall(RefreshPlayerCache, true)
 		local party = nil
 		if GetPartyMembers then
@@ -10053,6 +10111,18 @@ local function SweepLegacyFoodFromUndead(triggerCharGuid)
 				or (_G.GetCachedPlayers and _G.GetCachedPlayers())
 				or AutoLoot.CachedPlayers
 				or {}
+		end
+		if AutoLoot.WorldReady == true then
+			local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+			if livingCheck then
+				local filtered = {}
+				for _, g in ipairs(party or {}) do
+					if livingCheck(g) then
+						filtered[#filtered + 1] = g
+					end
+				end
+				party = filtered
+			end
 		end
 		if not party or #party == 0 then
 			return
@@ -10168,7 +10238,12 @@ local function SweepLegacyFoodFromUndead(triggerCharGuid)
 			end
 			-- SMART_PARTY_DISTRIBUTION is a hard switch for routing. The
 			-- legacy sweep must not move food when either side opted out.
+			-- LEGACY_FOOD_SWEEP is also per-character: respect both the owner
+			-- and the destination instead of only the triggering character.
 			if not DistributionEnabledFor(normOwner) or not DistributionEnabledFor(target) then
+				return
+			end
+			if not LegacyFoodEnabledFor(normOwner) or not LegacyFoodEnabledFor(target) then
 				return
 			end
 
@@ -10280,6 +10355,19 @@ local function SortPartyInventories(triggerCharGuid, force)
 				or AutoLoot.CachedPlayers
 				or {}
 		end
+		local strictLiving = nil
+		if AutoLoot.WorldReady == true then
+			strictLiving = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+		end
+		if strictLiving then
+			local filtered = {}
+			for _, g in ipairs(party or {}) do
+				if strictLiving(g) then
+					filtered[#filtered + 1] = g
+				end
+			end
+			party = filtered
+		end
 		if triggerCharGuid and triggerCharGuid ~= "" and tostring(triggerCharGuid):lower() ~= "s_player" then
 			local normT = NormalizeGuid(triggerCharGuid) or triggerCharGuid
 			local f = false
@@ -10289,7 +10377,7 @@ local function SortPartyInventories(triggerCharGuid, force)
 					break
 				end
 			end
-			if not f then
+			if not f and (not strictLiving or strictLiving(normT)) then
 				table.insert(party, normT)
 			end
 		end
@@ -10304,16 +10392,32 @@ local function SortPartyInventories(triggerCharGuid, force)
 		end
 
 		local isDistributionEnabled = false -- Перераспределение между персонажами ТОЛЬКО при подборе, не при фоновой сортировке!
-		-- An explicit manual sort (AutoLoot_SortNow / autoloot_sort) always
-		-- runs, even when automatic bag sorting is disabled by default.
-		local isBagSortingEnabled = (force == true) or (cfg and cfg.SMART_BAG_SORTING == true)
+		-- Bag sorting is a per-character setting. An explicit manual sort
+		-- (AutoLoot_SortNow / autoloot_sort) still runs for every member, but a
+		-- normal sort must not move one member's items because another member
+		-- enabled the option.
+		local function BagSortingEnabledFor(g)
+			if force == true then
+				return true
+			end
+			local c = AutoLoot.GetPlayerSettings and AutoLoot.GetPlayerSettings(g)
+			return c ~= nil and c.SMART_BAG_SORTING == true
+		end
+		local anyBagSorting = false
+		for _, pg in ipairs(party) do
+			local normPg = NormalizeGuid(pg) or pg
+			if BagSortingEnabledFor(normPg) then
+				anyBagSorting = true
+				break
+			end
+		end
 
 		-- Legacy food is corrected even when bag sorting is disabled. This is
 		-- the explicit/manual path; the bootstrap schedules the same sweep once
 		-- after load, so it is not part of any frame loop.
 		pcall(SweepLegacyFoodFromUndead, leaderGuid)
 
-		if not isBagSortingEnabled then
+		if not anyBagSorting then
 			return
 		end
 
@@ -10344,7 +10448,10 @@ local function SortPartyInventories(triggerCharGuid, force)
 			end)
 			if not isDead then
 				local eqSet = equippedMap[normPg] or {}
-				local invItems = GetContainerContents(normPg, true) or {}
+				-- A normal sort only touches members who enabled bag sorting.
+				-- Manual SortNow/force intentionally sorts the whole party.
+				local memberSorting = BagSortingEnabledFor(normPg)
+				local invItems = memberSorting and (GetContainerContents(normPg, true) or {}) or {}
 				if isDebug then
 					Log(
 						string.format(
@@ -10494,6 +10601,7 @@ local function SortPartyInventories(triggerCharGuid, force)
 								else
 									-- Regular items:
 									local recipient = normPg
+									local bagSortingForRecipient = false
 									local isMat = (cat == "materials")
 										or (cat == "ingredients")
 										or (IsCraftingMaterial and IsCraftingMaterial(normIg, sIdLower, tmplLower))
@@ -10538,8 +10646,13 @@ local function SortPartyInventories(triggerCharGuid, force)
 									then
 										recipient = normPg
 									end
+									bagSortingForRecipient = BagSortingEnabledFor(recipient)
 									local targetBag = nil
-									if isBagSortingEnabled and cat and not IsFishItem(normIg, sIdLower, tmplLower) then
+									if
+										bagSortingForRecipient
+										and cat
+										and not IsFishItem(normIg, sIdLower, tmplLower)
+									then
 										local bag = FindBagForCategory(recipient, cat)
 										if bag and bag ~= "" and bag ~= recipient then
 											targetBag = bag
@@ -10612,7 +10725,7 @@ local function SortPartyInventories(triggerCharGuid, force)
 										end
 									elseif
 										recipient == normPg
-										and isBagSortingEnabled
+										and bagSortingForRecipient
 										and cat
 										and not IsFishItem(normIg, sIdLower, tmplLower)
 									then

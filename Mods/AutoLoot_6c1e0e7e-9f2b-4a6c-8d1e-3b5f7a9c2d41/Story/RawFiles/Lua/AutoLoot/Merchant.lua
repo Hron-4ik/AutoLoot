@@ -1,6 +1,8 @@
 -- AutoLoot/Merchant.lua
 -- Persistent junk merchant: Skeleton dressed in civilian rags with a bucket helmet
--- 1 merchant per party, items saved permanently in savegame (kept in hidden void when not summoned),
+-- One active merchant per level; each level's merchant inventory is persisted
+-- separately in the savegame and kept in the hidden void when not summoned.
+-- Off-level rows are deliberately retained so their items are not destroyed.
 -- fixed 20k gold stock, immortal, cannot fight, cannot join combat,
 -- cannot be pickpocketed, neutral/friendly circle, dismisses cleanly on dialog or trade exit.
 
