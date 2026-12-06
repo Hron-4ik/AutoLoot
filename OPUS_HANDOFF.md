@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `9E751BE861280315F0482B5EA3B1C1EA4D0416D085D5EB149AEE5A174814E253`
-  (975,786 bytes; commit `4b654d3`, second-review fixes on top of 9.90,
+  `379E6A5EC060E263E55402ED5E5E6BBB1A63C28EBD1B1BBC6696E66595F589EE`
+  (978,279 bytes; commit `d08fbe4`, third-review fixes on top of 9.90,
   version not bumped)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -90,7 +90,7 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   cleanup is disabled); unknown-weight items are estimated at 10 kg each;
   legacy food sweep honors `SMART_PARTY_DISTRIBUTION`; encumbrance cleanup works
   at Vanilla Standard. Hidden-item cleanup remains opt-in (`false` by default).
-  Static validation only; in-game retest still required.
+  Static validation and 185/185 PAK comparison; in-game retest still required.
 - Settings book verified in game in Thai and Turkish (runtime-table path) and in
   Russian (plain `.loca` path, the one the other 17 languages use).
 - Native review of the 17 machine-produced languages is deliberately skipped; fix
