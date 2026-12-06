@@ -39,8 +39,9 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   log: `TRANSLATION_HANDOFF.md`.
 - **Review fixes (commit `39cc266`, same 9.90):** dead/dismissed recipients are
   filtered from loot, gold, wares, books and potions; the hidden-item cleanup
-  format crash is fixed; merchant trade now finds the merchant and no longer
-  sets `StartTrade` twice; `SMART_ATTRIBUTE_ROUTING`/`SMART_GRENADE_ROUTING`
+  format crash is fixed; merchant trade now finds the merchant, keeps native
+  `StartTrade` as the only opener, and tracks trade state so it is not dismissed
+  mid-trade; `SMART_ATTRIBUTE_ROUTING`/`SMART_GRENADE_ROUTING`
   are authoritative; wares capacity selection retries the next fitting member;
   mode/book feedback is localized; saved `default` settings are preserved;
   forward `_G` references and stale `ManualPlayerItems`/`AddGoldToCharacter`

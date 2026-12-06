@@ -496,6 +496,20 @@
                           {
                             "name": {
                               "type": 22,
+                              "value": "StartTrade"
+                            },
+                            "paramval": {
+                              "type": 4,
+                              "value": 1
+                            },
+                            "value": {
+                              "type": 19,
+                              "value": true
+                            }
+                          },
+                          {
+                            "name": {
+                              "type": 22,
                               "value": "AutoLoot_Merchant_Trade"
                             },
                             "paramval": {

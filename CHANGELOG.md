@@ -6,9 +6,10 @@
   dismissed companions; recipient selectors now require a living current party
   member when the world is ready.
 - Fixed the hidden-item cleanup `string.format` arity crash (`wouldRemove`).
-- Exported `FindMerchantGuid`, removed the duplicate native `StartTrade` flag,
-  queried `DB_AutoLoot_JunkMerchant`, cleaned all orphaned merchants, and added
-  pickpocket re-entry protection.
+- Exported `FindMerchantGuid`, kept native `StartTrade` as the single trade
+  opener, used the custom flag only for trade state so the merchant is not
+  dismissed mid-trade, queried `DB_AutoLoot_JunkMerchant`, cleaned all orphaned
+  merchants, and added pickpocket re-entry protection.
 - Made `SMART_ATTRIBUTE_ROUTING` and `SMART_GRENADE_ROUTING` authoritative in
   both the explicit router and the legacy fallback.
 - Account for wares weight in treasurer selection and retry the next fitting

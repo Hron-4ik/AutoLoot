@@ -814,6 +814,11 @@ Ext.Osiris.RegisterListener("TradeEnds", 2, "after", function(player, trader)
 		if (now - lastTradeEndTime) > 1000 then
 			lastTradeEndTime = now
 			Log("Junk merchant trade window closed")
+			ScheduleCheck(500, function()
+				if AutoLoot.MerchantIsSummoned and not AutoLoot.MerchantTrade then
+					DismissJunkMerchant()
+				end
+			end)
 		end
 	end
 end)

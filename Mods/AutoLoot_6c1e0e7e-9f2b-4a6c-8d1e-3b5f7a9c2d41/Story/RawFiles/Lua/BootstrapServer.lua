@@ -2334,16 +2334,16 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 			if AutoLoot.RestockMerchantGold then
 				AutoLoot.RestockMerchantGold(merchant)
 			end
-			local trade = {
+			-- The dialog's native StartTrade flag opens the trade window.
+			-- This custom flag only records that state so DialogEnded does not
+			-- dismiss the merchant while the trade UI is still open. Do not
+			-- call ActivateTrade here as well, or the trade opens twice.
+			AutoLoot.MerchantTrade = {
 				player = NormalizeGuid(char) or char,
 				merchant = NormalizeGuid(merchant) or merchant,
 				dialog = instance,
 			}
-			AutoLoot.MerchantTrade = trade
-			local ok, result = pcall(Osi.ActivateTrade, char, merchant, 1, 1, 1)
-			if (not ok or result == false) and AutoLoot.MerchantTrade == trade then
-				AutoLoot.MerchantTrade = nil
-			end
+			Log(string.format("Merchant trade started for %s (native StartTrade)", Short(char)))
 		end
 		return
 	end
