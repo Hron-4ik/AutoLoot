@@ -3448,11 +3448,6 @@ local function IsCharacterUndead(charGuid)
 	-- Fane (Player_Fane) is undead through the "Zombie" talent and does not
 	-- necessarily carry an UNDEAD/ZOMBIE tag. Tag-only detection treated him
 	-- as living, so non-poisoned food stayed on him.
-	pcall(function()
-		if Osi.CharacterIsUndead and Osi.CharacterIsUndead(charGuid) == 1 then
-			isUndead = true
-		end
-	end)
 	if not isUndead then
 		pcall(function()
 			if Osi.CharacterHasTalent and Osi.CharacterHasTalent(charGuid, "Zombie") == 1 then
@@ -8075,7 +8070,7 @@ local function GetStuckNpcLootBlockReason(itemGuid)
 
 	local isKey = false
 	pcall(function()
-		isKey = Osi.ItemIsKey and Osi.ItemIsKey(itemGuid) == 1
+		isKey = (Osi.IsTagged(itemGuid, "KEY") == 1 or Osi.IsTagged(itemGuid, "Key") == 1)
 	end)
 	if isKey then
 		return "key_item"
@@ -8413,7 +8408,7 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid, dryRun)
 					end
 				end)
 				pcall(function()
-					key = (Osi.ItemIsKey(g) == 1)
+					key = (Osi.IsTagged(g, "KEY") == 1 or Osi.IsTagged(g, "Key") == 1)
 				end)
 				pcall(function()
 					container = (Osi.ItemIsContainer(g) == 1)

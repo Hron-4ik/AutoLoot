@@ -3995,7 +3995,7 @@ local function DetermineItemCategory(guid, sIdL, tmplL, cfg)
 	-- get sorted into the keys bag and handed to the thief.
 	local isKey = false
 	pcall(function()
-		isKey = (Osi.ItemIsKey(guid) == 1)
+		isKey = (Osi.IsTagged(guid, "KEY") == 1 or Osi.IsTagged(guid, "Key") == 1)
 	end)
 	local isKeyWord = HasWord(sIdL, "key")
 		or HasWord(tmplL, "key")

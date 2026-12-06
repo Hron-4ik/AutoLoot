@@ -708,7 +708,7 @@ local DIAG_OSIRIS_FUNCS = {
 	"ItemIsContainer",
 	"ItemIsEquipable",
 	"ItemIsStoryItem",
-	"ItemIsKey",
+	"IsTagged",
 	"CharacterGetAttribute",
 	"CharacterGetAbility",
 	"GetPartyMembers",

@@ -31,7 +31,9 @@
   replaced the non-existent `ItemGetEquippedSlot` with an authoritative
   owner/`CharacterGetEquippedItem` check (`ItemGetEquipmentSlot` only returns
   the static slot type and `Item.Slot` is the original inventory slot);
-  exported `IsProtectedWorldQuestItem` and `IsAutoLootTemplate`; fixed the
+  replaced the invalid `ItemIsKey`/`CharacterIsUndead` probes with
+  `IsTagged`/talent checks; exported `IsProtectedWorldQuestItem` and
+  `IsAutoLootTemplate`; fixed the
   stuck-NPC cleanup return value for dry-run mode; no longer treats off-level
   merchant rows as removable; record `StartTrade` even when the dialog closes
   first. Static validation only; in-game retest still required.
