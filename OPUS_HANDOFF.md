@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `02FCF8D931E37281D173625B1A7D3DC065F8F751554C517E5FA7CC2268967FB4`
-  (975,529 bytes; commit `015eec3`, API-name review fixes on top of 9.90,
+  `75003E5348034057AA1F7C4543FEC4C0B991E092235BD85884465EBA70458E77`
+  (975,596 bytes; commit `4c3c2cf`, API-name review fixes on top of 9.90,
   version not bumped)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -56,17 +56,19 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   listeners; skip containers already in inventory in the container-open path;
   dropped the ignored `charGuid` argument from `GetPartyMaxLoremaster`. Static
   validation only; no in-game retest after this commit.
-- **API-name review fixes (commits `74eb746`, `015eec3`, same 9.90):**
-  corrected Osiris names that were silently failing inside `pcall`
+- **API-name review fixes (commits `74eb746`, `015eec3`, `4c3c2cf`, same
+  9.90):** corrected Osiris names that were silently failing inside `pcall`
   (`CharacterUnequipItem`, `ItemSetCanPickUp`, `ItemSetCanMove`,
   `ObjectIsOnStage`, `SetCanFight`); replaced the non-existent
   `ItemGetEquippedSlot` with an owner/`CharacterGetEquippedItem` check
   (`ItemGetEquipmentSlot` only returns the static slot type and `Item.Slot` is
-  the original inventory slot); exported `IsProtectedWorldQuestItem` and
-  `IsAutoLootTemplate`; fixed the stuck-NPC cleanup dry-run return; stopped
-  treating off-level merchant rows as removable; `StartTrade` is recorded even
-  if the dialog closes first. Static validation and 185/185 PAK comparison only;
-  no in-game retest after these commits.
+  the original inventory slot); replaced the invalid `ItemIsKey` /
+  `CharacterIsUndead` probes with `IsTagged`/talent checks; exported
+  `IsProtectedWorldQuestItem` and `IsAutoLootTemplate`; fixed the stuck-NPC
+  cleanup dry-run return; stopped treating off-level merchant rows as
+  removable; `StartTrade` is recorded even if the dialog closes first. Static
+  validation and 185/185 PAK comparison only; no in-game retest after these
+  commits.
 - Settings book verified in game in Thai and Turkish (runtime-table path) and in
   Russian (plain `.loca` path, the one the other 17 languages use).
 - Native review of the 17 machine-produced languages is deliberately skipped; fix
