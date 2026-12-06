@@ -27,9 +27,10 @@
   dead `CreditedGold` ledger path was removed, and pickpocket feedback follows
   the player's language.
 - API-name review fixes: corrected `CharacterUnequipItem`,
-  `ItemGetEquipmentSlot`, `ItemSetCanPickUp`, `ItemSetCanMove`,
-  `ObjectIsOnStage` and `SetCanFight`; equipped-slot checks now accept the
-  string slot name returned by the engine as well as a numeric `item.Slot`;
+  `ItemSetCanPickUp`, `ItemSetCanMove`, `ObjectIsOnStage` and `SetCanFight`;
+  replaced the non-existent `ItemGetEquippedSlot` with an authoritative
+  owner/`CharacterGetEquippedItem` check (`ItemGetEquipmentSlot` only returns
+  the static slot type and `Item.Slot` is the original inventory slot);
   exported `IsProtectedWorldQuestItem` and `IsAutoLootTemplate`; fixed the
   stuck-NPC cleanup return value for dry-run mode; no longer treats off-level
   merchant rows as removable; record `StartTrade` even when the dialog closes

@@ -6281,18 +6281,22 @@ local EQUIPPED_SLOTS = {
 	"Gloves",
 	"Belt",
 	"Ring",
+	"Ring2",
 	"Amulet",
 	"Weapon",
 	"Shield",
+	"Wings",
+	"Horns",
+	"Overhead",
 }
 local equippedSets = {}
 local EQUIPPED_SET_CACHE_MS = 2000
 
-local function GetEquippedItemSet(charGuid)
+local function GetEquippedItemSet(charGuid, force)
 	local norm = NormalizeGuid(charGuid) or charGuid
 	local now = Ext.Utils.MonotonicTime()
 	local cached = equippedSets[norm]
-	if cached and (now - cached.t) < EQUIPPED_SET_CACHE_MS then
+	if not force and cached and (now - cached.t) < EQUIPPED_SET_CACHE_MS then
 		return cached.set
 	end
 	local set = {}
@@ -6663,40 +6667,44 @@ local function ResolveWaresOwner(itemGuid)
 	end
 end
 
--- Osi.ItemGetEquipmentSlot returns a string slot name (e.g. "Weapon"),
--- while the item entity may expose a numeric Slot. Accept both forms so an
--- equipped item is never mistaken for ordinary inventory during sorting or a
--- manual wares transfer.
-local function GetEquippedSlotValue(guid, item)
+-- Resolve the equipped state from the owner's actual equipment slots. Only
+-- CharacterGetEquippedItem is authoritative here: ItemGetEquipmentSlot returns
+-- the item's static slot type and Item.Slot is the original inventory slot, so
+-- neither can distinguish an equipped item from the same item in a backpack.
+local function GetEquippedSlotValue(guid, item, force)
 	if not guid or guid == "" then
 		return nil
 	end
-	local slot
+	local owner = nil
 	pcall(function()
-		slot = Osi.ItemGetEquipmentSlot(guid)
+		owner = Osi.GetInventoryOwner(guid)
 	end)
-	if type(slot) == "string" and slot ~= "" and slot:lower() ~= "none" then
-		return slot
-	end
-	if type(slot) == "number" and slot >= 0 and slot <= 14 then
-		return slot
-	end
-	if item then
-		local fallback
+	if IsNullGuid(owner) then
 		pcall(function()
-			fallback = item.Slot
+			owner = Osi.ItemGetOwner(guid)
 		end)
-		if type(fallback) == "string" and fallback ~= "" and fallback:lower() ~= "none" then
-			return fallback
-		end
-		if type(fallback) == "number" and fallback >= 0 and fallback <= 14 then
-			return fallback
-		end
+	end
+	if IsNullGuid(owner) then
+		return nil
+	end
+	local isCharacter = false
+	pcall(function()
+		isCharacter = (Osi.ObjectIsCharacter(owner) == 1)
+	end)
+	if not isCharacter then
+		return nil
+	end
+	local set = GetEquippedItemSet(owner, force)
+	local norm = NormalizeGuid(guid) or guid
+	if set[norm] == true or set[guid] == true then
+		return norm
 	end
 end
 
 local function GetWaresEquippedSlot(guid, item)
-	return GetEquippedSlotValue(guid, item)
+	-- Manual wares marking can happen immediately after equipping, so bypass
+	-- the two-second equipped-set cache for this safety check.
+	return GetEquippedSlotValue(guid, item, true)
 end
 
 local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
