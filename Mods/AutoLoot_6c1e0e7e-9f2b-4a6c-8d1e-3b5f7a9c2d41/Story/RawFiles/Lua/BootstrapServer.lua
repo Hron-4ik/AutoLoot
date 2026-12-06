@@ -77,10 +77,9 @@ local function HandleSkillToggle(g, sid)
 	end
 end
 
-Ext.Osiris.RegisterListener("CharacterUsedSkillStarted", 4, "after", HandleSkillToggle)
 Ext.Osiris.RegisterListener("CharacterUsedSkill", 4, "after", HandleSkillToggle)
 
-Ext.Osiris.RegisterListener("StatusRemoved", 3, "after", function(g, sid, _)
+Ext.Osiris.RegisterListener("CharacterStatusRemoved", 3, "after", function(g, sid, _)
 	if sid ~= STATUS_SNEAK then
 		return
 	end
@@ -1225,16 +1224,6 @@ end
 Ext.Osiris.RegisterListener("RegionStarted", 1, "after", function()
 	AutoLoot.ClearScanWork()
 	SetWorldReady(false)
-	ScheduleWorldReady(3000)
-end)
-Ext.Osiris.RegisterListener("SessionLoaded", 1, "after", function()
-	SetWorldReady(false)
-	ResetCollectionArm()
-	ScheduleWorldReady(5000)
-end)
-Ext.Osiris.RegisterListener("CharacterCreationDone", 1, "after", function()
-	SetWorldReady(false)
-	ResetCollectionArm()
 	ScheduleWorldReady(3000)
 end)
 

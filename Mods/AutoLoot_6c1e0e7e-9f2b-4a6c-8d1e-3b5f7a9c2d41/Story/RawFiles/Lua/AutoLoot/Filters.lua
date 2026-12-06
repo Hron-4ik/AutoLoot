@@ -4210,8 +4210,8 @@ local function DetermineItemCategory(guid, sIdL, tmplL, cfg)
 		or tmplL:find("grenade", 1, true)
 		or sIdL:find("bomb", 1, true)
 		or tmplL:find("bomb", 1, true)
-		or sIdL:find("^grn_", 1, true)
-		or tmplL:find("^grn_", 1, true)
+		or sIdL:find("^grn_")
+		or tmplL:find("^grn_")
 	then
 		return "bombs"
 	end
@@ -4770,8 +4770,8 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 			or tmplL:find("campfire", 1, true)
 			or sIdL:find("fireplace", 1, true)
 			or tmplL:find("fireplace", 1, true)
-			or sIdL:find("^lts_", 1, true)
-			or tmplL:find("^lts_", 1, true)
+			or sIdL:find("^lts_")
+			or tmplL:find("^lts_")
 			or tmplL:find("_candle_", 1, true)
 			or tmplL:find("_candlestick_", 1, true)
 			or rtName:find("candle", 1, true)

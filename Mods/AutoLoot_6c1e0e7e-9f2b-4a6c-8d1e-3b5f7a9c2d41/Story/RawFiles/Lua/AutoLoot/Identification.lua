@@ -312,7 +312,7 @@ local function AutoIdentifyItem(itemGuid, charGuid, allowUnknownState, partyLore
         if not AutoLoot.PartyHasMagnifyingGlass(charGuid) then
             return Skip("party has no identifying glass")
         end
-        partyLoremaster = AutoLoot.GetPartyMaxLoremaster(charGuid)
+        partyLoremaster = AutoLoot.GetPartyMaxLoremaster()
     end
     local reqLoremaster = AutoLoot.GetItemRequiredLoremaster(it)
     if partyLoremaster < reqLoremaster then

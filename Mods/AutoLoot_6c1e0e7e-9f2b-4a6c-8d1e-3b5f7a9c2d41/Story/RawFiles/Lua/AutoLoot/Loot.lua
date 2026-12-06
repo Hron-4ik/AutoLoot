@@ -4576,8 +4576,8 @@ local function FindBestPartyMemberForItem(itemGuid, pickerGuid, cat, sIdLower, t
 		or tmplLower:find("grenade", 1, true)
 		or sIdLower:find("bomb", 1, true)
 		or tmplLower:find("bomb", 1, true)
-		or sIdLower:find("^grn_", 1, true)
-		or tmplLower:find("^grn_", 1, true)
+		or sIdLower:find("^grn_")
+		or tmplLower:find("^grn_")
 	then
 		if cfg and cfg.SMART_GRENADE_ROUTING == false then
 			return effectivePicker or pickerGuid
@@ -9110,10 +9110,27 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 	return false
 end
 
+local function IsItemInInventorySafe(guid)
+	if not guid or guid == "" then
+		return false
+	end
+	local inInventory = false
+	pcall(function()
+		inInventory = (Osi.ItemIsInInventory(guid) == 1)
+	end)
+	return inInventory
+end
+
 local openingFromScan
 local function ProcessContainer(guid, charGuid, mode, cfg)
 	cfg = cfg or AutoLoot.GetPlayerSettings(charGuid)
 	local workGuid = NormalizeGuid(guid)
+
+	-- Containers already in an inventory are handled by the inventory/sorting
+	-- paths. Opening a backpack must never start a world-container loot pass.
+	if IsItemInInventorySafe(guid) or (workGuid and workGuid ~= guid and IsItemInInventorySafe(workGuid)) then
+		return 0
+	end
 
 	if IsProtectedContainer(workGuid) then
 		return 0
@@ -9306,6 +9323,9 @@ local function OnContainerOpenedDelayed(cg, opener)
 	if AutoLoot.CollectionArmed ~= true then
 		return 0
 	end
+	if IsItemInInventorySafe(cg) then
+		return 0
+	end
 	if IsProtectedContainer(cg) then
 		return 0
 	end
@@ -9413,6 +9433,9 @@ end
 
 local function OnContainerOpened(cg, opener)
 	if not cg or cg == "" or (openingFromScan and NormalizeGuid(cg) == openingFromScan) then
+		return
+	end
+	if IsItemInInventorySafe(cg) then
 		return
 	end
 	if AutoLoot.CollectionArmed ~= true then

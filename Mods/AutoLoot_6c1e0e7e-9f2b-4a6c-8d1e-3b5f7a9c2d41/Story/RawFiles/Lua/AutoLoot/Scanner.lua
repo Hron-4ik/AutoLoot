@@ -786,16 +786,6 @@ pcall(function()
 end)
 
 pcall(function()
-	Ext.Osiris.RegisterListener("ProcShovelRewards", 2, "after", function(player, reward)
-		Log(
-			"[AutoLoot] ProcShovelRewards event received! Player: " .. Short(player) .. ", Reward: " .. tostring(reward)
-		)
-		RefreshShovelDatabases(true)
-		LootExcavatedTreasure(player, nil, reward)
-	end)
-end)
-
-pcall(function()
 	Ext.Osiris.RegisterListener("StoryEvent", 2, "after", function(player, event)
 		if event == "digmound" then
 			Log("[AutoLoot] digmound event received for " .. Short(player))
