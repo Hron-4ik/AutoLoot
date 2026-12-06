@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `8A2F3436A0ECD0077F27F9A595A2073C26AF347FC325F35C6E8BD401BF1E6DFA`
-  (973,094 bytes; localization update on top of 9.90, version not bumped)
+  `515323F0E149280D80733F0F402BC3CF9063DA39103B2CC552210EC25ED5DE23`
+  (975,341 bytes; commit `39cc266`, review fixes on top of 9.90, version not bumped)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
   SHA256 `21847CC07EB559CC99A5E020F337F380E43E9AA94D139A162B6EAFD9B3241F48`
@@ -37,6 +37,14 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   artifacts are regenerated from XML by `tools/build_localization.py`. No
   gameplay, routing, dialog or stat file was touched. Details and the per-language
   log: `TRANSLATION_HANDOFF.md`.
+- **Review fixes (commit `39cc266`, same 9.90):** dead/dismissed recipients are
+  filtered from loot, gold, wares, books and potions; the hidden-item cleanup
+  format crash is fixed; merchant trade now finds the merchant and no longer
+  sets `StartTrade` twice; `SMART_ATTRIBUTE_ROUTING`/`SMART_GRENADE_ROUTING`
+  are authoritative; wares capacity selection retries the next fitting member;
+  mode/book feedback is localized; saved `default` settings are preserved;
+  forward `_G` references and stale `ManualPlayerItems`/`AddGoldToCharacter`
+  code were removed. Static validation only; no in-game retest after this commit.
 - Settings book verified in game in Thai and Turkish (runtime-table path) and in
   Russian (plain `.loca` path, the one the other 17 languages use).
 - Native review of the 17 machine-produced languages is deliberately skipped; fix
