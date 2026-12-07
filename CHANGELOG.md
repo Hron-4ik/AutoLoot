@@ -1,5 +1,30 @@
 # Changelog
 
+## 9.90 — audit fixes (unreleased)
+
+Visible version stays 9.90; PAK SHA256
+`24BD397F0A819A8A6ECBD8647D7FF065965FD8D84CB5E70FB6C0FC235F605566`
+(983,023 bytes, code commit `49645aa`).
+
+- `OVERLOAD_GUARD` is now honored consistently. A member whose own guard is off
+  keeps routing priority, is included in candidate ranking and can be selected
+  as a treasurer fallback; candidate ranking and treasurer selection still
+  prefer members that fit, and a merely full member with the guard on remains
+  blocked.
+- Guarded `ItemDropped` position lookups with `SafeGetPosition`, so a destroyed
+  or despawned item cannot abort drop tracking and be immediately re-collected.
+- `CharacterStatusApplied` now ignores non-party characters before any
+  settings/capacity work.
+- Removed the dead `AutoLoot.SortPartyInventories` fallback and the unused
+  `flagsOnly` parameter of `ClearItemWaresState`.
+- The targeted auto-wares log now distinguishes "marked as wares" from "marked
+  and actually transferred"; a failed transfer no longer claims the item
+  reached the treasurer.
+- Dialog-variable defaults use neutral English `On`/`Off` instead of Russian,
+  so a failed flag sync does not briefly show Russian text in other locales.
+- Static validation and 185/185 PAK comparison only; in-game retest still
+  required.
+
 ## 9.90 — review fixes (unreleased)
 
 - Stop routing loot, gold, wares, books, keys, food and potions to dead or

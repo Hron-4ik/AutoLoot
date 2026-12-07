@@ -17,15 +17,25 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `1D3DACCFA5C0B56E4D7FB8BB5291D09F481E66603C3B85E050F1AE518497808E`
-  (979,947 bytes; commit `ad532c5`, fourth-review fixes on top of 9.90,
-  version not bumped)
+  `24BD397F0A819A8A6ECBD8647D7FF065965FD8D84CB5E70FB6C0FC235F605566`
+  (983,023 bytes; code commit `49645aa`, audit fixes on top of 9.90,
+  version not bumped; docs-only follow-up commit updates this file)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
   SHA256 `21847CC07EB559CC99A5E020F337F380E43E9AA94D139A162B6EAFD9B3241F48`
 
 ## Current state
 
+- **Audit fixes (commit `49645aa`, same 9.90):** each character's
+  `OVERLOAD_GUARD` setting is now honored by routing priority, candidate
+  ranking and treasurer selection; members that fit are still preferred over
+  guard-off fallbacks. `ItemDropped` position lookups use a guarded helper.
+  `CharacterStatusApplied` ignores non-party targets before encumbrance
+  cleanup. The dead `SortPartyInventories` fallback and unused `flagsOnly`
+  parameter were removed, the auto-wares transfer log now distinguishes
+  "marked" from "moved", and dialog-variable defaults are neutral English.
+  Static validation and 185/185 PAK comparison only; in-game retest still
+  required.
 - The reported **83% load hang was another game**, not AutoLoot. Loading is fine.
 - The current PAK includes the overload-sink change, removal of the old test
   commands, and the merchant LSJ empty-flag cleanup.
@@ -138,11 +148,15 @@ Important `Loot.lua` symbols:
 
 - Base is 900,000 g + 10,000 g/Strength.
 - Strength 10 = 1,000 kg; Strength 13 = 1,030 kg.
-- `RankCandidatesForItem` keeps normal candidates that fit, ordered by free slack.
+- `RankCandidatesForItem` keeps normal candidates that fit, ordered by free
+  slack; a member whose own `OVERLOAD_GUARD` is off is appended only as a
+  last-resort fallback.
 - If nobody fits and a member is **already over capacity** (or has
   `OVERENCUMBERED`), ordinary items, portable containers, and food may go to that
   `FindOverloadedSink` member.
-- A merely full member is not a sink.
+- A merely full member is not a sink. A member with `OVERLOAD_GUARD` off is an
+  explicit player override, not a sink: role routing treats it as unguarded,
+  while candidate ranking and treasurer selection prefer fitting members.
 - Story/quest items, the settings book, and protected containers keep safety rules.
 - If no sink exists, the item/container stays in the world for retry.
 
@@ -155,7 +169,8 @@ Important `Loot.lua` symbols:
    wares transfer.
 5. Wares transfer requires the server-side mark.
 6. Do not call the native wares refresh on containers.
-7. Do not force transfer to a non-sink member that lacks capacity.
+7. Do not force transfer to a non-sink member that lacks capacity, except a
+   member whose own `OVERLOAD_GUARD` is off; safety checks still apply.
 8. Keep dialog `checkflags`/`setflags` non-empty; remove the key instead of `[]`.
 9. A dialog menu uses one `children` entry with multiple `child` refs.
 10. Do not edit `.loca`/`.lsb` by hand; edit XML and regenerate.
@@ -195,20 +210,26 @@ do not edit `build/` by hand.
 2. **Resolved — merchant LSJ empty flags** were removed after the false hang
    suspicion was cleared; both dialogs now have 0 empty flags.
 3. **P1 — Turkish/Thai runtime localization**: `BootstrapClient` loads
-   `ClientL10n.lua` through `Ext.Require` after startup and warns if the table is
-   missing. Test a Turkish/Thai fan-pack client before release.
+   `ClientL10n.lua` at module startup through `Ext.Require` and warns if the table
+   is missing. Test a Turkish/Thai fan-pack client before release.
 4. **P2 — co-op** authentication/container-opener is not runtime-tested.
 5. **P2 — large container/corpse contents are not batched**; possible hitch.
 6. **P2 — 17 non-English/Russian translations are machine-produced**; native review
    is desirable.
-7. **P2 — settings JSON**: 66 stale entries were removed, but some
-   `GetPlayerConfig` call sites can still create entries for non-party owners.
-   Audit before release; do not delete old companion settings blindly.
+7. **Resolved (static) — settings JSON**: the last non-party
+   `CharacterStatusApplied` path now filters before `GetPlayerConfig`; remaining
+   call sites are party-scoped. Monitor stale entries, but no known lazy NPC path
+   remains.
 8. **P2 — overload sink has no dedicated runtime test yet**; verify five scenarios
    A–E before shipping (normal routing; one overloaded but others fit; all full with
    one sink; all merely full with no sink; story-item protection). Scenario D — all
    merely full, no sink, item stays in the world — is the critical regression check.
-9. **Separate task — localization**: the Thai settings book currently shows a mix of
+9. **Resolved (static) — per-character guard and safety cleanups**: routing
+   priority, candidate ranking and treasurer selection honor `OVERLOAD_GUARD`;
+   `ItemDropped` position reads are guarded; dead fallbacks and misleading logs
+   were removed; dialog-variable defaults are neutral English. Runtime still
+   pending.
+10. **Separate task — localization**: the Thai settings book currently shows a mix of
    Thai and English rows even though those handles exist in the Thai XML. Treat this
    as an audit of locale selection and generated `.loca`/`.lsb`, not as a reason to
    retranslate everything. See `TRANSLATION_HANDOFF.md`.

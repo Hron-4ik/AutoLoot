@@ -43,9 +43,14 @@ localization/translation task, read `TRANSLATION_HANDOFF.md` first instead.
   Strength 10, 1030 kg at Strength 13 / party-wide maximum); it is intentional.
 - Do not force a transfer to a member for which `CanCharacterCarryItem` is false,
   except the designated `FindOverloadedSink` member when every normal candidate is
-  full and that member is already above capacity. A merely full member is not a
-  sink; story/quest items, the settings book, and protected containers keep their
-  safety rules. Overload guard otherwise leaves heavy containers in the world.
+  full and that member is already above capacity, or a member whose own
+  `OVERLOAD_GUARD` setting is off. A guard-off member is an explicit player
+  override, not a sink; candidate ranking and treasurer selection still prefer
+  fitting members. A merely full member is not a sink; story/quest items, the
+  settings book, and protected containers keep their safety rules. Overload
+  guard otherwise leaves heavy containers in the world.
+- A guard-off member never bypasses the story, settings-book, protected-container
+  or equipment safety checks; only the capacity check is skipped for that member.
 - When a party bag belongs to a different member than the routed recipient, account
   the moved weight against the bag owner, not the recipient.
 - Never let bag sorting move the settings book away from the picker.
