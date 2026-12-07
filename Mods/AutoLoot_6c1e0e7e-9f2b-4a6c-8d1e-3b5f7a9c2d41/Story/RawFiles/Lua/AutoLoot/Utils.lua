@@ -883,7 +883,7 @@ local NOT_GOLD_CURRENCY_KEYWORDS = {
 	"belt",
 	"key",
 	"arm_",
-	"wep_",
+	"wpn_",
 	"armor",
 	"armour",
 	"shield",

@@ -5364,8 +5364,8 @@ local function GetCarriedWeight(charGuid)
 		return cached.g, cached.known
 	end
 
-	local ok, contents, confirmedEmpty, confirmedSnapshot = pcall(GetContainerContents, charGuid, true, true)
-	if not ok or type(contents) ~= "table" or not (confirmedSnapshot or confirmedEmpty) then
+	local ok, contents, empty, confirmed = pcall(GetContainerContents, charGuid, true, true)
+	if not ok or type(contents) ~= "table" or not (confirmed or empty) then
 		overloadCharWeights[norm] = { t = now, g = nil }
 		return nil
 	end
@@ -5864,7 +5864,7 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 		isContainer = (Osi.ItemIsContainer(itemGuid) == 1)
 	end)
 	if not isContainer and IsContainerLike then
-		local ok, res = pcall(IsContainerLike, itemGuid)
+		local ok, res = pcall(IsContainerLike, itemGuid, effectivePicker)
 		if ok and res then
 			isContainer = true
 		end
@@ -6493,8 +6493,8 @@ local function IsProtectedFromWaresTransfer(itemGuid, allowManual)
 
 	if IsWaresContainer(norm) then
 		local flowerPot = (IsFlowerPotItem and IsFlowerPotItem(norm)) or false
-		local ok, _, confirmedEmpty = pcall(GetContainerContents, norm, false, true)
-		if not ok or not confirmedEmpty then
+		local ok, _, empty = pcall(GetContainerContents, norm, false, true)
+		if not ok or not empty then
 			return true, "container_contents"
 		end
 		-- Empty flower pots are automatic sale goods. Other empty containers
@@ -7161,7 +7161,12 @@ local function HandleWaresTag(object, tag)
 	-- path even when AutoLoot previously recorded a MarkedWares entry for the
 	-- same item. Automatic marking only uses safe junk categories, so this does
 	-- not bypass the automatic equipment/key/food protections.
-	if IsProtectedFromWaresTransfer(norm, true) then
+	local protected, protectReason = IsProtectedFromWaresTransfer(norm, true)
+	if protected then
+		-- The engine/client already moved the item to the For Sale category.
+		-- Clear that visual mark; the item is never transferred. Container and
+		-- equipment safety is handled inside ClearItemWaresState.
+		pcall(ClearItemWaresState, norm, protectReason)
 		return
 	end
 	local cfg = AutoLoot.GetPlayerSettings(owner)
@@ -7460,7 +7465,7 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		isPortableContainerItem = okPC and resPC or false
 	end
 	if not isPortableContainerItem and IsContainerLike then
-		local okCL, resCL = pcall(IsContainerLike, itemGuid)
+		local okCL, resCL = pcall(IsContainerLike, itemGuid, charGuid)
 		isPortableContainerItem = okCL and resCL or false
 	end
 	local isFlowerPotItem = (IsFlowerPotItem and IsFlowerPotItem(itemGuid)) or false
@@ -7556,7 +7561,7 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		isContainerFood = (Osi.ItemIsContainer(itemGuid) == 1)
 	end)
 	if not isContainerFood and IsContainerLike then
-		local ok, res = pcall(IsContainerLike, itemGuid)
+		local ok, res = pcall(IsContainerLike, itemGuid, charGuid)
 		if ok and res then
 			isContainerFood = true
 		end
@@ -7702,9 +7707,23 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	local isModSettingsBookItem = (IsModSettingsBook and IsModSettingsBook(itemGuid, sIdLower, tmplLower))
 		or sIdLower:find("autoloot_settings", 1, true)
 		or tmplLower:find("autoloot_settings", 1, true)
+
+	-- Bag sorting is a per-character setting. The routed recipient (and the
+	-- owner of a party bag, when different) must have it enabled; using the
+	-- picker's setting moved items into a companion's bags against that
+	-- companion's choice.
+	local function BagSortingEnabledFor(g)
+		if not g or g == "" then
+			return false
+		end
+		local c = AutoLoot.GetPlayerSettings and AutoLoot.GetPlayerSettings(g)
+		return c ~= nil and c.SMART_BAG_SORTING == true
+	end
+
+	local recipientBagSorting = BagSortingEnabledFor(recipientChar)
 	local targetBag = nil
 	local targetBagOwner = nil
-	if cfg and cfg.SMART_BAG_SORTING == true and not isFish and cat and not isModSettingsBookItem then
+	if recipientBagSorting and not isFish and cat and not isModSettingsBookItem then
 		local bag = FindBagForCategory(recipientChar, cat)
 		if bag and bag ~= "" and bag ~= recipientChar then
 			targetBag = bag
@@ -7723,11 +7742,12 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 				or (cat == "ingredients")
 				or (IsCraftingMaterial and IsCraftingMaterial(itemGuid, sIdLower, tmplLower))
 			-- Bags owned by other party members are only used when party
-			-- distribution is enabled; otherwise an item must never leave the
-			-- picker's own inventory.
+			-- distribution is enabled and the bag owner also enabled bag
+			-- sorting; otherwise an item must never leave the picker's own
+			-- inventory or enter a companion's bags.
 			if not isMat and distributionOn then
 				local partyBag, bagOwner = FindBagInParty(recipientChar, cat)
-				if partyBag and partyBag ~= "" and partyBag ~= recipientChar then
+				if partyBag and partyBag ~= "" and partyBag ~= recipientChar and BagSortingEnabledFor(bagOwner) then
 					-- Non-poisoned food must never be routed to an undead bag!
 					local isFoodItem = (cat == "food")
 						or (IsFoodOrDrink and IsFoodOrDrink(itemGuid, sIdLower, tmplLower))
@@ -9576,7 +9596,7 @@ local function OnContainerOpened(cg, opener)
 		ContainerAttempts[normGuid] = nil
 	end
 
-	local isCont = IsContainerLike(cg) or (normGuid ~= cg and IsContainerLike(normGuid))
+	local isCont = IsContainerLike(cg, opener) or (normGuid ~= cg and IsContainerLike(normGuid, opener))
 	if not isCont then
 		return
 	end
@@ -9599,7 +9619,7 @@ Ext.Osiris.RegisterListener("ItemTemplateOpening", 3, "after", function(tmpl, it
 	OnContainerOpened(item, char)
 end)
 Ext.Osiris.RegisterListener("CharacterUsedItem", 2, "after", function(char, item)
-	if IsContainerLike(item) then
+	if IsContainerLike(item, char) then
 		OnContainerOpened(item, char)
 	end
 end)
@@ -10036,9 +10056,10 @@ end
 
 -- One bounded legacy-food sweep. The pickup router handles new food, but items
 -- acquired before the undead fix (or food stored inside a container) can stay
--- on the wrong character. This runs only on an explicit trigger / once after
--- load, never per frame, and never moves crafting ingredients. One container
--- level is inspected; nested containers are left untouched.
+-- on the wrong character. This is invoked only from the explicit manual sort
+-- (SortPartyInventories) and the console/dialog trigger; it is never scheduled
+-- from load and never runs per frame. One container level is inspected; nested
+-- containers are left untouched.
 local isLegacyFoodSweeping = false
 local function SweepLegacyFoodFromUndead(triggerCharGuid)
 	if isLegacyFoodSweeping then

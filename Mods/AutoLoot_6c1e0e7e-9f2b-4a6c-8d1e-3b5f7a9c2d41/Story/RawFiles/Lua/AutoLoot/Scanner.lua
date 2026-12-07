@@ -120,7 +120,7 @@ local function GetModeFeedback(charGuid, mode, radius)
 	end
 	return text.off
 end
-local function IterateEntitiesNear(px, py, pz, radius, cb)
+local function IterateEntitiesNear(px, py, pz, radius, cb, charGuid)
 	if not px or not py or not pz then
 		return
 	end
@@ -150,7 +150,7 @@ local function IterateEntitiesNear(px, py, pz, radius, cb)
 				and not IsDirtMound(g)
 				and not IsBuriedOrDirtMound(g)
 			then
-				local isCont = IsContainerLike(g)
+				local isCont = IsContainerLike(g, charGuid)
 				if isCont and IsUsefulBarrel(g) then
 					isCont = false
 				end
@@ -523,7 +523,7 @@ function RunScan(charGuid, parts)
 			Enqueue(guid, "item", radiusSquared)
 			return
 		end
-	end)
+	end, charGuid)
 
 	if doCont then
 		RefreshLevelContainers(false)
@@ -685,7 +685,7 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 							ExtractFromCharacter(g, targetPlayer, curMode, curCfg)
 						end
 					else
-						local isCont = IsContainerLike(g)
+						local isCont = IsContainerLike(g, targetPlayer)
 						if isCont then
 							ProcessContainer(g, targetPlayer, curMode, curCfg)
 						else
@@ -712,7 +712,7 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 					if not targets[ig] and not IsDirtMound(ig) and not IsBuriedOrDirtMound(ig) then
 						local forbidden = (curMode ~= MODE_STEAL and IsItemForbiddenInNormalMode(ig, targetPlayer))
 						if not forbidden then
-							if IsContainerLike(ig) then
+							if IsContainerLike(ig, targetPlayer) then
 								ProcessContainer(ig, targetPlayer, curMode, curCfg)
 							else
 								local gardenHandled = false

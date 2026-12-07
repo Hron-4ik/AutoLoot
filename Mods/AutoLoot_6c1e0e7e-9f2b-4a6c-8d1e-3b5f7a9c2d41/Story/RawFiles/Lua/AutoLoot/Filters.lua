@@ -83,7 +83,7 @@ local NOT_GOLD_CURRENCY_KEYWORDS = AutoLoot.NOT_GOLD_CURRENCY_KEYWORDS
 		"belt",
 		"key",
 		"arm_",
-		"wep_",
+		"wpn_",
 		"armor",
 		"armour",
 		"shield",
@@ -934,8 +934,8 @@ local function IsItemForbiddenInNormalMode(guid, charGuid, sourceContainer)
 		cfg
 		and cfg.ALLOW_OWNED_CONTAINERS_IN_NORMAL == true
 		and (
-			(IsContainerLike and IsContainerLike(guid))
-			or (sourceContainer and IsContainerLike and IsContainerLike(sourceContainer))
+			(IsContainerLike and IsContainerLike(guid, charGuid))
+			or (sourceContainer and IsContainerLike and IsContainerLike(sourceContainer, charGuid))
 		)
 	then
 		return false
@@ -1434,7 +1434,7 @@ IsUsefulBarrel = function(guidOrSid, optSid, optTmpl)
 	return false
 end
 
-function IsContainerLike(entityGuid)
+function IsContainerLike(entityGuid, charGuid)
 	if not entityGuid or entityGuid == "" then
 		return false
 	end
@@ -1481,8 +1481,10 @@ function IsContainerLike(entityGuid)
 		end
 	end
 
-	-- Useful barrels are items to pick up, NEVER containers to search
-	local cfg = AutoLoot.GetPlayerSettings()
+	-- Useful barrels are items to pick up, NEVER containers to search. The
+	-- setting is per character; callers that know the acting character pass it
+	-- so the leader's setting does not classify barrels for everyone.
+	local cfg = AutoLoot.GetPlayerSettings(charGuid)
 	if
 		(cfg == nil or cfg.PICKUP_USEFUL_BARRELS ~= false)
 		and (IsUsefulBarrel(entityGuid) or (norm and IsUsefulBarrel(norm)))
@@ -3929,8 +3931,10 @@ local function IsJunkItem(guid, sId, tmpl)
 			end
 		end
 
-		-- Books protection unless ruined/burnt
-		if isBook or both:find("book", 1, true) then
+		-- Books protection unless ruined/burnt. IsBookOrScroll also covers
+		-- notes, letters, journals, manuals and tomes whose stats id contains
+		-- no literal "book".
+		if IsBookOrScroll(sId, tmpl) then
 			if
 				not (
 					both:find("ruined", 1, true)
@@ -4933,7 +4937,7 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 	if not isFromContainer and not isUsefulBarrel and not isPortable and not isTableware then
 		-- Equipment must never be dropped just because its template name looks
 		-- like a container (for example the FUR_Bucket_A bucket-helmet).
-		if IsContainerLike(guid) and not isEquipment then
+		if IsContainerLike(guid, charGuid) and not isEquipment then
 			DebugLog(
 				"cont_ground_" .. guid,
 				string.format("Item %s (%s) skipped: is container (not portable pickup)", Short(guid), tostring(tmpl))

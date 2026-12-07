@@ -344,6 +344,8 @@ local giveBookCheckPending = false
 local function ResetCollectionArm()
 	AutoLoot.CollectionArmed = false
 	AutoLoot.ScanPauseLogged = false
+	-- A flag sync interrupted by an error must not survive a save load.
+	AutoLoot.InFlagSync = false
 	AutoLoot.ClearScanWork()
 	if AutoLoot.ResetGardenHarvestState then
 		pcall(AutoLoot.ResetGardenHarvestState)
@@ -380,6 +382,13 @@ local function ResetCollectionArm()
 	if AutoLoot.MarkedWares then
 		for g in pairs(AutoLoot.MarkedWares) do
 			AutoLoot.MarkedWares[g] = nil
+		end
+	end
+	-- Stale "our own tag" markers would suppress the next genuine manual wares
+	-- tag on a reused GUID after loading another save.
+	if AutoLoot.WaresMarkedByMod then
+		for g in pairs(AutoLoot.WaresMarkedByMod) do
+			AutoLoot.WaresMarkedByMod[g] = nil
 		end
 	end
 	AutoLoot.MerchantTrade = nil
@@ -2204,7 +2213,7 @@ local function BeginMerchantTrade(char, instance, requireDialogMatch)
 	end
 end
 
-Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, instance)
+local function HandleObjectFlagSet(flag, char, instance)
 	-- Native StartTrade is the first flag in the merchant answer. Record the
 	-- trade state here too, because the dialog may close before the custom
 	-- AutoLoot_Merchant_Trade flag is processed.
@@ -2442,6 +2451,16 @@ Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, in
 		end)
 	end
 	AutoLoot.InFlagSync = false
+end
+
+Ext.Osiris.RegisterListener("ObjectFlagSet", 3, "after", function(flag, char, instance)
+	-- A Lua error in the long flag handler must not leave InFlagSync=true:
+	-- that would silently disable every settings-book toggle until reload.
+	local ok, err = pcall(HandleObjectFlagSet, flag, char, instance)
+	if not ok then
+		AutoLoot.InFlagSync = false
+		Log("[AutoLoot][FLAGS] ObjectFlagSet handler failed: " .. tostring(err))
+	end
 end)
 
 Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
@@ -3481,11 +3500,15 @@ local function HandleBookRead(char, itemGuid)
 		end
 
 		if shareParty then
-			-- 2. Immediately transfer to party trader (and their junk/wares bag if present)
-			local xfer = AutoLoot.TransferWaresItemToTreasurer or _G.TransferWaresItemToTreasurer
-			if xfer then
-				pcall(xfer, itemGuid)
-			end
+			-- MarkItemAsWares already runs TransferWaresItemToTreasurer
+			-- internally and honors the owner's SMART_PARTY_DISTRIBUTION
+			-- setting, so a second transfer here was redundant.
+			Log(
+				string.format(
+					"[AutoLoot] Book read: wares transfer requested by MarkItemAsWares (shareParty=%s)",
+					tostring(shareParty)
+				)
+			)
 		end
 	end
 

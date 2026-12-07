@@ -58,10 +58,10 @@ local CONFIG = {
 	-- Ambidextrous +20, Slingshot +15, Far Out Man +10. No attribute or lore
 	-- ability contributes. nil means enabled; only explicit false disables it.
 	SMART_GRENADE_ROUTING = true,
-	-- One bounded sweep per session, after the world is ready. Moves
-	-- non-poisoned food off undead party members (including food inside their
-	-- containers) and poisoned food off living members. nil means enabled for
-	-- old saves; only explicit false disables it. Never runs per frame.
+	-- Cleanup of food stored on the wrong living/undead member. The sweep is
+	-- bounded and runs as part of an explicit manual inventory sort; it is
+	-- never scheduled from load or per frame. nil means enabled for old saves;
+	-- only explicit false disables it.
 	LEGACY_FOOD_SWEEP = true,
 
 	-- Harvest ripe Herb Gardens crops. Instant mode (the default) moves the
