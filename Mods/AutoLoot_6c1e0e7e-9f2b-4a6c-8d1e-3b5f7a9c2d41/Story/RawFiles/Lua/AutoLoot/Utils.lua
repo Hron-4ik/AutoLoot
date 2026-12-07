@@ -54,6 +54,33 @@ end
 AutoLoot.HasActiveLevel = HasActiveLevel
 _G.HasActiveLevel = HasActiveLevel
 
+-- Engine reads used by hot scan paths. A despawned or invalid GUID can make
+-- these Osiris calls raise; callers should get an empty/false default instead
+-- of aborting a whole nearby-item scan.
+function AutoLoot.SafeGetTemplate(guid)
+	if not guid or guid == "" then
+		return ""
+	end
+	local ok, tmpl = pcall(Osi.GetTemplate, guid)
+	if not ok or tmpl == nil then
+		return ""
+	end
+	return tostring(tmpl)
+end
+_G.SafeGetTemplate = AutoLoot.SafeGetTemplate
+
+function AutoLoot.SafeItemIsDestroyed(guid)
+	if not guid or guid == "" then
+		return false
+	end
+	local ok, value = pcall(Osi.ItemIsDestroyed, guid)
+	if not ok then
+		return false
+	end
+	return value == 1 or value == true
+end
+_G.SafeItemIsDestroyed = AutoLoot.SafeItemIsDestroyed
+
 _G.DeadGuids = AutoLoot.DeadGuids
 _G.LuckCache = AutoLoot.LuckCache
 _G.LuckTableCache = AutoLoot.LuckTableCache
@@ -763,11 +790,21 @@ function IsPlayerOrPartyMember(g, requireCurrent)
 			end
 		end
 		if okParty and inParty == 0 and not requireCurrent then
-			-- Some SE builds expose only CharacterIsPartyMember for companions.
-			local okMember, isMember = pcall(function()
-				return Osi.CharacterIsPartyMember(g)
-			end)
-			if okMember and isMember == 1 then
+			-- Some SE builds expose only CharacterIsPartyMember/CharacterIsPlayer
+			-- for companions, and CharacterIsInPartyWith can return 0 for a
+			-- valid companion. Check both GUID forms before rejecting, but do
+			-- not fall through to the cached players here: the cache can still
+			-- contain dismissed companions.
+			local function isPartyQuery(fn, x)
+				local qok, value = pcall(fn, x)
+				return qok and value == 1
+			end
+			if
+				isPartyQuery(Osi.CharacterIsPartyMember, g)
+				or (norm and norm ~= g and isPartyQuery(Osi.CharacterIsPartyMember, norm))
+				or isPartyQuery(Osi.CharacterIsPlayer, g)
+				or (norm and norm ~= g and isPartyQuery(Osi.CharacterIsPlayer, norm))
+			then
 				return true
 			end
 			return false

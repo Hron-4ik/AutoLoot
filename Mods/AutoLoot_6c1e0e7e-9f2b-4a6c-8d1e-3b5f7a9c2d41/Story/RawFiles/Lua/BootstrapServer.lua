@@ -3235,14 +3235,17 @@ end
 -- log while every party member already had the book.
 local function GetBookRecipients()
 	local list, seen = {}, {}
-	local filterLiving = AutoLoot.WorldReady == true
-	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
+	local filterCurrent = AutoLoot.WorldReady == true
 	local function add(g)
 		if not g or g == "" or tostring(g):lower() == "s_player" then
 			return
 		end
 		local norm = NormalizeGuid(g) or g
-		if filterLiving and livingCheck and not livingCheck(norm) then
+		-- Include dead current party members: their inventory survives
+		-- resurrection, and filtering them out left them without the book until
+		-- a reload or a new join event. IsPlayerOrPartyMember(..., true) still
+		-- excludes dismissed companions.
+		if filterCurrent and not IsPlayerOrPartyMember(norm, true) then
 			return
 		end
 		if norm and #norm == 36 and not seen[norm] then
@@ -3320,6 +3323,7 @@ GiveBookToParty = function()
 	end
 
 	if #missing == 0 then
+		AutoLoot.BookAddRetries = {}
 		if not GiveBookSettled and not unknown then
 			GiveBookSettled = true
 			DebugLog("give_book_done", "GiveBookToParty: settings book already present for every party member")
@@ -3329,19 +3333,58 @@ GiveBookToParty = function()
 	end
 	GiveBookSettled = false
 
+	-- Verify every add. A silent failure used to leave the member without the
+	-- book until the next load; retry once per member, then stop instead of
+	-- adding a copy on every party event.
+	local addRetry = false
 	for _, p in ipairs(missing) do
 		Log("GiveBookToParty: выдаём книгу персонажу " .. Short(p))
 		local ok, err = pcall(function()
 			Osi.ItemTemplateAddTo(AutoLoot.AUTO_LOOT_FULL, p, 1, 0)
 		end)
+		local attempts = (AutoLoot.BookAddRetries and AutoLoot.BookAddRetries[p]) or 0
 		if not ok then
+			if attempts < 1 then
+				AutoLoot.BookAddRetries = AutoLoot.BookAddRetries or {}
+				AutoLoot.BookAddRetries[p] = attempts + 1
+				addRetry = true
+			end
 			Log(
 				"GiveBookToParty: не удалось выдать книгу персонажу "
 					.. Short(p)
 					.. ": "
 					.. tostring(err)
 			)
+		else
+			local hasBook = CharacterHasBook(p)
+			if hasBook == true then
+				if AutoLoot.BookAddRetries then
+					AutoLoot.BookAddRetries[p] = nil
+				end
+			elseif hasBook == false then
+				if attempts < 1 then
+					AutoLoot.BookAddRetries = AutoLoot.BookAddRetries or {}
+					AutoLoot.BookAddRetries[p] = attempts + 1
+					addRetry = true
+					Log(
+						"GiveBookToParty: книга не появилась у "
+							.. Short(p)
+							.. "; повторяем один раз"
+					)
+				else
+					Log(
+						"GiveBookToParty: книга так и не появилась у "
+							.. Short(p)
+							.. "; больше не добавляем в этой сессии"
+					)
+				end
+			else
+				Log("GiveBookToParty: entity недоступен для проверки книги у " .. Short(p))
+			end
 		end
+	end
+	if addRetry then
+		ScheduleGiveBookToParty(2000)
 	end
 	retryUnknownEntities()
 end
@@ -3504,6 +3547,24 @@ Ext.Osiris.RegisterListener("CharacterJoinedParty", 1, "after", function(char)
 	ScheduleCheck(1500, RequestClientLanguages)
 end)
 
+-- A party member who was dead during load or a join event is skipped by the
+-- book handout while dead (or the add can fail); retry once they are back.
+-- Keep the registration optional: an older Script Extender build without this
+-- Osiris event must not abort the rest of the bootstrap.
+pcall(function()
+	Ext.Osiris.RegisterListener("CharacterResurrected", 1, "after", function(char)
+		if not IsPlayerOrPartyMember(char, true) then
+			return
+		end
+		local norm = NormalizeGuid(char) or char
+		if AutoLoot.BookAddRetries then
+			AutoLoot.BookAddRetries[norm] = nil
+			AutoLoot.BookAddRetries[char] = nil
+		end
+		ScheduleGiveBookToParty(2000)
+	end)
+end)
+
 AutoLoot.LastBookUse = {}
 
 local function IsAutoLootTemplate(tmpl, itemGuid)
@@ -3630,13 +3691,16 @@ local function HandleBookRead(char, itemGuid)
 			or (_G.SafeGetItemEntity and _G.SafeGetItemEntity(itemGuid))
 		local sIdLower = ent and tostring(ent.StatsId or ""):lower() or ""
 		local tmplLower = tostring(tmpl or ""):lower()
-		local itemText = sIdLower .. " " .. tmplLower
+		local disp = ent and tostring(ent.CustomDisplayName or ent.DisplayName or ""):lower() or ""
+		local itemText = sIdLower .. " " .. tmplLower .. " " .. disp
 		if
 			itemText:find("note", 1, true)
 			or itemText:find("letter", 1, true)
 			or itemText:find("journal", 1, true)
 			or itemText:find("diary", 1, true)
 			or itemText:find("document", 1, true)
+			or itemText:find("paper", 1, true)
+			or itemText:find("parchment", 1, true)
 		then
 			markWares = false
 			Log("[AutoLoot] Book read: note/letter/journal kept off the wares pipeline: " .. Short(itemGuid), true)

@@ -590,7 +590,7 @@ local function IsDirtMound(guid)
 		return true
 	end
 
-	local tmplUuid = tostring(Osi.GetTemplate(guid) or ""):lower()
+	local tmplUuid = tostring((AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(guid)) or ""):lower()
 	local normTmplUuid = NormalizeGuid(tmplUuid)
 	if DIRT_PILE_TEMPLATE_UUIDS[tmplUuid] or (normTmplUuid and DIRT_PILE_TEMPLATE_UUIDS[normTmplUuid]) then
 		return true
@@ -753,7 +753,7 @@ local function IsPortableContainer(guid)
 	if not guid or guid == "" then
 		return false
 	end
-	local tmpl = tostring(Osi.GetTemplate(guid) or ""):lower()
+	local tmpl = tostring((AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(guid)) or ""):lower()
 	-- Flower pots are explicitly portable. Some placed pots are containers whose
 	-- item proxy reports CanBePickedUp=false even though the root template is a
 	-- normal item; do not let that flag hide them from portable pickup.
@@ -1394,7 +1394,7 @@ IsUsefulBarrel = function(guidOrSid, optSid, optTmpl)
 					end
 				end)
 			end
-			local rawTmpl = tostring(Osi.GetTemplate(guidOrSid) or ""):lower()
+			local rawTmpl = tostring((AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(guidOrSid)) or ""):lower()
 			if rawTmpl ~= "" then
 				tmplStr = tmplStr .. " " .. rawTmpl
 			end
@@ -1498,9 +1498,9 @@ function IsContainerLike(entityGuid, charGuid)
 	end
 
 	-- 2. Inspect template: items like cups, mugs, bottles, buckets, tools, junk, paintings, statues, books are NEVER loot containers
-	local rawTmpl = tostring(Osi.GetTemplate(entityGuid) or ""):lower()
+	local rawTmpl = tostring((AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(entityGuid)) or ""):lower()
 	if rawTmpl == "" and norm and norm ~= entityGuid then
-		rawTmpl = tostring(Osi.GetTemplate(norm) or ""):lower()
+		rawTmpl = tostring((AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(norm)) or ""):lower()
 	end
 	if rawTmpl == "" and it and it.RootTemplate and it.RootTemplate.Name then
 		rawTmpl = tostring(it.RootTemplate.Name):lower()
@@ -3367,7 +3367,7 @@ local function IsModSettingsBook(itemGuid, sIdLower, tmplLower)
 	end
 	local it = SafeGetItemEntity(itemGuid)
 	local sId = tostring(sIdLower or (it and it.StatsId) or ""):lower()
-	local tmpl = tostring(tmplLower or Osi.GetTemplate(itemGuid) or ""):lower()
+	local tmpl = tostring(tmplLower or (AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(itemGuid)) or ""):lower()
 	local rtName = ""
 	pcall(function()
 		if it and it.RootTemplate and it.RootTemplate.Name then
@@ -3448,7 +3448,7 @@ local function IsGameJunkItem(itemGuid, sIdLower, tmplLower)
 
 	local it = SafeGetItemEntity(itemGuid)
 	local sId = tostring(sIdLower or (it and it.StatsId) or ""):lower()
-	local tmpl = tostring(tmplLower or Osi.GetTemplate(itemGuid) or ""):lower()
+	local tmpl = tostring(tmplLower or (AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(itemGuid)) or ""):lower()
 
 	-- USER DIRECTIVE: Broken bottles, fish bones/skeletons, ruby, cups, mugs are crafting ingredients, NOT junk!
 	if
@@ -4604,7 +4604,7 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 		DebugLog("uncoll_" .. guid, string.format("Item %s skipped: marked uncollectable", Short(guid)))
 		return false
 	end
-	local tmpl = Osi.GetTemplate(guid)
+	local tmpl = (AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(guid)) or ""
 	-- Hidden NPC natural weapons must never enter a party inventory. They are
 	-- invisible, unbreakable and undroppable, but still weigh tens of kilograms
 	-- each; a corpse loot pass used to collect them.
@@ -4616,7 +4616,7 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 		)
 		return false
 	end
-	if Osi.ItemIsDestroyed(guid) == 1 then
+	if AutoLoot.SafeItemIsDestroyed and AutoLoot.SafeItemIsDestroyed(guid) then
 		return false
 	end
 	if not isFromContainer and Osi.ItemIsInInventory(guid) == 1 then

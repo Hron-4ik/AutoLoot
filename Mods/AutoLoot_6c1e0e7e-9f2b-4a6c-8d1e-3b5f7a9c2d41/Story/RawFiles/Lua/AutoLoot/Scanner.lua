@@ -160,17 +160,26 @@ local function IterateEntitiesNear(px, py, pz, radius, cb, charGuid)
 	local okIt, items = pcall(Ext.Entity.GetItemGuidsAroundPosition, px, py, pz, radius)
 	if okIt and items then
 		for _, g in pairs(items) do
-			if
-				not IsDeadGuid(g)
-				and not IsOffStage(g, nil, false)
-				and not IsDirtMound(g)
-				and not IsBuriedOrDirtMound(g)
-			then
-				local isCont = IsContainerLike(g, charGuid)
-				if isCont and IsUsefulBarrel(g) then
-					isCont = false
+			local okItem, errItem = pcall(function()
+				if
+					not IsDeadGuid(g)
+					and not IsOffStage(g, nil, false)
+					and not IsDirtMound(g)
+					and not IsBuriedOrDirtMound(g)
+				then
+					local isCont = IsContainerLike(g, charGuid)
+					if isCont and IsUsefulBarrel(g) then
+						isCont = false
+					end
+					cb(g, { isItem = true, isContainer = isCont })
 				end
-				cb(g, { isItem = true, isContainer = isCont })
+			end)
+			if not okItem then
+				LogThrottled(
+					"scan_near_item:" .. tostring(g),
+					5,
+					"[AutoLoot] nearby item scan failed for " .. tostring(g) .. ": " .. tostring(errItem)
+				)
 			end
 		end
 	end

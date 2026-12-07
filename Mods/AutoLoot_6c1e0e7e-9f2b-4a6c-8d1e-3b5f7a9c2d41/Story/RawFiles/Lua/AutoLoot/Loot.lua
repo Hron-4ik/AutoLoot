@@ -1286,7 +1286,7 @@ local function IsSkillbook(itemGuid, sIdLower, tmplLower)
 	end
 	local it = SafeGetItemEntity(itemGuid)
 	sIdLower = tostring(sIdLower or (it and it.StatsId) or ""):lower()
-	tmplLower = tostring(tmplLower or Osi.GetTemplate(itemGuid) or ""):lower()
+	tmplLower = tostring(tmplLower or (AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(itemGuid)) or ""):lower()
 	if
 		sIdLower:find("skillbook", 1, true)
 		or tmplLower:find("skillbook", 1, true)
@@ -1310,7 +1310,7 @@ local function IsReadableBookOrNote(itemGuid, cat, sIdLower, tmplLower)
 	end
 	local it = SafeGetItemEntity(itemGuid)
 	sIdLower = tostring(sIdLower or (it and it.StatsId) or ""):lower()
-	tmplLower = tostring(tmplLower or Osi.GetTemplate(itemGuid) or ""):lower()
+	tmplLower = tostring(tmplLower or (AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(itemGuid)) or ""):lower()
 
 	-- Exclude AutoLoot configuration book and other mod settings books
 	if
@@ -6665,6 +6665,21 @@ local function IsProtectedFromWaresTransfer(itemGuid, allowManual)
 		return true, "quest_item"
 	end
 	if not allowManual then
+		-- Readable notes, letters, paper and parchment are often quest-related
+		-- but do not always carry the story flag. Keep them out of the automatic
+		-- wares pipeline; a manual mark is still allowed.
+		if
+			combined:find("letter", 1, true)
+			or combined:find("note", 1, true)
+			or combined:find("paper", 1, true)
+			or combined:find("parchment", 1, true)
+			or combined:find("document", 1, true)
+			or combined:find("diary", 1, true)
+		then
+			return true, "readable_note"
+		end
+	end
+	if not allowManual then
 		if
 			sIdLower:match("^key_")
 			or tmplLower:match("^key_")
@@ -7434,7 +7449,7 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	if containerGuid and IsBuriedOrDirtMound(containerGuid) then
 		return false
 	end
-	if Osi.ItemIsDestroyed(itemGuid) == 1 then
+	if AutoLoot.SafeItemIsDestroyed and AutoLoot.SafeItemIsDestroyed(itemGuid) then
 		return false
 	end
 
@@ -7446,7 +7461,7 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 			return false
 		end
 	end
-	local tmpl = Osi.GetTemplate(itemGuid)
+	local tmpl = (AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(itemGuid)) or ""
 	local item = SafeGetItemEntity(itemGuid)
 	local sId = (item and IsItemProxy(item)) and tostring(item.StatsId or "") or ""
 	local isGold = IsGoldItem(itemGuid, sId, tmpl)
@@ -8936,7 +8951,7 @@ local function ExtractNearbyContainer(cg, g, mode, cfg)
 			return 0
 		end
 	end
-	local tmpl = tostring(Osi.GetTemplate(cg) or ""):lower()
+	local tmpl = tostring((AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(cg)) or ""):lower()
 	local isHinted = false
 	for _, kw in ipairs(CONFIG.NEARBY_TEMPLATE_HINTS) do
 		if tmpl:find(kw, 1, true) then
