@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `D9E1B4C1F751D6AC8546CE56B65BDCDA4D7F18A1B583ED30E0496593F9E6EE1C`
-  (984,299 bytes; code commit `8383645`, audit round 5 fixes on top of 9.90,
+  `4C28946EB5429414B19A07A738BF8B33CE363F2259305770E8C6A038BE3C82D1`
+  (985,834 bytes; code commit `0c44411`, audit round 6 fixes on top of 9.90,
   version not bumped; docs-only follow-up commit updates this file)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -26,6 +26,14 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 
 ## Current state
 
+- **Audit round 6 fixes (commit `0c44411`, same 9.90):** paper/parchment/notes
+  and letters are protected from automatic wares (manual marks still allowed),
+  and stale marks are cleared on read; `SafeGetTemplate`/`SafeItemIsDestroyed`
+  guard hot scan paths and the nearby-item loop is fault-tolerant per item;
+  `IsPlayerOrPartyMember` checks both GUID forms and `CharacterIsPlayer`;
+  settings-book adds are verified with one bounded retry; a
+  `CharacterResurrected` hook retries the handout. Static validation and
+  185/185 PAK comparison only; in-game retest still required.
 - **Audit round 5 fixes (commit `8383645`, same 9.90):** settings-book
   collection now deduplicates GUIDs before removing excess copies and verifies
   the kept copy; readable notes/letters/journals/documents are kept off the
@@ -260,6 +268,10 @@ do not edit `build/` by hand.
     retest is still pending; verify that duplicate-book cleanup leaves exactly
     one copy, notes/letters stay in inventory after reading, and a manual wares
     mark still transfers after a stale marker window.
+12. **Fixed statically (commit `0c44411`) — audit round 6**: paper/parchment/
+    note/letter protection and stale-mark clearing; safe template/destroyed
+    reads in hot scans; two-GUID party membership fallback; verified book add
+    with one retry; resurrection handout retry. Runtime retest is still pending.
 
 ## Low-context rules
 

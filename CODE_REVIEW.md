@@ -3,13 +3,13 @@
 Date: 2026-12-07
 
 Scope: current working tree and PAK
-`D9E1B4C1F751D6AC8546CE56B65BDCDA4D7F18A1B583ED30E0496593F9E6EE1C`
-(984,299 bytes, code commit `8383645`), static checks only.
+`4C28946EB5429414B19A07A738BF8B33CE363F2259305770E8C6A038BE3C82D1`
+(985,834 bytes, code commit `0c44411`), static checks only.
 
 ## Verdict
 
 The code parses, the dialogs and localization are internally consistent, and the
-packaged PAK matches the source tree. The audit round-5 fixes are included on
+packaged PAK matches the source tree. The audit round-6 fixes are included on
 top of the previous review commits, but there has been no in-game smoke test
 after them. The package is ready for runtime testing, not for a final release.
 
@@ -39,6 +39,12 @@ after them. The package is ready for runtime testing, not for a final release.
 | Resolved | Hidden-NPC cleanup walked only one bag level despite the two-level contract. | Fixed in `8383645` |
 | Resolved | `WaresMarkedByMod` markers could leak and swallow a later genuine manual tag. Markers now expire after 10 s. | Fixed in `8383645` |
 | P2 | Audit round-5 fixes have static validation only; runtime retest still pending. | Test pending |
+| Resolved | Note guard missed `paper`/`parchment` and did not clear stale wares marks. Readable note types are now protected from automatic wares and cleared on read. | Fixed in `0c44411` |
+| Resolved | Unguarded `Osi.GetTemplate`/`ItemIsDestroyed` in hot scan paths could abort a nearby scan. Added safe helpers and per-item pcall. | Fixed in `0c44411` |
+| Resolved | `IsPlayerOrPartyMember` rejected valid companions when `CharacterIsInPartyWith` returned 0. Now checks both GUID forms and `CharacterIsPlayer`. | Fixed in `0c44411` |
+| Resolved | Settings-book add was not verified and had no retry. Now verifies and retries once per member. | Fixed in `0c44411` |
+| Resolved | Dead party members never received the book on resurrection. Handout now includes dead current members and retries on `CharacterResurrected`. | Fixed in `0c44411` |
+| P2 | Audit round-6 fixes have static validation only; runtime retest still pending. | Test pending |
 
 ## Static checks passed
 
@@ -73,7 +79,12 @@ after them. The package is ready for runtime testing, not for a final release.
   - capacity at Strength 13 shows 1030 kg;
   - overload sink scenarios A–E pass;
   - duplicate-book cleanup leaves exactly one settings book;
-  - reading a note/letter/journal keeps it in inventory;
-  - a manual wares mark still transfers after the 10 s marker window.
+  - reading a note/letter/journal/paper/parchment keeps it in inventory;
+  - a stale wares mark on such a note is cleared when it is read;
+  - a manual wares mark still transfers after the 10 s marker window;
+  - a nearby scan continues after one invalid/despawned item;
+  - a valid companion is recognized by ownership/wares checks;
+  - a member dead during the handout receives the book after resurrection;
+  - a failed book add is retried once without accumulating copies.
 - Decide the co-op support statement and translation review status.
 - Publish the final checksum after the runtime test.
