@@ -109,23 +109,27 @@ uses that party maximum in game; the overload guard uses the same real engine va
 `Party distribution` applies the smart role rules first (books to the treasurer,
 food to a living member, gear to the matching specialist, and so on). If the
 preferred recipient cannot carry the item, AutoLoot falls back to the party member
-with the most free capacity. Candidates are ordered by free weight (slack), not
-round-robin: an almost-empty character can receive several items before a character
-with less free space gets one. Check every party member and their bags before
-assuming loot is missing.
+with the most free capacity, or to a member whose own `Overload guard` is off if
+nobody fits. Candidates are ordered by free weight (slack), not round-robin: an
+almost-empty character can receive several items before a character with less free
+space gets one. Check every party member and their bags before assuming loot is
+missing.
 
-`Overload guard` prevents over-capacity transfers. If no member can carry an item
-and one member is already overweight (including after the player manually moved
-items onto them), AutoLoot uses that member as the designated overload sink: only
-a character whose carried weight is already above capacity qualifies, so a member
-who merely lacks room for this one item is not used. This keeps the rest of the
-party from crossing the limit; if nobody is overweight, the item or container
-stays in the world and a later scan retries it. Story/quest items, the settings
-book, and protected containers keep their normal safety rules. Heavy chests and
-barrels (roughly 50-150 kg) need real free weight. Free inventory, raise **Weight
-capacity**, or disable `Overload guard` if you accept the over-capacity risk.
-`!autoloot_capacity` reports capacity state and `!autoloot_explain` explains routing
-decisions.
+`Overload guard` prevents over-capacity transfers and is set per character. A
+member whose own guard is off is an explicit override: they may receive the item
+even when full, but candidate ranking and treasurer selection still prefer members
+that fit. This override never bypasses story/quest, settings-book, protected-
+container or equipment safety. If no member fits and no guard-off member is
+available, AutoLoot may use a character who is already overweight (including after
+the player manually moved items onto them) as the designated overload sink: only a
+character whose carried weight is already above capacity qualifies, so a merely
+full member with the guard on is never used. If no character fits, no one has the
+guard off, and no one is overweight, the item or container stays in the world and a
+later scan retries it.
+Heavy chests and barrels (roughly 50-150 kg) need real free weight. Free inventory,
+raise **Weight capacity**, or disable `Overload guard` for the affected character
+if you accept the over-capacity risk. `!autoloot_capacity` reports capacity state
+and `!autoloot_explain` explains routing decisions.
 
 Container contents are transferred individually. AutoLoot tries another recipient
 when it confirms the item is still at its original location. Containers with failed

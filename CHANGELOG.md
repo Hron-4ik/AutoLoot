@@ -1,5 +1,24 @@
 # Changelog
 
+## 9.90 — follow-up audit fixes (unreleased)
+
+Visible version stays 9.90; PAK SHA256
+`42EF15BC0AC8E2BF1452F93B01B04AD568209D67D1BF3685C8F28C69C44E1819`
+(983,216 bytes, code commit `8dca0bc`).
+
+- `RankCandidatesForItem` now sorts by the fit flag before slack, so a fitting
+  member with unknown capacity stays ahead of a guard-off full fallback.
+- Container guard-off fallback now uses the same `overload-guard-off` status and
+  log wording as normal routing.
+- `GetBestTreasurer` memoizes capacity checks within one selection, avoiding
+  duplicate `CanCharacterCarryItem` reads and logs.
+- Clarified the targeted auto-wares comment: it is independent of the generic
+  junk classifier but still behind the `MARK_JUNK_AS_WARES` master switch.
+- Updated `ARCHITECTURE.md` and `README.md` for per-character `OVERLOAD_GUARD`,
+  guard-off fallback and overload-sink precedence.
+- Static validation and 185/185 PAK comparison only; in-game retest still
+  required.
+
 ## 9.90 — audit fixes (unreleased)
 
 Visible version stays 9.90; PAK SHA256

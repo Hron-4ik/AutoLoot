@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `24BD397F0A819A8A6ECBD8647D7FF065965FD8D84CB5E70FB6C0FC235F605566`
-  (983,023 bytes; code commit `49645aa`, audit fixes on top of 9.90,
+  `42EF15BC0AC8E2BF1452F93B01B04AD568209D67D1BF3685C8F28C69C44E1819`
+  (983,216 bytes; code commit `8dca0bc`, follow-up audit fixes on top of 9.90,
   version not bumped; docs-only follow-up commit updates this file)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -26,6 +26,15 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 
 ## Current state
 
+- **Follow-up audit fixes (commit `8dca0bc`, same 9.90):**
+  `RankCandidatesForItem` now orders fitting candidates before guard-off
+  fallbacks even when capacity is unknown; the container guard-off fallback
+  uses the same status/log wording as normal routing; `GetBestTreasurer`
+  memoizes capacity checks within one selection; the targeted auto-wares
+  comment now matches its `MARK_JUNK_AS_WARES` master switch. `ARCHITECTURE.md`
+  and `README.md` document the per-character guard override and sink
+  precedence. Static validation and 185/185 PAK comparison only; in-game
+  retest still required.
 - **Audit fixes (commit `49645aa`, same 9.90):** each character's
   `OVERLOAD_GUARD` setting is now honored by routing priority, candidate
   ranking and treasurer selection; members that fit are still preferred over
@@ -227,7 +236,9 @@ do not edit `build/` by hand.
 9. **Resolved (static) — per-character guard and safety cleanups**: routing
    priority, candidate ranking and treasurer selection honor `OVERLOAD_GUARD`;
    `ItemDropped` position reads are guarded; dead fallbacks and misleading logs
-   were removed; dialog-variable defaults are neutral English. Runtime still
+   were removed; dialog-variable defaults are neutral English. Follow-up
+   `8dca0bc` fixed fit-before-slack ordering, container guard-off logging,
+   duplicate capacity reads and the architecture/readme docs. Runtime still
    pending.
 10. **Separate task — localization**: the Thai settings book currently shows a mix of
    Thai and English rows even though those handles exist in the Thai XML. Treat this

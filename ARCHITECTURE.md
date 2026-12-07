@@ -173,23 +173,27 @@ priority rules:
 `Loot.lua` builds the routing context and handles capacity/overload guards. Dead
 characters are excluded from party candidates and thievery calculations.
 
-Capacity is checked before routing. `CARRY_WEIGHT_BOOST` is in grams. The engine
+Capacity is checked while routing. `CARRY_WEIGHT_BOOST` is in grams. The engine
 applies one party-wide `Ext.ExtraData["CarryWeightBase"]` (the highest active boost),
 so the guard uses that real base plus `10000 * Strength`. The engine default is
 `900000`, which means 1000 kg at Strength 10 and 1030 kg at Strength 13; a lower
 per-character setting does not reduce the character's actual capacity in game. When bag sorting
 places loot in another member's bag, the bag owner's capacity is checked and the
-moved weight is charged to that owner. `RankCandidatesForItem`
-keeps only members for which `CanCharacterCarryItem` is true and orders them by free
-capacity (slack) descending; it is not round-robin. Role priority runs first, then the
-free-capacity fallback. When no normal candidate fits, `FindOverloadedSink` may select
-a member whose current carried weight is **already above** capacity; that member is the
-designated overload sink and may receive ordinary loot, containers, and food that
-would otherwise overflow the rest of the party. A merely full member is not a sink.
-Story/quest items, the settings book, and protected containers keep their normal safety
-rules. `OVERLOAD_GUARD` otherwise leaves an item or container in the world when no
-candidate fits; `[AutoLoot][OVERLOAD]` records the carried/capacity/item weight. Heavy
-containers may need free inventory or a larger weight setting.
+moved weight is charged to that owner. `RankCandidatesForItem` keeps members that fit
+and also includes members whose own `OVERLOAD_GUARD` is off; fitting members are
+sorted first by the fit flag, then by free capacity (slack) descending. It is not
+round-robin. Role priority runs first, and a guard-off member keeps normal role
+priority; candidate ranking and treasurer selection still prefer fitting members.
+If the selected recipient is guard-off, the item may go there despite being full:
+that is an explicit player override, not a sink. Only when no fitting or usable
+guard-off fallback exists does `FindOverloadedSink` consider a member whose current
+carried weight is **already above** capacity; that member is the designated
+overload sink and may receive ordinary loot, containers, and food that would
+otherwise overflow the rest of the party. A merely full member with the guard on is not a sink. Story/quest
+items, the settings book, and protected containers keep their normal safety rules.
+With the guard on and no fitting, guard-off, or sink candidate, the item or container
+stays in the world; `[AutoLoot][OVERLOAD]` records the carried/capacity/item weight.
+Heavy containers may need free inventory or a larger weight setting.
 
 ---
 
@@ -435,8 +439,9 @@ Do not break these without an explicit design change:
 10. Keep `AutoLoot_On/Off_*` flags in sync across dialog, BootstrapServer, and Config.
 11. Overload guard must not force a transfer into a member for which
     `CanCharacterCarryItem` is false, except a designated `FindOverloadedSink`
-    member who is already above capacity when every normal candidate is full.
-    Story/quest items, the settings book, and protected containers keep their
-    safety rules.
+    member who is already above capacity when every normal candidate is full, or
+    a member whose own `OVERLOAD_GUARD` setting is off. A guard-off member never
+    bypasses the story, settings-book, protected-container or equipment safety
+    checks; only the capacity check is skipped for that member.
 12. Do not mark a container opened while valid contents failed transfer; keep it
     retryable.
