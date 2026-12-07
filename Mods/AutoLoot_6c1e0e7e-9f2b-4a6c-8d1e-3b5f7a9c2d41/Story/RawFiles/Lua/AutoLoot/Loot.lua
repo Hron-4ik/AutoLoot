@@ -393,39 +393,69 @@ local function GetBestTreasurer(charGuid, itemGuid, amount)
 
 	local bestChar = nil
 	local bestBarter = -1
-	-- An overloaded trader must not win on Barter alone: score only members who
-	-- can actually take the item. The guard still reroutes if nobody can.
-	local function blocked(g)
+	-- The carry guard is per character. A member whose own guard is off may take
+	-- the item when nobody fits, but a member who fits still wins on Barter:
+	-- "guard off" is permission, not priority.
+	local function canTake(g)
 		-- When the caller supplies the actual item, that item is authoritative.
 		-- Do not consult the global RoutingItem here: it can still point at a
 		-- different pickup and would hide a perfectly valid treasurer.
 		if itemGuid and AutoLoot.CanCharacterCarryItem then
-			return AutoLoot.CanCharacterCarryItem(g, itemGuid, amount) == false
+			return AutoLoot.CanCharacterCarryItem(g, itemGuid, amount) ~= false
 		end
-		return AutoLoot.CapacityBlocksForRouting and AutoLoot.CapacityBlocksForRouting(g) or false
+		-- Rule resolution has no concrete item yet; use the same routing hook
+		-- as before so a full trader does not win on Barter and get rerouted.
+		if AutoLoot.CapacityBlocksForRouting then
+			return AutoLoot.CapacityBlocksForRouting(g) ~= true
+		end
+		return true
 	end
-	if eligible(leader) and not blocked(leader) then
-		bestChar = leader
-		bestBarter = GetBarterLevel(leader)
+	local function acceptable(g)
+		if not eligible(g) then
+			return false
+		end
+		if canTake(g) then
+			return true
+		end
+		return OverloadGuardEnabledFor(g) == false
+	end
+	local function consider(g)
+		local norm = (NormalizeGuid and NormalizeGuid(g)) or g
+		local b = GetBarterLevel(norm)
+		if b > bestBarter then
+			bestBarter = b
+			bestChar = norm
+		end
 	end
 
+	-- First pass: members who actually fit.
+	if acceptable(leader) and canTake(leader) then
+		consider(leader)
+	end
 	for _, pg in ipairs(players or {}) do
-		if eligible(pg) then
-			local normPg = (NormalizeGuid and NormalizeGuid(pg)) or pg
-			local b = GetBarterLevel(normPg)
-			if blocked(normPg) then
-				b = -1
-			end
-			if b > bestBarter then
-				bestBarter = b
-				bestChar = normPg
+		if acceptable(pg) and canTake(pg) then
+			consider(pg)
+		end
+	end
+
+	-- Second pass: nobody fits, so a member with the guard explicitly off may
+	-- take the item. A merely full member with the guard on stays blocked.
+	if not bestChar then
+		bestBarter = -1
+		if acceptable(leader) then
+			consider(leader)
+		end
+		for _, pg in ipairs(players or {}) do
+			if acceptable(pg) then
+				consider(pg)
 			end
 		end
 	end
 
 	if not bestChar or tostring(bestChar):lower() == "s_player" then
-		bestChar = eligible(leader) and not blocked(leader) and leader or nil
-		if not bestChar and eligible(charGuid) and not blocked(charGuid) then
+		if acceptable(leader) then
+			bestChar = leader
+		elseif acceptable(charGuid) then
 			bestChar = (NormalizeGuid and NormalizeGuid(charGuid)) or charGuid
 		end
 	end
@@ -5696,9 +5726,11 @@ local function FindOverloadedSink(pickerGuid, exclude, opts)
 	return best, bestInfo
 end
 
--- Ranked list of party members that can actually carry the item, best free
--- capacity first, picker winning ties. opts.onlyLiving/onlyUndead restrict the
--- list for food (non-poisoned food must never end up on an undead member).
+-- Ranked list of party members that may receive the item, best free capacity
+-- first, picker winning ties. Members that fit come before members whose own
+-- carry guard is off; the latter are a last-resort fallback. opts.onlyLiving/
+-- onlyUndead restrict the list for food (non-poisoned food never goes to an
+-- undead member).
 local function RankCandidatesForItem(itemGuid, pickerGuid, exclude, opts)
 	opts = opts or {}
 	local pickerNorm = pickerGuid and (NormalizeGuid(pickerGuid) or pickerGuid) or nil
@@ -5725,7 +5757,9 @@ local function RankCandidatesForItem(itemGuid, pickerGuid, exclude, opts)
 		end
 		if not skip then
 			local fits, info = CanCharacterCarryItem(g, itemGuid, opts.amount)
-			if fits then
+			-- A guard-off member is included even when full. Sorting by slack
+			-- keeps every fitting member ahead of these fallbacks.
+			if fits or OverloadGuardEnabledFor(g) == false then
 				ranked[#ranked + 1] = {
 					guid = g,
 					slack = info.slack or -math.huge,
@@ -5763,9 +5797,15 @@ _G.GetCarryCapacity = GetCarryCapacity
 
 -- Routing priority hook. `CollectItem` sets `AutoLoot.RoutingItem` for one item;
 -- a member who cannot carry that item scores 0 instead of winning a rule on
--- stats and only then being rerouted by the capacity guard. Unknown capacity,
--- or the guard switched off, changes nothing.
+-- stats and only then being rerouted by the capacity guard. Unknown capacity
+-- changes nothing; a member whose own guard is off keeps normal priority.
 local function CapacityBlocksForRouting(charGuid)
+	-- The guard is per character. A member whose own carry guard is off
+	-- explicitly accepts overload, so capacity must not zero their routing
+	-- priority before the final destination check can honor that setting.
+	if OverloadGuardEnabledFor(charGuid) == false then
+		return false
+	end
 	local route = AutoLoot.RoutingItem
 	if not route or not route.guid or route.enabled == false then
 		return false
@@ -6121,7 +6161,8 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 		end
 
 		if primaryExcluded or not fits then
-			local ranked = RankCandidatesForItem(itemGuid, effectivePicker, excludeSet, { amount = amount })
+			local ranked, rankedDetails =
+				RankCandidatesForItem(itemGuid, effectivePicker, excludeSet, { amount = amount })
 			local alternative = nil
 			for _, g in ipairs(ranked) do
 				local key = NormalizeGuid(g) or g
@@ -6132,16 +6173,32 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 			end
 			if alternative then
 				target = alternative
-				status = "overload-rerouted"
-				Log(
-					string.format(
-						"[AutoLoot][OVERLOAD] %s: %s -> %s (free capacity fallback)",
-						Short(itemGuid),
-						CharLabel(primary),
-						CharLabel(target)
-					),
-					true
-				)
+				local altInfo = rankedDetails and rankedDetails[alternative]
+				if altInfo and altInfo.fits == false then
+					-- A guard-off member is an explicit override, not free
+					-- capacity. Keep the log honest.
+					status = "overload-guard-off"
+					Log(
+						string.format(
+							"[AutoLoot][OVERLOAD] %s: %s -> %s (carry guard disabled for recipient)",
+							Short(itemGuid),
+							CharLabel(primary),
+							CharLabel(target)
+						),
+						true
+					)
+				else
+					status = "overload-rerouted"
+					Log(
+						string.format(
+							"[AutoLoot][OVERLOAD] %s: %s -> %s (free capacity fallback)",
+							Short(itemGuid),
+							CharLabel(primary),
+							CharLabel(target)
+						),
+						true
+					)
+				end
 			elseif isStoryItem then
 				-- Quest safety: a story item is never left in the world, and it
 				-- is never moved to an overload sink either.
@@ -6196,6 +6253,8 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 		routeReason = routeReason .. " | overloaded: story item kept"
 	elseif status == "overload-rerouted" then
 		routeReason = routeReason .. " | overload fallback"
+	elseif status == "overload-guard-off" then
+		routeReason = routeReason .. " | carry guard off"
 	elseif status == "overload-sink" then
 		routeReason = routeReason .. " | overloaded sink"
 	end
@@ -6637,7 +6696,7 @@ end
 -- Undo a wares mark. Used when a protected item was flagged by an older build
 -- or by a client inventory action; clearing the flag keeps the item visible in the
 -- normal inventory instead of the "For Sale" category.
-local function ClearItemWaresState(itemGuid, reason, flagsOnly)
+local function ClearItemWaresState(itemGuid, reason)
 	if not itemGuid or itemGuid == "" then
 		return false
 	end
@@ -6657,13 +6716,7 @@ local function ClearItemWaresState(itemGuid, reason, flagsOnly)
 	-- run it on a container. Clearing only the flags/tag is safe.
 	local isContainer = IsWaresContainer(norm)
 	local isEquipment = IsEquipmentItem and IsEquipmentItem(norm)
-	if
-		not flagsOnly
-		and not isContainer
-		and not isEquipment
-		and native
-		and type(native.SetMarkedAsWares) == "function"
-	then
+	if not isContainer and not isEquipment and native and type(native.SetMarkedAsWares) == "function" then
 		pcall(native.SetMarkedAsWares, ent or norm, false)
 	else
 		if ent then
@@ -6862,18 +6915,31 @@ local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
 	if guard and not CanCharacterCarryItem(normTreasurer, norm, amt) then
 		-- Wares already have a home. If the selected trader is full, try the
 		-- next fitting living party member before leaving them in place.
-		local ranked = AutoLoot.RankCandidatesForItem
-			and AutoLoot.RankCandidatesForItem(norm, normOwner, nil, { amount = amt })
+		local ranked, rankedDetails = nil, nil
+		if AutoLoot.RankCandidatesForItem then
+			ranked, rankedDetails = AutoLoot.RankCandidatesForItem(norm, normOwner, nil, { amount = amt })
+		end
 		if ranked then
 			for _, candidate in ipairs(ranked) do
 				local key = NormalizeGuid(candidate) or candidate
 				if key ~= normOwner and key ~= normTreasurer then
 					normTreasurer = key
+					local info = rankedDetails and rankedDetails[key]
+					if info and info.fits == false then
+						Log(
+							string.format(
+								"[AutoLoot][OVERLOAD] wares %s: %s has the carry guard disabled; using it as the fallback recipient",
+								Short(norm),
+								Short(key)
+							),
+							true
+						)
+					end
 					break
 				end
 			end
 		end
-		if not CanCharacterCarryItem(normTreasurer, norm, amt) then
+		if not CanCharacterCarryItem(normTreasurer, norm, amt) and OverloadGuardEnabledFor(normTreasurer) then
 			return false
 		end
 	end
@@ -7281,12 +7347,12 @@ local function AutoMarkSelectedJunkAsWares(itemGuid, charGuid, sIdLower, tmplLow
 	-- not re-mark, but still make sure it reaches the wares/trader bag. This
 	-- is the path that left bowls inside a companion's food bag.
 	if IsItemMarkedAsWares(itemGuid) then
-		TransferWaresItemToTreasurer(itemGuid)
-		return true, kind
+		local transferred = TransferWaresItemToTreasurer(itemGuid)
+		return true, kind, transferred == true
 	end
 
-	local ok = MarkItemAsWares(itemGuid, charGuid, nil, kind)
-	return ok == true, kind
+	local ok, transferred = MarkItemAsWares(itemGuid, charGuid, nil, kind)
+	return ok == true, kind, transferred == true
 end
 
 CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
@@ -7951,14 +8017,14 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		-- Runs immediately after pickup and does not depend on
 		-- MARK_JUNK_AS_WARES.
 		if not destroyed then
-			local callOk, targetedOk, targetedKind =
+			local callOk, targetedOk, targetedKind, targetedTransferred =
 				pcall(AutoMarkSelectedJunkAsWares, itemGuid, charGuid, sIdLower, tmplLower)
 			if not callOk then
 				Log("[AutoLoot][AUTO-WARES] error: " .. tostring(targetedOk))
-				targetedOk, targetedKind = false, nil
+				targetedOk, targetedKind, targetedTransferred = false, nil, false
 			end
 			if targetedKind and (not targetedOk or not isJunkForWares) then
-				if targetedOk then
+				if targetedOk and targetedTransferred then
 					local treasurer = GetBestTreasurer(charGuid) or charGuid
 					Log(
 						string.format(
@@ -7966,6 +8032,14 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 							tostring(targetedKind),
 							tostring(sId),
 							Short(treasurer)
+						)
+					)
+				elseif targetedOk then
+					Log(
+						string.format(
+							"[AutoLoot][AUTO-WARES] %s %s marked as wares; transfer failed",
+							tostring(targetedKind),
+							tostring(sId)
 						)
 					)
 				else

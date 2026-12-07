@@ -120,6 +120,17 @@ local function AutoLootIsMovingItem(item)
 	return moving and moving[NormalizeGuid(item) or item] == true
 end
 
+local function SafeGetPosition(guid)
+	if not guid or guid == "" then
+		return nil, nil, nil
+	end
+	local ok, x, y, z = pcall(Osi.GetPosition, guid)
+	if not ok then
+		return nil, nil, nil
+	end
+	return x, y, z
+end
+
 local function ScheduleDropCheck(callback)
 	local generation = AutoLoot.DropTrackingGeneration
 	ScheduleCheck(50, function()
@@ -193,8 +204,8 @@ Ext.Osiris.RegisterListener("ItemDropped", 1, "after", function(item)
 
 	if not fromPlayer then
 		for _, p in ipairs(GetCachedPlayers()) do
-			local px, py, pz = Osi.GetPosition(p)
-			local ix, iy, iz = Osi.GetPosition(item)
+			local px, py, pz = SafeGetPosition(p)
+			local ix, iy, iz = SafeGetPosition(item)
 			if px and ix then
 				local dist = math.sqrt((px - ix) ^ 2 + (py - iy) ^ 2 + (pz - iz) ^ 2)
 				if dist <= 5.0 then
@@ -429,7 +440,7 @@ if Ext.RegisterConsoleCommand then
 		end)
 		Log("[AutoLoot] manual inventory sort requested by console")
 		ScheduleCheck(100, function()
-			local sort = AutoLoot.SortParty or _G.SortParty or AutoLoot.SortPartyInventories
+			local sort = AutoLoot.SortParty or _G.SortParty or _G.SortPartyInventories
 			if sort then
 				pcall(sort, host, true)
 			end
@@ -2434,7 +2445,7 @@ local function HandleObjectFlagSet(flag, char, instance)
 		AutoLoot.InFlagSync = false
 		Log("[AutoLoot] manual inventory sort requested by " .. Short(char))
 		ScheduleCheck(300, function()
-			local sort = AutoLoot.SortParty or _G.SortParty or AutoLoot.SortPartyInventories
+			local sort = AutoLoot.SortParty or _G.SortParty or _G.SortPartyInventories
 			if sort then
 				pcall(sort, char, true)
 			end
@@ -2802,10 +2813,10 @@ local function HandleToggleWares(payloadStr, userId)
 					else
 						local clear = AutoLoot.ClearItemWaresState or _G.ClearItemWaresState
 						if clear then
-							-- Do not pass flagsOnly=true: ClearItemWaresState
-							-- already skips the native SetMarkedAsWares call for
-							-- containers/equipment, and ordinary items must lose
-							-- the server-side wares mark too.
+							-- ClearItemWaresState already skips the native
+							-- SetMarkedAsWares call for containers/equipment,
+							-- and ordinary items must lose the server-side
+							-- wares mark too.
 							pcall(clear, guid, "net-unmark")
 						end
 					end
@@ -3353,9 +3364,15 @@ Ext.Events.SessionLoaded:Subscribe(function()
 end)
 
 Ext.Osiris.RegisterListener("CharacterStatusApplied", 3, "after", function(target, status)
-	if status == "ENCUMBERED" or status == "OVERENCUMBERED" then
-		AutoLoot.ClearObsoleteEncumbrance(target, status)
+	if status ~= "ENCUMBERED" and status ~= "OVERENCUMBERED" then
+		return
 	end
+	-- Non-party characters must be ignored before any settings/capacity work:
+	-- GetPlayerConfig is lazy and would otherwise create entries for NPCs.
+	if not IsPlayerOrPartyMember(target, true) then
+		return
+	end
+	AutoLoot.ClearObsoleteEncumbrance(target, status)
 end)
 
 Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
