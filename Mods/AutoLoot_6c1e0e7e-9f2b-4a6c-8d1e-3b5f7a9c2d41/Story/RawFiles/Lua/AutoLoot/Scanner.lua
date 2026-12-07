@@ -120,6 +120,17 @@ local function GetModeFeedback(charGuid, mode, radius)
 	end
 	return text.off
 end
+local function SafeGetPosition(guid)
+	if not guid or guid == "" then
+		return nil, nil, nil
+	end
+	local ok, x, y, z = pcall(Osi.GetPosition, guid)
+	if not ok then
+		return nil, nil, nil
+	end
+	return x, y, z
+end
+
 local function IterateEntitiesNear(px, py, pz, radius, cb, charGuid)
 	if not px or not py or not pz then
 		return
@@ -136,7 +147,12 @@ local function IterateEntitiesNear(px, py, pz, radius, cb, charGuid)
 	local okCh, chars = pcall(Ext.Entity.GetCharacterGuidsAroundPosition, px, py, pz, radius)
 	if okCh and chars then
 		for _, g in pairs(chars) do
-			if (not Osi.ObjectIsCharacter or Osi.ObjectIsCharacter(g) == 1) and not IsOffStage(g, nil, true) then
+			local isChar = true
+			if Osi.ObjectIsCharacter then
+				local okIsChar, result = pcall(Osi.ObjectIsCharacter, g)
+				isChar = okIsChar and result == 1
+			end
+			if isChar and not IsOffStage(g, nil, true) then
 				cb(g, { isCharacter = true })
 			end
 		end
@@ -221,7 +237,7 @@ local function RefreshLevelContainers(force)
 		-- IsContainerLike and are absent from the proximity item query. Keep
 		-- them in the level index so the portable-container pass can reach them.
 		if isCont or isFlowerPot then
-			local px, py, pz = Osi.GetPosition(guid)
+			local px, py, pz = SafeGetPosition(guid)
 			if px then
 				LevelContainers[guid] = { x = px, y = py, z = pz }
 			end
@@ -643,14 +659,14 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 
 	local mx, my, mz
 	if moundGuid then
-		mx, my, mz = Osi.GetPosition(moundGuid)
+		mx, my, mz = SafeGetPosition(moundGuid)
 	end
 	if not mx and directObjectGuid then
-		mx, my, mz = Osi.GetPosition(directObjectGuid)
+		mx, my, mz = SafeGetPosition(directObjectGuid)
 	end
 	if not mx then
 		for g, _ in pairs(targets) do
-			local px, py, pz = Osi.GetPosition(g)
+			local px, py, pz = SafeGetPosition(g)
 			if px then
 				mx, my, mz = px, py, pz
 				break
@@ -658,7 +674,7 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 		end
 	end
 	if not mx then
-		mx, my, mz = Osi.GetPosition(targetPlayer)
+		mx, my, mz = SafeGetPosition(targetPlayer)
 	end
 
 	local function doLootPass()

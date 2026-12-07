@@ -346,6 +346,12 @@ local function ResetCollectionArm()
 	AutoLoot.ScanPauseLogged = false
 	-- A flag sync interrupted by an error must not survive a save load.
 	AutoLoot.InFlagSync = false
+	-- A dialog instance/speaker from before a save/load is stale. Leaving the
+	-- instance set made OnBookUsed think the book menu was already open.
+	AutoLoot.CurrentSettingsDialogInstance = nil
+	AutoLoot.CurrentSettingsSpeaker = nil
+	AutoLoot.SettingsDialogOpenedAt = nil
+	AutoLoot.BookEntityAttempts = 0
 	AutoLoot.ClearScanWork()
 	if AutoLoot.ResetGardenHarvestState then
 		pcall(AutoLoot.ResetGardenHarvestState)
@@ -2796,7 +2802,11 @@ local function HandleToggleWares(payloadStr, userId)
 					else
 						local clear = AutoLoot.ClearItemWaresState or _G.ClearItemWaresState
 						if clear then
-							pcall(clear, guid, "net-unmark", true)
+							-- Do not pass flagsOnly=true: ClearItemWaresState
+							-- already skips the native SetMarkedAsWares call for
+							-- containers/equipment, and ordinary items must lose
+							-- the server-side wares mark too.
+							pcall(clear, guid, "net-unmark")
 						end
 					end
 					processed = processed + 1
@@ -3011,17 +3021,20 @@ local function GetInventoryEntryGuid(entry)
 	return nil
 end
 
-local function HasBookInInventoryList(list, allowContainers)
+local function HasBookInInventoryList(list, allowContainers, visited, depth)
 	if type(list) ~= "table" then
 		return false
 	end
+	visited = visited or {}
+	depth = depth or 0
 	for _, entry in pairs(list) do
 		if IsAutoLootBookItem(entry) then
 			return true
 		end
-		if allowContainers then
+		if allowContainers and depth < 4 then
 			local g = GetInventoryEntryGuid(entry)
-			if g and g ~= "" then
+			if g and g ~= "" and not visited[g] then
+				visited[g] = true
 				local isContainer = false
 				pcall(function()
 					isContainer = (Osi.ItemIsContainer(g) == 1)
@@ -3036,7 +3049,7 @@ local function HasBookInInventoryList(list, allowContainers)
 						local ok, nested = pcall(function()
 							return bag:GetInventoryItems()
 						end)
-						if ok and HasBookInInventoryList(nested, false) then
+						if ok and HasBookInInventoryList(nested, true, visited, depth + 1) then
 							return true
 						end
 					end
@@ -3064,7 +3077,9 @@ end
 local function CharacterHasBook(charGuid)
 	local ent = SafeGetBookCharacter(charGuid)
 	if not ent then
-		return false
+		-- The entity is not available yet. Returning false here made the
+		-- handout add a duplicate; let GiveBookToParty retry instead.
+		return nil
 	end
 
 	local found = false
@@ -3089,6 +3104,49 @@ local function IsExactAutoLootBook(guid)
 		or t == tostring(AutoLoot.AUTO_LOOT_BOOK_NAME or ""):lower()
 end
 
+-- Collect exact settings-book copies from the character inventory, including
+-- one or more nested containers. The presence check has the same depth limit;
+-- a bag-in-bag copy must count as present or GiveBookToParty hands out a
+-- duplicate that RemoveExtraBooks cannot see.
+local function CollectExactAutoLootBooks(list, out, visited, depth)
+	if type(list) ~= "table" then
+		return
+	end
+	out = out or {}
+	visited = visited or {}
+	depth = depth or 0
+	for _, entry in pairs(list) do
+		local g = GetInventoryEntryGuid(entry)
+		if g and g ~= "" then
+			if IsExactAutoLootBook(g) then
+				table.insert(out, g)
+			elseif depth < 4 and not visited[g] then
+				visited[g] = true
+				local isContainer = false
+				pcall(function()
+					isContainer = (Osi.ItemIsContainer(g) == 1)
+				end)
+				if isContainer then
+					local bag = nil
+					pcall(function()
+						bag = (AutoLoot.SafeGetItemEntity and AutoLoot.SafeGetItemEntity(g))
+							or (_G.SafeGetItemEntity and _G.SafeGetItemEntity(g))
+					end)
+					if bag then
+						local ok, nested = pcall(function()
+							return bag:GetInventoryItems()
+						end)
+						if ok then
+							CollectExactAutoLootBooks(nested, out, visited, depth + 1)
+						end
+					end
+				end
+			end
+		end
+	end
+	return out
+end
+
 -- v16 handed out one extra book to every owner because the inventory lookup
 -- failed. Keep the first copy and remove the extras; the item is the mod's own
 -- settings book, identified by an exact template match.
@@ -3098,25 +3156,16 @@ local function RemoveExtraBooks(charGuid)
 		return
 	end
 
-	local keep, extras = nil, {}
+	local books = {}
 	pcall(function()
 		local items = ent:GetInventoryItems()
-		if type(items) ~= "table" then
-			return
-		end
-		for _, entry in pairs(items) do
-			local g = GetInventoryEntryGuid(entry)
-			if g and IsExactAutoLootBook(g) then
-				if keep == nil then
-					keep = g
-				else
-					table.insert(extras, g)
-				end
-			end
+		if type(items) == "table" then
+			CollectExactAutoLootBooks(items, books)
 		end
 	end)
 
-	for _, g in ipairs(extras) do
+	for i = 2, #books do
+		local g = books[i]
 		local ok, err = pcall(Osi.ItemRemove, g)
 		if ok then
 			Log("[AutoLoot] removed duplicate settings book " .. Short(g))
@@ -3190,18 +3239,39 @@ GiveBookToParty = function()
 	AutoLoot.GiveAttempts = 0
 
 	local missing = {}
+	local unknown = false
 	for _, p in ipairs(players) do
-		if CharacterHasBook(p) then
+		local hasBook = CharacterHasBook(p)
+		if hasBook == nil then
+			unknown = true
+		elseif hasBook then
 			RemoveExtraBooks(p)
 		else
 			table.insert(missing, p)
 		end
 	end
+
+	local function retryUnknownEntities()
+		if not unknown then
+			AutoLoot.BookEntityAttempts = 0
+			return
+		end
+		AutoLoot.BookEntityAttempts = (AutoLoot.BookEntityAttempts or 0) + 1
+		if AutoLoot.BookEntityAttempts <= 3 then
+			DebugLog("give_book_wait", "GiveBookToParty: character entity not ready; retrying")
+			ScheduleGiveBookToParty(2000)
+		else
+			DebugLog("give_book_wait", "GiveBookToParty: entity still unavailable; stopping retries")
+			AutoLoot.BookEntityAttempts = 0
+		end
+	end
+
 	if #missing == 0 then
-		if not GiveBookSettled then
+		if not GiveBookSettled and not unknown then
 			GiveBookSettled = true
 			DebugLog("give_book_done", "GiveBookToParty: settings book already present for every party member")
 		end
+		retryUnknownEntities()
 		return
 	end
 	GiveBookSettled = false
@@ -3220,6 +3290,7 @@ GiveBookToParty = function()
 			)
 		end
 	end
+	retryUnknownEntities()
 end
 
 ScheduleGiveBookToParty = function(delayMs)
@@ -3459,10 +3530,11 @@ local function HandleBookRead(char, itemGuid)
 	end
 
 	local now = Ext.Utils.MonotonicTime()
-	if lastBookReadTime[itemGuid] and (now - lastBookReadTime[itemGuid]) < 1200 then
+	local readKey = tostring(readerNorm or char or "") .. "|" .. tostring(itemGuid)
+	if lastBookReadTime[readKey] and (now - lastBookReadTime[readKey]) < 1200 then
 		return
 	end
-	lastBookReadTime[itemGuid] = now
+	lastBookReadTime[readKey] = now
 
 	-- Quest books, story items, equipment and containers must never be sent
 	-- to the wares trader by the read-book hook. This also clears a stale

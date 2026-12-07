@@ -699,6 +699,10 @@ local contextUI = {
 }
 local ADD_TO_WARES = 50
 local WARES_WINDOW_MS = 5000
+-- Match the server's HandleWaresTransferRequest limit (10 per window). The
+-- old client cap of 8 silently left the ninth and later shift-marked items to
+-- expire before they were sent.
+local WARES_SEND_LIMIT = 10
 
 local function UIFileName(ui)
 	return (ui.Path or ""):lower():match("[^/\\]+$")
@@ -763,7 +767,10 @@ local function QueueWaresAction(item, explicit)
 		explicit = explicit,
 		wasExcludedFromHotbar = item.DontAddToHotbar == true,
 		confirmBy = now + 250,
-		expires = now + 2 * WARES_WINDOW_MS,
+		-- A large shift-selection drains at WARES_SEND_LIMIT per window. Keep
+		-- enough headroom that ordinary "mark all visible wares" bursts do not
+		-- silently lose their tail.
+		expires = now + 6 * WARES_WINDOW_MS,
 	}
 end
 
@@ -842,7 +849,7 @@ Ext.Events.Tick:Subscribe(function()
 	for key, pending in pairs(pendingWares) do
 		if now >= pending.expires then
 			pendingWares[key] = nil
-		elseif #waresSendTimes < 8 then
+		elseif #waresSendTimes < WARES_SEND_LIMIT then
 			local item = ResolveItemEntityClient(pending.guid)
 			if
 				item

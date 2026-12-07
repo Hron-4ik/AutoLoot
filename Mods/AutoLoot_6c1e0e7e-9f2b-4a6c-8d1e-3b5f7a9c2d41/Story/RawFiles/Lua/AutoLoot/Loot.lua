@@ -13,6 +13,24 @@ local BAG_KEYWORDS = AutoLoot.BAG_KEYWORDS or _G.BAG_KEYWORDS
 local MODE_OFF = _G.MODE_OFF or 0
 local MODE_STEAL = _G.MODE_STEAL or 2
 local IsContainerLocked = AutoLoot.IsContainerLocked or _G.IsContainerLocked
+
+-- The capacity guard belongs to the character who will RECEIVE the item.
+-- Reading it from the picker/source let one character's "off" setting disable
+-- the guard for every destination in the party. The global CONFIG switch
+-- still disables the feature for everyone.
+local function OverloadGuardEnabledFor(charGuid)
+	if CONFIG and CONFIG.OVERLOAD_GUARD == false then
+		return false
+	end
+	if not charGuid or charGuid == "" or tostring(charGuid):lower() == "s_player" then
+		return true
+	end
+	local cfg = AutoLoot.GetPlayerSettings and AutoLoot.GetPlayerSettings(charGuid)
+	return cfg == nil or cfg.OVERLOAD_GUARD ~= false
+end
+AutoLoot.OverloadGuardEnabledFor = OverloadGuardEnabledFor
+_G.OverloadGuardEnabledFor = OverloadGuardEnabledFor
+
 local GetPartyMembers = nil
 local IsContainerOpened
 local function IsUncollectable(g)
@@ -406,8 +424,8 @@ local function GetBestTreasurer(charGuid, itemGuid, amount)
 	end
 
 	if not bestChar or tostring(bestChar):lower() == "s_player" then
-		bestChar = eligible(leader) and leader or nil
-		if not bestChar and eligible(charGuid) then
+		bestChar = eligible(leader) and not blocked(leader) and leader or nil
+		if not bestChar and eligible(charGuid) and not blocked(charGuid) then
 			bestChar = (NormalizeGuid and NormalizeGuid(charGuid)) or charGuid
 		end
 	end
@@ -5828,9 +5846,7 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 			Log("[AutoLoot][ROUTE-DISABLED] party distribution is OFF; items stay with the picker", true)
 		end
 		if
-			(not CONFIG or CONFIG.OVERLOAD_GUARD ~= false)
-			and (not cfg or cfg.OVERLOAD_GUARD ~= false)
-			and not CanCharacterCarryItem(effectivePicker, itemGuid, amount)
+			OverloadGuardEnabledFor(effectivePicker) and not CanCharacterCarryItem(effectivePicker, itemGuid, amount)
 		then
 			return nil, "overload"
 		end
@@ -5901,9 +5917,7 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 		pcall(function()
 			containerStory = (Osi.ItemIsStoryItem(itemGuid) == 1)
 		end)
-		local containerGuard = not (
-			(CONFIG and CONFIG.OVERLOAD_GUARD == false) or (cfg and cfg.OVERLOAD_GUARD == false)
-		)
+		local containerGuard = OverloadGuardEnabledFor(effectivePicker)
 		if containerGuard and not containerStory then
 			local fits, info = CanCharacterCarryItem(effectivePicker, itemGuid, amount)
 			if fits == false then
@@ -6020,7 +6034,7 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 	-- return nil so CollectItem leaves the item in the world instead of dropping
 	-- it at the picker's feet. Settings books and containers returned above
 	-- unchanged.
-	local guard = not ((CONFIG and CONFIG.OVERLOAD_GUARD == false) or (cfg and cfg.OVERLOAD_GUARD == false))
+	local targetGuard = target and OverloadGuardEnabledFor(target) or false
 	-- The engine also flags ordinary mod items as story items (seen in game:
 	-- TOOL_Market_Wagon_Wheel_A, FUR_CraftingStation_Event_A), so a story flag
 	-- must not switch the guard off entirely. Story items may be handed to a
@@ -6033,14 +6047,14 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 	local status = "ok"
 	-- A disabled guard must leave a trace: otherwise an item that lands on a
 	-- heavy character looks like a broken guard instead of a setting.
-	if not guard and target and not overloadGuardOffLogged then
+	if target and not targetGuard and not overloadGuardOffLogged then
 		overloadGuardOffLogged = true
 		Log(
-			"[AutoLoot][OVERLOAD] capacity guard is disabled in settings; routed items go to the recipient unchanged",
+			"[AutoLoot][OVERLOAD] capacity guard is disabled for the recipient; routed items go to the recipient unchanged",
 			true
 		)
 	end
-	if guard and target then
+	if targetGuard and target then
 		local primary = target
 		local primaryKey = NormalizeGuid(primary) or primary
 		local primaryExcluded = false
@@ -6317,7 +6331,7 @@ local function GetEquippedItemSet(charGuid, force)
 	for _, slot in ipairs(EQUIPPED_SLOTS) do
 		local equipped = nil
 		pcall(function()
-			equipped = Osi.CharacterGetEquippedItem(charGuid, slot)
+			equipped = Osi.CharacterGetEquippedItem(norm, slot)
 		end)
 		if equipped and equipped ~= "" and not IsNullGuid(equipped) then
 			set[NormalizeGuid(equipped) or equipped] = true
@@ -6327,13 +6341,13 @@ local function GetEquippedItemSet(charGuid, force)
 	-- returned by CharacterGetEquippedItem for every slot spelling; these two
 	-- queries give the secondary check an independent path.
 	pcall(function()
-		local weapon = Osi.CharacterGetEquippedWeapon(charGuid)
+		local weapon = Osi.CharacterGetEquippedWeapon(norm)
 		if weapon and weapon ~= "" and not IsNullGuid(weapon) then
 			set[NormalizeGuid(weapon) or weapon] = true
 		end
 	end)
 	pcall(function()
-		local shield = Osi.CharacterGetEquippedShield(charGuid)
+		local shield = Osi.CharacterGetEquippedShield(norm)
 		if shield and shield ~= "" and not IsNullGuid(shield) then
 			set[NormalizeGuid(shield) or shield] = true
 		end
@@ -6844,7 +6858,7 @@ local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
 		return false
 	end
 
-	local guard = (not CONFIG or CONFIG.OVERLOAD_GUARD ~= false) and (not ownerCfg or ownerCfg.OVERLOAD_GUARD ~= false)
+	local guard = OverloadGuardEnabledFor(normTreasurer)
 	if guard and not CanCharacterCarryItem(normTreasurer, norm, amt) then
 		-- Wares already have a home. If the selected trader is full, try the
 		-- next fitting living party member before leaving them in place.
@@ -7416,7 +7430,11 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		end
 	end
 
-	local amount = Osi.ItemGetAmount(itemGuid) or 1
+	local amount = 1
+	local okAmount, rawAmount = pcall(Osi.ItemGetAmount, itemGuid)
+	if okAmount and tonumber(rawAmount) then
+		amount = math.max(1, tonumber(rawAmount))
+	end
 	if amount <= 0 then
 		amount = 1
 	end
@@ -7496,7 +7514,9 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	local routingItem = {
 		guid = itemGuid,
 		amount = amount,
-		enabled = not ((CONFIG and CONFIG.OVERLOAD_GUARD == false) or (cfg and cfg.OVERLOAD_GUARD == false)),
+		-- Global switch only: each candidate's own guard is consulted when the
+		-- destination is chosen, never the picker's setting.
+		enabled = not (CONFIG and CONFIG.OVERLOAD_GUARD == false),
 	}
 	AutoLoot.RoutingItem = routingItem
 	local okEx, best, exStatus =
@@ -7628,7 +7648,7 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		-- Re-check capacity here so a full undead/living recipient cannot make
 		-- the transfer silently fail; if nobody suitable has room, the item
 		-- stays in the world. Story items keep their original recipient.
-		if routingItem.enabled and not overloadStory then
+		if routingItem.enabled and not overloadStory and OverloadGuardEnabledFor(recipientChar) then
 			local foodFits, foodInfo = CanCharacterCarryItem(recipientChar, itemGuid, amount)
 			if not foodFits then
 				local poisoned = (IsPoisonedFoodOrDrink and IsPoisonedFoodOrDrink(itemGuid, sIdLower, tmplLower))
@@ -7776,7 +7796,7 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	-- A party bag may belong to a different member than the routed recipient.
 	-- The inventory weight belongs to the bag owner, so do not accept the move
 	-- if the owner has no free capacity.
-	if routingItem.enabled and targetBag and targetBagOwner and targetBagOwner ~= recipientChar then
+	if targetBag and targetBagOwner and targetBagOwner ~= recipientChar and OverloadGuardEnabledFor(targetBagOwner) then
 		local bagOwnerFits, bagOwnerInfo = CanCharacterCarryItem(targetBagOwner, itemGuid, amount)
 		if bagOwnerFits == false then
 			Log(
@@ -9175,7 +9195,7 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 	if not IsValidPickupItem(guid, picker, mode, false, cfg) then
 		return false
 	end
-	local guard = (not CONFIG or CONFIG.OVERLOAD_GUARD ~= false) and cfg.OVERLOAD_GUARD ~= false
+	local guard = OverloadGuardEnabledFor(picker)
 	if guard and cfg.SMART_PARTY_DISTRIBUTION == false and not CanCharacterCarryItem(picker, guid, 1) then
 		return false
 	end
@@ -9197,7 +9217,14 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 		return false
 	end
 	local recipient, status = FindBestPartyMemberForItemEx(guid, picker, "junk", "", template:lower(), cfg, nil, 1)
-	if not recipient or (guard and status ~= "overload-sink" and not CanCharacterCarryItem(recipient, guid, 1)) then
+	if
+		not recipient
+		or (
+			status ~= "overload-sink"
+			and OverloadGuardEnabledFor(recipient)
+			and not CanCharacterCarryItem(recipient, guid, 1)
+		)
+	then
 		return false
 	end
 	local ok, spawned = pcall(function()
@@ -9574,8 +9601,8 @@ local function OnContainerOpened(cg, opener)
 	if IsStoryContainer(cg) then
 		return
 	end
-	local normGuid = NormalizeGuid(cg)
-	if normGuid and normGuid ~= cg and IsProtectedContainer(normGuid) then
+	local normGuid = NormalizeGuid(cg) or cg
+	if normGuid ~= cg and IsProtectedContainer(normGuid) then
 		return
 	end
 
@@ -9586,7 +9613,6 @@ local function OnContainerOpened(cg, opener)
 	end
 	LastHookProcess[cg] = now
 
-	local normGuid = NormalizeGuid(cg)
 	AutoLoot.OpenedContainers[cg] = nil
 	AutoLoot.OpenedContainers[normGuid] = nil
 	EmptyContainers[cg] = nil
@@ -9872,12 +9898,7 @@ local function TryHarvestGardenCrop(guid, charGuid)
 		if Osi.ItemIsInInventory(guid) == 1 then
 			return ResolveWaresOwner(guid) == picker
 		end
-		local current = AutoLoot.GetPlayerSettings(charGuid)
-		if
-			CONFIG.OVERLOAD_GUARD ~= false
-			and current.OVERLOAD_GUARD ~= false
-			and not CanCharacterCarryItem(picker, guid, 1)
-		then
+		if OverloadGuardEnabledFor(picker) and not CanCharacterCarryItem(picker, guid, 1) then
 			return false, "overloaded"
 		end
 		local ok = SafeTransferItem(guid, picker, 1)
@@ -10275,11 +10296,7 @@ local function SweepLegacyFoodFromUndead(triggerCharGuid)
 			if amount <= 0 then
 				amount = 1
 			end
-			if
-				CONFIG.OVERLOAD_GUARD ~= false
-				and cfg.OVERLOAD_GUARD ~= false
-				and not CanCharacterCarryItem(target, normItem, amount)
-			then
+			if OverloadGuardEnabledFor(target) and not CanCharacterCarryItem(target, normItem, amount) then
 				return
 			end
 			if SafeTransferItem(normItem, target, amount) then
@@ -10434,8 +10451,9 @@ local function SortPartyInventories(triggerCharGuid, force)
 		end
 
 		-- Legacy food is corrected even when bag sorting is disabled. This is
-		-- the explicit/manual path; the bootstrap schedules the same sweep once
-		-- after load, so it is not part of any frame loop.
+		-- the explicit/manual path only: the bootstrap never schedules this
+		-- sweep from load or a region event, and it is not part of any frame
+		-- loop.
 		pcall(SweepLegacyFoodFromUndead, leaderGuid)
 
 		if not anyBagSorting then
@@ -10656,12 +10674,12 @@ local function SortPartyInventories(triggerCharGuid, force)
 										end
 									end
 
-									local guard = CONFIG.OVERLOAD_GUARD ~= false and cfg.OVERLOAD_GUARD ~= false
+									local recipientGuard = OverloadGuardEnabledFor(recipient)
 									if
 										not recipient
 										or (
 											recipient ~= normPg
-											and guard
+											and recipientGuard
 											and not CanCharacterCarryItem(recipient, normIg, amount)
 										)
 									then
@@ -10687,7 +10705,7 @@ local function SortPartyInventories(triggerCharGuid, force)
 											not bagOwner
 											or (
 												bagOwner ~= normPg
-												and guard
+												and OverloadGuardEnabledFor(bagOwner)
 												and not CanCharacterCarryItem(bagOwner, normIg, amount)
 											)
 										)
