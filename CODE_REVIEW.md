@@ -3,16 +3,15 @@
 Date: 2026-12-07
 
 Scope: current working tree and PAK
-`42EF15BC0AC8E2BF1452F93B01B04AD568209D67D1BF3685C8F28C69C44E1819`
-(983,216 bytes, code commit `8dca0bc`), static checks only.
+`D9E1B4C1F751D6AC8546CE56B65BDCDA4D7F18A1B583ED30E0496593F9E6EE1C`
+(984,299 bytes, code commit `8383645`), static checks only.
 
 ## Verdict
 
 The code parses, the dialogs and localization are internally consistent, and the
-packaged PAK matches the source tree. The audit fixes and follow-up fixes are
-included, but there has been no in-game smoke test after them or after the
-previous two review commits. The package is ready for runtime testing, not for a
-final release.
+packaged PAK matches the source tree. The audit round-5 fixes are included on
+top of the previous review commits, but there has been no in-game smoke test
+after them. The package is ready for runtime testing, not for a final release.
 
 ## Findings
 
@@ -33,6 +32,13 @@ final release.
 | P2 | 17 non-English/Russian translations are machine-produced. | Native review desirable |
 | P2 | `GetPlayerConfig` can lazily create entries for non-party owners. All known call sites are now party-scoped; stale entries should still be monitored. | Resolved static; monitor |
 | P3 | Localization width exceeds 1.45× English in several languages (French 17 rows, Spanish 7, Polish 6, German/Russian/Ukrainian/Czech/Italian/Amlatspanish 3–5). No translation defects; possible UI truncation. | Cosmetic risk |
+| Resolved | Settings-book duplicate cleanup could delete the only copy when the inventory binding returned the same GUID twice. Collection now deduplicates by GUID and verifies the kept copy. | Fixed in `8383645` |
+| Resolved | Readable notes/letters/journals/documents without a story flag could be auto-marked as wares and sold after reading. They now stay off the automatic wares pipeline. | Fixed in `8383645` |
+| Resolved | `SafeTransferItem` only retried the alternate GUID form when `ItemToInventory` threw, not when it returned `false`. | Fixed in `8383645` |
+| Resolved | Unguarded `Osi.GetPosition` in `RunScan` and `ExtractNearbyContainer`. | Fixed in `8383645` |
+| Resolved | Hidden-NPC cleanup walked only one bag level despite the two-level contract. | Fixed in `8383645` |
+| Resolved | `WaresMarkedByMod` markers could leak and swallow a later genuine manual tag. Markers now expire after 10 s. | Fixed in `8383645` |
+| P2 | Audit round-5 fixes have static validation only; runtime retest still pending. | Test pending |
 
 ## Static checks passed
 
@@ -45,7 +51,7 @@ final release.
 - Localization: 19 languages × 148 handles in `Mods`, 19 × 205 in `Public`,
   94 dialog handles; `tools/build_localization.py --check` passes and
   `tools/audit_localization.py` reports no defects.
-- PAK: 185/185 files match the staging tree after line-ending normalization;
+- PAK: 185/185 files match the staging tree by exact SHA256;
   installed PAK SHA256 equals the built PAK.
 - Weight design verified: 900,000 g base + 10,000 g/Strength; 1000 kg at
   Strength 10, 1030 kg at Strength 13; party-wide maximum.
@@ -65,6 +71,9 @@ final release.
   - manual wares mark, shift-mark and unmark work;
   - flower pots still collect without duplication;
   - capacity at Strength 13 shows 1030 kg;
-  - overload sink scenarios A–E pass.
+  - overload sink scenarios A–E pass;
+  - duplicate-book cleanup leaves exactly one settings book;
+  - reading a note/letter/journal keeps it in inventory;
+  - a manual wares mark still transfers after the 10 s marker window.
 - Decide the co-op support statement and translation review status.
 - Publish the final checksum after the runtime test.

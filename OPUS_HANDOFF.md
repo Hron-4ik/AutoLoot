@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `42EF15BC0AC8E2BF1452F93B01B04AD568209D67D1BF3685C8F28C69C44E1819`
-  (983,216 bytes; code commit `8dca0bc`, follow-up audit fixes on top of 9.90,
+  `D9E1B4C1F751D6AC8546CE56B65BDCDA4D7F18A1B583ED30E0496593F9E6EE1C`
+  (984,299 bytes; code commit `8383645`, audit round 5 fixes on top of 9.90,
   version not bumped; docs-only follow-up commit updates this file)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -26,6 +26,15 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 
 ## Current state
 
+- **Audit round 5 fixes (commit `8383645`, same 9.90):** settings-book
+  collection now deduplicates GUIDs before removing excess copies and verifies
+  the kept copy; readable notes/letters/journals/documents are kept off the
+  automatic wares pipeline; `SafeTransferItem` retries when
+  `Osi.ItemToInventory` returns `false`, not only when it throws; `RunScan` and
+  `ExtractNearbyContainer` use guarded position reads; hidden-NPC cleanup walks
+  two bag levels; `WaresMarkedByMod` markers expire after 10 s so a stale marker
+  cannot swallow a later manual tag. Static validation and 185/185 PAK
+  comparison only; in-game retest still required.
 - **Follow-up audit fixes (commit `8dca0bc`, same 9.90):**
   `RankCandidatesForItem` now orders fitting candidates before guard-off
   fallbacks even when capacity is unknown; the container guard-off fallback
@@ -244,6 +253,13 @@ do not edit `build/` by hand.
    Thai and English rows even though those handles exist in the Thai XML. Treat this
    as an audit of locale selection and generated `.loca`/`.lsb`, not as a reason to
    retranslate everything. See `TRANSLATION_HANDOFF.md`.
+11. **Fixed statically (commit `8383645`) — audit round 5**: duplicate
+    settings-book removal (dedupe + kept-copy verification), quest-note
+    auto-wares guard, `SafeTransferItem` false-return retry, guarded position
+    reads, two-level hidden-NPC cleanup, and `WaresMarkedByMod` expiry. Runtime
+    retest is still pending; verify that duplicate-book cleanup leaves exactly
+    one copy, notes/letters stay in inventory after reading, and a manual wares
+    mark still transfers after a stale marker window.
 
 ## Low-context rules
 
