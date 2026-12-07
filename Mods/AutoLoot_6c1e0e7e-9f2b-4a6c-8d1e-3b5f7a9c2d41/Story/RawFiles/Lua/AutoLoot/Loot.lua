@@ -396,19 +396,29 @@ local function GetBestTreasurer(charGuid, itemGuid, amount)
 	-- The carry guard is per character. A member whose own guard is off may take
 	-- the item when nobody fits, but a member who fits still wins on Barter:
 	-- "guard off" is permission, not priority.
+	local takeCache = {}
 	local function canTake(g)
+		local key = (NormalizeGuid and NormalizeGuid(g)) or g
+		if key ~= nil and takeCache[key] ~= nil then
+			return takeCache[key]
+		end
+		local result
 		-- When the caller supplies the actual item, that item is authoritative.
 		-- Do not consult the global RoutingItem here: it can still point at a
 		-- different pickup and would hide a perfectly valid treasurer.
 		if itemGuid and AutoLoot.CanCharacterCarryItem then
-			return AutoLoot.CanCharacterCarryItem(g, itemGuid, amount) ~= false
-		end
+			result = AutoLoot.CanCharacterCarryItem(g, itemGuid, amount) ~= false
 		-- Rule resolution has no concrete item yet; use the same routing hook
 		-- as before so a full trader does not win on Barter and get rerouted.
-		if AutoLoot.CapacityBlocksForRouting then
-			return AutoLoot.CapacityBlocksForRouting(g) ~= true
+		elseif AutoLoot.CapacityBlocksForRouting then
+			result = AutoLoot.CapacityBlocksForRouting(g) ~= true
+		else
+			result = true
 		end
-		return true
+		if key ~= nil then
+			takeCache[key] = result
+		end
+		return result
 	end
 	local function acceptable(g)
 		if not eligible(g) then
@@ -5757,11 +5767,14 @@ local function RankCandidatesForItem(itemGuid, pickerGuid, exclude, opts)
 		end
 		if not skip then
 			local fits, info = CanCharacterCarryItem(g, itemGuid, opts.amount)
-			-- A guard-off member is included even when full. Sorting by slack
-			-- keeps every fitting member ahead of these fallbacks.
-			if fits or OverloadGuardEnabledFor(g) == false then
+			-- A guard-off member is included even when full. Sort by the fit
+			-- flag before slack: a fitting member with unknown capacity has no
+			-- slack value, and must still stay ahead of a guard-off fallback.
+			local fitsOk = (fits == true)
+			if fitsOk or OverloadGuardEnabledFor(g) == false then
 				ranked[#ranked + 1] = {
 					guid = g,
+					fits = fitsOk,
 					slack = info.slack or -math.huge,
 					picker = (g == pickerNorm) and 1 or 0,
 				}
@@ -5770,6 +5783,9 @@ local function RankCandidatesForItem(itemGuid, pickerGuid, exclude, opts)
 		end
 	end
 	table.sort(ranked, function(a, b)
+		if a.fits ~= b.fits then
+			return a.fits
+		end
 		if a.slack ~= b.slack then
 			return a.slack > b.slack
 		end
@@ -5961,10 +5977,11 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 		if containerGuard and not containerStory then
 			local fits, info = CanCharacterCarryItem(effectivePicker, itemGuid, amount)
 			if fits == false then
-				-- The picker cannot take the container, but another member may
-				-- still have room. Containers are cargo, not personal loot, so
-				-- prefer a fitting companion before leaving it in the world.
-				local ranked = RankCandidatesForItem(itemGuid, effectivePicker, excludeSet, { amount = amount })
+				-- The picker cannot take the container. Prefer a fitting
+				-- companion, then a guard-off member as an explicit fallback,
+				-- before leaving the container in the world.
+				local ranked, rankedDetails =
+					RankCandidatesForItem(itemGuid, effectivePicker, excludeSet, { amount = amount })
 				local pickerKey = NormalizeGuid(effectivePicker) or effectivePicker
 				local alternative = nil
 				for _, g in ipairs(ranked) do
@@ -5975,6 +5992,19 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 					end
 				end
 				if alternative then
+					local altInfo = rankedDetails and rankedDetails[alternative]
+					if altInfo and altInfo.fits == false then
+						Log(
+							string.format(
+								"[AutoLoot][OVERLOAD] container %s: %s -> %s (carry guard disabled for recipient)",
+								Short(itemGuid),
+								CharLabel(effectivePicker),
+								CharLabel(alternative)
+							),
+							true
+						)
+						return alternative, "overload-guard-off"
+					end
 					Log(
 						string.format(
 							"[AutoLoot][OVERLOAD] container %s: %s -> %s (free capacity fallback)",
@@ -8014,8 +8044,8 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 
 		-- Targeted auto-wares: plates/forks/bowls/dishes/platters, non-ruby
 		-- gems and paintings (including subject-only names).
-		-- Runs immediately after pickup and does not depend on
-		-- MARK_JUNK_AS_WARES.
+		-- Runs immediately after pickup, independently of the generic junk
+		-- classifier, but still behind the MARK_JUNK_AS_WARES master switch.
 		if not destroyed then
 			local callOk, targetedOk, targetedKind, targetedTransferred =
 				pcall(AutoMarkSelectedJunkAsWares, itemGuid, charGuid, sIdLower, tmplLower)
