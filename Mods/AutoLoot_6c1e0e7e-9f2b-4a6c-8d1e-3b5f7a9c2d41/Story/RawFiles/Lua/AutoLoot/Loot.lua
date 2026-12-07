@@ -6528,7 +6528,7 @@ local function SafeTransferItem(itemGuid, targetGuid, amount)
 	end)
 	local accepted = ok and result ~= false
 	local moved, merged, atSource = VerifyMove(accepted)
-	if not ok and atSource and (itemGuid ~= normItem or targetGuid ~= normTarget) then
+	if not accepted and atSource and (itemGuid ~= normItem or targetGuid ~= normTarget) then
 		ok, result = AutoLoot.RunItemInventoryMove(normItem, function()
 			return Osi.ItemToInventory(itemGuid, targetGuid, amount, 0, 0)
 		end)
@@ -7196,10 +7196,11 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 		end)
 	end
 	-- Suppress the ObjectWasTagged handler for our own tag. The tag event may
-	-- arrive before or after the explicit transfer below; leave the marker until
-	-- the handler consumes it, or clear it if the transfer did not succeed.
+	-- arrive before or after the explicit transfer below; keep a timestamp so a
+	-- marker that never sees its event expires instead of swallowing a later
+	-- genuine manual tag for the same GUID.
 	AutoLoot.WaresMarkedByMod = AutoLoot.WaresMarkedByMod or {}
-	AutoLoot.WaresMarkedByMod[norm] = true
+	AutoLoot.WaresMarkedByMod[norm] = Ext.Utils.MonotonicTime()
 	local tagOk = pcall(function()
 		Osi.SetTag(norm, "PIP_ITEMTAGGING_WARES")
 	end)
@@ -7236,6 +7237,9 @@ end
 -- immediately. The client UI forwards explicit marks when the engine changes
 -- only the client-side item flag.
 local waresTagHandling = false
+-- A marker is only meant to suppress the event caused by our own SetTag. If the
+-- event never arrives, expire it so a later manual tag is processed normally.
+local WARES_MARKED_BY_MOD_TTL = 10000
 local function HandleWaresTag(object, tag)
 	if waresTagHandling or tag ~= "PIP_ITEMTAGGING_WARES" then
 		return
@@ -7245,10 +7249,14 @@ local function HandleWaresTag(object, tag)
 	end
 	local norm = NormalizeGuid(object) or object
 	-- Our own mark already ran the transfer explicitly. Consume the suppressed
-	-- event so it cannot transfer the same item a second time.
+	-- event so it cannot transfer the same item a second time. A stale marker
+	-- (no event arrived) must not swallow a genuine manual tag.
 	if AutoLoot.WaresMarkedByMod and AutoLoot.WaresMarkedByMod[norm] then
+		local markedAt = AutoLoot.WaresMarkedByMod[norm]
 		AutoLoot.WaresMarkedByMod[norm] = nil
-		return
+		if type(markedAt) ~= "number" or (Ext.Utils.MonotonicTime() - markedAt) <= WARES_MARKED_BY_MOD_TTL then
+			return
+		end
 	end
 	local current = nil
 	pcall(function()
@@ -8743,7 +8751,9 @@ local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid, dryRun)
 						end
 					end
 				end
-			elseif isCharacter then
+			else
+				-- Walk nested containers at any level; the depth limit at the
+				-- top of scanOwner keeps this bounded to two bag levels.
 				local isContainer = false
 				pcall(function()
 					isContainer = (Osi.ItemIsContainer(g) == 1)
@@ -8937,8 +8947,8 @@ local function ExtractNearbyContainer(cg, g, mode, cfg)
 	if not isHinted then
 		return 0
 	end
-	local px, py, pz = Osi.GetPosition(cg)
-	if not px then
+	local posOk, px, py, pz = pcall(Osi.GetPosition, cg)
+	if not posOk or not px then
 		return 0
 	end
 	local ok, items = pcall(Ext.Entity.GetItemGuidsAroundPosition, px, py, pz, CONFIG.NEARBY_CONTAINER_RADIUS)

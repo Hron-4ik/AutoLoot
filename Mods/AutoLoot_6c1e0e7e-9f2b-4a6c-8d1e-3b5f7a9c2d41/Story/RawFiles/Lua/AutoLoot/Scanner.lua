@@ -432,7 +432,7 @@ function RunScan(charGuid, parts)
 	if mode == MODE_STEAL then
 		CrimeSuppressThrottled(charGuid)
 	end
-	local px, py, pz = Osi.GetPosition(charGuid)
+	local px, py, pz = SafeGetPosition(charGuid)
 	if not px or not py or not pz then
 		return
 	end

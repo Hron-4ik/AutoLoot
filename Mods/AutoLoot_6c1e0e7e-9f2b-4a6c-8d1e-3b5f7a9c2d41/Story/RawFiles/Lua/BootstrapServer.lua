@@ -3119,18 +3119,27 @@ end
 -- one or more nested containers. The presence check has the same depth limit;
 -- a bag-in-bag copy must count as present or GiveBookToParty hands out a
 -- duplicate that RemoveExtraBooks cannot see.
-local function CollectExactAutoLootBooks(list, out, visited, depth)
+local function CollectExactAutoLootBooks(list, out, visited, depth, seenBooks)
 	if type(list) ~= "table" then
 		return
 	end
 	out = out or {}
 	visited = visited or {}
+	seenBooks = seenBooks or {}
 	depth = depth or 0
 	for _, entry in pairs(list) do
 		local g = GetInventoryEntryGuid(entry)
 		if g and g ~= "" then
 			if IsExactAutoLootBook(g) then
-				table.insert(out, g)
+				-- The same book can be reported twice by the inventory bindings
+				-- (for example directly and through a nested bag). Never put
+				-- the same GUID in `out` twice: RemoveExtraBooks would delete
+				-- the only copy.
+				local key = tostring(NormalizeGuid(g) or g):lower()
+				if not seenBooks[key] then
+					seenBooks[key] = true
+					table.insert(out, g)
+				end
 			elseif depth < 4 and not visited[g] then
 				visited[g] = true
 				local isContainer = false
@@ -3148,7 +3157,7 @@ local function CollectExactAutoLootBooks(list, out, visited, depth)
 							return bag:GetInventoryItems()
 						end)
 						if ok then
-							CollectExactAutoLootBooks(nested, out, visited, depth + 1)
+							CollectExactAutoLootBooks(nested, out, visited, depth + 1, seenBooks)
 						end
 					end
 				end
@@ -3175,13 +3184,46 @@ local function RemoveExtraBooks(charGuid)
 		end
 	end)
 
+	local keptKey = books[1] and tostring(NormalizeGuid(books[1]) or books[1]):lower() or nil
 	for i = 2, #books do
 		local g = books[i]
-		local ok, err = pcall(Osi.ItemRemove, g)
-		if ok then
-			Log("[AutoLoot] removed duplicate settings book " .. Short(g))
+		local key = tostring(NormalizeGuid(g) or g):lower()
+		if key == keptKey then
+			-- Defence in depth: even if a binding returns the kept GUID again,
+			-- never call ItemRemove on it.
+			Log("[AutoLoot] ignored duplicate settings-book entry " .. Short(g))
 		else
-			Log("[AutoLoot] failed to remove duplicate settings book " .. Short(g) .. ": " .. tostring(err))
+			local ok, err = pcall(Osi.ItemRemove, g)
+			local exists = nil
+			if ok then
+				pcall(function()
+					local value = Osi.ObjectExists(g)
+					if value == 1 or value == true then
+						exists = true
+					elseif value == 0 or value == false then
+						exists = false
+					end
+				end)
+			end
+			if not ok then
+				Log("[AutoLoot] failed to remove duplicate settings book " .. Short(g) .. ": " .. tostring(err))
+			elseif exists == true then
+				Log("[AutoLoot] duplicate settings book still present after removal: " .. Short(g))
+			else
+				Log("[AutoLoot] removed duplicate settings book " .. Short(g))
+			end
+		end
+	end
+	if books[1] then
+		local keptExists = true
+		pcall(function()
+			local value = Osi.ObjectExists(books[1])
+			if value == 0 or value == false then
+				keptExists = false
+			end
+		end)
+		if not keptExists then
+			Log("[AutoLoot] WARNING: kept settings book vanished during duplicate cleanup: " .. Short(books[1]))
 		end
 	end
 end
@@ -3578,6 +3620,28 @@ local function HandleBookRead(char, itemGuid)
 	local cfg = AutoLoot.GetPlayerSettings(char)
 	local markWares = (cfg == nil) or (cfg.MARK_JUNK_AS_WARES ~= false)
 	local shareParty = (cfg == nil) or (cfg.SMART_PARTY_DISTRIBUTION ~= false)
+
+	-- Quest notes, letters, journals and documents are often not flagged as
+	-- story items, so the generic protection above can miss them. They are safe
+	-- to read but unsafe to auto-sell: keep them on the reader and let the
+	-- player decide. Ordinary books and recipes still follow the wares setting.
+	if markWares then
+		local ent = (AutoLoot.SafeGetItemEntity and AutoLoot.SafeGetItemEntity(itemGuid))
+			or (_G.SafeGetItemEntity and _G.SafeGetItemEntity(itemGuid))
+		local sIdLower = ent and tostring(ent.StatsId or ""):lower() or ""
+		local tmplLower = tostring(tmpl or ""):lower()
+		local itemText = sIdLower .. " " .. tmplLower
+		if
+			itemText:find("note", 1, true)
+			or itemText:find("letter", 1, true)
+			or itemText:find("journal", 1, true)
+			or itemText:find("diary", 1, true)
+			or itemText:find("document", 1, true)
+		then
+			markWares = false
+			Log("[AutoLoot] Book read: note/letter/journal kept off the wares pipeline: " .. Short(itemGuid), true)
+		end
+	end
 
 	-- 1. Mark as wares for sale, only when the player enabled automatic junk
 	-- marking. "Share with party" off keeps the book on the reader.
