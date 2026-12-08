@@ -3,16 +3,34 @@
 Date: 2026-12-08
 
 Scope: current working tree and PAK
-`D999B971497A615C21114FE067516B4C10E2B818C60EC41E205DFFA130800735`
-(986,089 bytes, code commit `3e6cd4d`, audit round 8 fixes on top of 9.90),
+`974BDD1FB537FFDB3B02E5021D944F6A2941E27E1A9DC21A3353F13DED35572A`
+(987,112 bytes, code commit `a33adb6`, second-audit fixes on top of 9.90),
 static checks only.
 
 ## Verdict
 
 The code parses, the dialogs and localization are internally consistent, and the
-packaged PAK matches the source tree. The audit round-8 fixes are included on
-top of the round-7 review commits, but there has been no in-game smoke test
-after them. The package is ready for runtime testing, not for a final release.
+packaged PAK matches the source tree. The second-audit fixes are included on top
+of the round-8 review commits, but there has been no in-game smoke test after
+them. The package is ready for runtime testing, not for a final release.
+
+## Second-audit fixes (commit `a33adb6`)
+
+- `CharacterHasBook` returns `nil` for an unreadable inventory and propagates
+  unknown nested-bag reads, so `GiveBookToParty` retries instead of adding a
+  duplicate settings book.
+- `ConsumeLockpick` verifies the stack amount or object removal; unverified
+  consumption is logged instead of claiming success.
+- `ResetCollectionArm` clears `GiveAttempts`, `BookAddRetries` and
+  `MerchantIsSummoned`.
+- `SafeItemIsInInventory` and guarded `SafeGetTemplate` reads cover stale GUIDs
+  in Filters, Loot, Utils, Identification and Merchant; `IsSneaking` is guarded.
+- `PortableLogAt`, `DugUpTreasures` (timestamped), `LastBookUse` and
+  `LastDebugLogs` are pruned by the 60 s cache cleanup.
+- `NormalizeGuid` lowercases 36-character GUIDs and UUID suffixes.
+
+Runtime verification is still required for book handout, lockpick consumption,
+cache pruning, stale-GUID reads and uppercase GUID handling.
 
 ## Round 8 fixes (commit `3e6cd4d`)
 
@@ -90,7 +108,7 @@ food fallback and unknown-weight paths.
 | P2 | 17 non-English/Russian translations are machine-produced. | Native review desirable |
 | P2 | `GetPlayerConfig` can lazily create entries for non-party owners. All known call sites are now party-scoped; stale entries should still be monitored. | Resolved static; monitor |
 | P3 | Localization width exceeds 1.45× English in several languages (French 17 rows, Spanish 7, Polish 6, German/Russian/Ukrainian/Czech/Italian/Amlatspanish 3–5). No translation defects; possible UI truncation. | Cosmetic risk |
-| P2 | Audit round-8 fixes have static validation only; runtime retest still pending. | Test pending |
+| P2 | Second-audit fixes have static validation only; runtime retest still pending. | Test pending |
 
 ## Static checks passed
 

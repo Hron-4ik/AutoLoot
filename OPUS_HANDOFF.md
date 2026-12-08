@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `D999B971497A615C21114FE067516B4C10E2B818C60EC41E205DFFA130800735`
-  (986,089 bytes; code commit `3e6cd4d`, audit round 8 fixes on top of 9.90,
+  `974BDD1FB537FFDB3B02E5021D944F6A2941E27E1A9DC21A3353F13DED35572A`
+  (987,112 bytes; code commit `a33adb6`, second-audit fixes on top of 9.90,
   version not bumped; docs-only follow-up commit updates this file)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -26,6 +26,14 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 
 ## Current state
 
+- **Second-audit fixes (commit `a33adb6`, same 9.90):** unreadable book
+  inventories are treated as unknown and retried instead of adding duplicates;
+  lockpick consumption is verified before logging success; `ResetCollectionArm`
+  clears book-attempt and merchant-summon state; `PortableLogAt`,
+  `DugUpTreasures`, `LastBookUse` and `LastDebugLogs` are pruned; stale-GUID
+  Osiris reads use `SafeItemIsInInventory`/`SafeGetTemplate`; `NormalizeGuid`
+  lowercases GUIDs. Static validation and 184/184 PAK comparison only; in-game
+  retest still required.
 - **Audit round 8 fixes (commit `3e6cd4d`, same 9.90):** removed the invalid
   `"Player"` relation and isolated merchant setup stages; the settings book is
   handed out after `WorldReady`/`SyncAllPlayers`; `ResetCollectionArm` clears
@@ -318,6 +326,13 @@ do not edit `build/` by hand.
     room; an unknown-weight stack is not treated as free by the carried-weight
     guard. The deferred `DB_AutoLoot_JunkMerchant` declaration still needs an
     Osiris header change and an in-game test.
+15. **Fixed statically (commit `a33adb6`) — second audit**: see the
+    "Current state" bullet for the full list. Runtime checks to run: a failed
+    inventory read does not create a duplicate settings book; lockpicking logs
+    either verified consumption or an explicit failure; a co-op session reload
+    does not retain stale book/merchant attempts; long sessions do not grow the
+    portable-log, dug-treasure, book-use or debug-log caches; stale GUIDs do not
+    abort scans; uppercase GUID inputs normalize to the same state keys.
 
 ## Low-context rules
 

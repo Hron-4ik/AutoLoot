@@ -1,5 +1,29 @@
 # Changelog
 
+## 9.90 — second-audit fixes (unreleased)
+
+Visible version stays 9.90; PAK SHA256
+`974BDD1FB537FFDB3B02E5021D944F6A2941E27E1A9DC21A3353F13DED35572A`
+(987,112 bytes, code commit `a33adb6`).
+
+- `CharacterHasBook` now treats an unreadable inventory (including a failed
+  nested bag read) as unknown and lets `GiveBookToParty` retry, instead of
+  reporting "no book" and adding a duplicate.
+- `ConsumeLockpick` verifies the stack decrement or object removal, and
+  `CanUnlockContainer` only logs `(consumed lockpick)` when consumption is
+  confirmed; an unverified consumption is logged explicitly.
+- `ResetCollectionArm` now clears `GiveAttempts`, `BookAddRetries` and
+  `MerchantIsSummoned` in addition to the existing session state.
+- Added `SafeItemIsInInventory` and expanded `SafeGetTemplate` use in
+  `Filters`, `Loot`, `Utils`, `Identification` and `Merchant`; `IsSneaking` is
+  pcall-guarded.
+- Session caches are pruned in the 60 s cleanup tick: `PortableLogAt`,
+  `DugUpTreasures` (now timestamped), `LastBookUse` and `LastDebugLogs`.
+- `NormalizeGuid` now lowercases 36-character GUIDs and UUID suffixes, avoiding
+  duplicate cache/state keys when an engine or custom GUID arrives uppercase.
+- Static validation and 184/184 PAK comparison only; in-game retest still
+  required.
+
 ## 9.90 — audit round-8 fixes (unreleased)
 
 Visible version stays 9.90; PAK SHA256
