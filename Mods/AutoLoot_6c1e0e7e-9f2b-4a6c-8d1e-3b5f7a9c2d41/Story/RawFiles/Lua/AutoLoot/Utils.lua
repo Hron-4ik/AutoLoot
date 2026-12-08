@@ -120,7 +120,6 @@ local STATUS_SNEAK = _G.STATUS_SNEAK
 local MODE_OFF = _G.MODE_OFF
 local NULL_GUID = _G.NULL_GUID
 
-AutoLoot.lastLevelContainerRefresh = 0
 local LogBuffer = {}
 local lastLogFlushTime = 0
 local LogBufferDirty = false

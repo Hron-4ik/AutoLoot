@@ -364,6 +364,18 @@ local function ResetCollectionArm()
 	AutoLoot.SettingsDialogOpenedAt = nil
 	AutoLoot.BookEntityAttempts = 0
 	AutoLoot.ClearScanWork()
+	-- Container and dead-GUID caches are session state too. Clear them before
+	-- the next scan instead of waiting for the later SyncAllPlayers reset.
+	for _, cache in ipairs({ AutoLoot.EmptyContainers, AutoLoot.ContainerAttempts, AutoLoot.DeadGuids }) do
+		if cache then
+			for g in pairs(cache) do
+				cache[g] = nil
+			end
+		end
+	end
+	if AutoLoot.ResetLevelContainers then
+		pcall(AutoLoot.ResetLevelContainers)
+	end
 	if AutoLoot.ResetGardenHarvestState then
 		pcall(AutoLoot.ResetGardenHarvestState)
 	end
@@ -1246,6 +1258,9 @@ local function ScheduleWorldReady(delay)
 	ScheduleCheck(delay, function()
 		SetWorldReady(true)
 		SyncAllPlayers()
+		-- The player cache is only valid after WorldReady. Handing the book out
+		-- earlier could use a stale cache or miss party members entirely.
+		ScheduleGiveBookToParty(500)
 	end)
 	AutoLoot.ScheduleMerchantCleanup(delay + 1000)
 end
@@ -2493,8 +2508,7 @@ Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
 			AutoLoot.MerchantDialogActive = false
 			AutoLoot.MerchantDialogInstance = nil
 		end
-		local trade = (AutoLoot.ActiveMerchantTrade and AutoLoot.ActiveMerchantTrade())
-			or AutoLoot.MerchantTrade
+		local trade = (AutoLoot.ActiveMerchantTrade and AutoLoot.ActiveMerchantTrade()) or AutoLoot.MerchantTrade
 		if trade and (not trade.dialog or trade.dialog == 0 or trade.dialog == instance) then
 			Log("Merchant dialog ended while trade was active -> keeping merchant active")
 			return
@@ -3485,7 +3499,6 @@ Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
 	ResetCollectionArm()
 	ScheduleWorldReady(3000)
 	AutoLoot.GiveAttempts = 0
-	ScheduleGiveBookToParty(2000)
 	-- Hidden NPC natural weapons are invisible, undroppable and still count
 	-- toward carry weight; remove any that older builds collected.
 	ScheduleCheck(2500, function()
@@ -3507,7 +3520,6 @@ Ext.Osiris.RegisterListener("GameStarted", 2, "after", function()
 	ResetCollectionArm()
 	ScheduleWorldReady(3000)
 	AutoLoot.GiveAttempts = 0
-	ScheduleGiveBookToParty(2000)
 	ScheduleCheck(2500, function()
 		local cleanup = AutoLoot.RemoveHiddenNpcTemplateItemsFromParty or _G.RemoveHiddenNpcTemplateItemsFromParty
 		if cleanup then

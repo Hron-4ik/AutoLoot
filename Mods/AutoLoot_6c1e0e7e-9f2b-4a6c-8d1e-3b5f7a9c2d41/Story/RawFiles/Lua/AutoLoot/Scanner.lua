@@ -185,6 +185,19 @@ local function IterateEntitiesNear(px, py, pz, radius, cb, charGuid)
 	end
 end
 
+local function ResetLevelContainers()
+	LevelContainers = LevelContainers or {}
+	for guid in pairs(LevelContainers) do
+		LevelContainers[guid] = nil
+	end
+	LevelContainersReady = false
+	AutoLoot.LevelContainers = LevelContainers
+	AutoLoot.LevelContainersReady = false
+	_G.LevelContainers = LevelContainers
+	_G.LevelContainersReady = false
+end
+AutoLoot.ResetLevelContainers = ResetLevelContainers
+
 local function RefreshLevelContainers(force)
 	local hasLvl = (AutoLoot.HasActiveLevel and AutoLoot.HasActiveLevel())
 		or (_G.HasActiveLevel and _G.HasActiveLevel())
@@ -200,7 +213,7 @@ local function RefreshLevelContainers(force)
 		return
 	end
 	lastLevelContainerRefresh = now
-	LevelContainers = {}
+	ResetLevelContainers()
 
 	RefreshShovelDatabases(false)
 
@@ -228,6 +241,8 @@ local function RefreshLevelContainers(force)
 
 	if #apisUsed == 0 then
 		LevelContainersReady = true
+		AutoLoot.LevelContainersReady = true
+		_G.LevelContainersReady = true
 		return
 	end
 
@@ -253,6 +268,8 @@ local function RefreshLevelContainers(force)
 		end
 	end
 	LevelContainersReady = true
+	AutoLoot.LevelContainersReady = true
+	_G.LevelContainersReady = true
 end
 
 local SCAN_BATCH_ITEMS = (CONFIG and CONFIG.SCAN_BATCH_ITEMS) or 12
@@ -1103,8 +1120,7 @@ local function SyncAllPlayers()
 	for guid in pairs(AutoLoot.NormalizeCache) do
 		AutoLoot.NormalizeCache[guid] = nil
 	end
-	LevelContainers = {}
-	LevelContainersReady = false
+	ResetLevelContainers()
 	lastLevelContainerRefresh = 0
 	local hasPlayers = RefreshPlayerCache(true)
 	if CONFIG and CONFIG.REMOVE_STUCK_NPC_LOOT and AutoLoot.RemoveStuckNpcLootFromParty then

@@ -569,18 +569,21 @@ local function ConfigureMerchantStatus(m)
 		Osi.SetInvulnerable_UseProcSetInvulnerable(m, 1)
 	end)
 
+	-- Keep each registration stage independent. A failing faction or relation
+	-- must not skip HP, level, pickpocket tags or the custom display name.
 	pcall(function()
 		Osi.CharacterSetImmortal(m, 1)
 		Osi.SetCanFight(m, 0)
 		Osi.SetCanJoinCombat(m, 0)
 		Osi.CharacterSetCanTrade(m, 1)
 		Osi.SetFaction(m, "Neutral NPC")
-		Osi.CharacterSetRelationIndivFactionToFaction(m, "Player", 100)
 		Osi.CharacterSetRelationIndivFactionToFaction(m, "Hero", 100)
 		Osi.CharacterSetHitpointsPercentage(m, 100.0)
 		Osi.CharacterLevelUpTo(m, 30)
+	end)
 
-		-- Pickpocket blocking tags on all GUID representations
+	-- Pickpocket blocking tags on all GUID representations
+	pcall(function()
 		for _, t in ipairs(targets) do
 			pcall(function()
 				Osi.SetTag(t, "GHOST")
@@ -592,20 +595,15 @@ local function ConfigureMerchantStatus(m)
 				Osi.SetTag(t, "ELEMENTAL")
 			end)
 		end
+	end)
 
+	for _, tag in ipairs({ "BLOCK_PICKPOCKET", "GHOST", "ANIMAL", MERCHANT_TAG }) do
 		pcall(function()
-			Osi.DB_CannotPickpocketTags("BLOCK_PICKPOCKET")
+			Osi.DB_CannotPickpocketTags(tag)
 		end)
-		pcall(function()
-			Osi.DB_CannotPickpocketTags("GHOST")
-		end)
-		pcall(function()
-			Osi.DB_CannotPickpocketTags("ANIMAL")
-		end)
-		pcall(function()
-			Osi.DB_CannotPickpocketTags(MERCHANT_TAG)
-		end)
+	end
 
+	pcall(function()
 		local ch = SafeGetCharacterEntity(m)
 		if ch then
 			pcall(function()
@@ -617,7 +615,9 @@ local function ConfigureMerchantStatus(m)
 				end)
 			end
 		end
+	end)
 
+	pcall(function()
 		local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
 			or (_G.GetCachedPlayers and _G.GetCachedPlayers())
 			or {}

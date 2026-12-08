@@ -538,12 +538,6 @@ local CONFIG = {
 		"vengeancestorage",
 	},
 
-	-- Background wares transfer is only a fallback for vanilla marks that do
-	-- not reach the net listener; manual/client requests still transfer
-	-- immediately. Scanning every party inventory is expensive, so keep this
-	-- well above the old 3 s poll.
-	WARES_TRANSFER_INTERVAL = 30000,
-
 	-- Destructive cleanup for NPC loot stuck in party inventories. A prefix match
 	-- alone is not enough: the item must also have CanBePickedUp == false AND
 	-- CanBeMoved == false. Story items, keys, containers, equipped items and
@@ -881,10 +875,15 @@ local function SyncOsirisFlagsForPlayerImpl(charGuid)
 
 	-- Вспомогательная функция: меняет флаг только если он отличается
 	local function applyFlag(t, name, state)
-		local current = 0
-		pcall(function()
+		local current
+		local ok = pcall(function()
 			current = Osi.ObjectGetFlag(t, name)
 		end)
+		-- On a failed read, write the requested state instead of assuming the
+		-- flag is already clear; otherwise a stale On flag can survive.
+		if not ok then
+			current = nil
+		end
 		if state then
 			if current ~= 1 then
 				pcall(function()

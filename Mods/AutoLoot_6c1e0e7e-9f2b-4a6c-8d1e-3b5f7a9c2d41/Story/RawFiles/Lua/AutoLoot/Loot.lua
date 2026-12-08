@@ -5433,6 +5433,10 @@ local function GetCarriedWeight(charGuid)
 		local unit = GetItemUnitWeight(guid)
 		if unit == nil then
 			unknown = unknown + 1
+			-- Estimate the whole stack at 10 kg per unit, matching
+			-- CanCharacterCarryItem. Counting a stack entry once made a large
+			-- unknown stack look almost free to the carried-weight check.
+			total = total + GetStackWeight(guid, 10000)
 		else
 			total = total + GetStackWeight(guid, unit)
 			counted = counted + 1
@@ -5480,7 +5484,6 @@ local function GetCarriedWeight(charGuid)
 	-- whole inventory is unreadable; returning nil used to make the caller
 	-- defer every transfer instead of using the conservative total.
 	if unknown > 0 then
-		total = total + unknown * 10000
 		LogUnknownCapacity(
 			"carried:" .. tostring(norm),
 			string.format(
@@ -7781,12 +7784,18 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 			local foodFits, foodInfo = CanCharacterCarryItem(recipientChar, itemGuid, amount)
 			if not foodFits then
 				local poisoned = (IsPoisonedFoodOrDrink and IsPoisonedFoodOrDrink(itemGuid, sIdLower, tmplLower))
-				local foodOpts = { amount = amount, onlyLiving = not poisoned }
+				local foodOpts = {
+					amount = amount,
+					onlyLiving = not poisoned,
+					onlyUndead = poisoned,
+				}
 				local ranked = RankCandidatesForItem(itemGuid, effectivePicker, nil, foodOpts)
 				if poisoned and #ranked == 0 then
 					-- No undead member has room: a living member is better than
-					-- leaving poisoned food in the world.
-					ranked = RankCandidatesForItem(itemGuid, effectivePicker, nil, { amount = amount })
+					-- leaving poisoned food in the world. Allow any member for
+					-- the overloaded-sink fallback below as well.
+					foodOpts = { amount = amount }
+					ranked = RankCandidatesForItem(itemGuid, effectivePicker, nil, foodOpts)
 				end
 				local replacement = nil
 				for _, g in ipairs(ranked) do
@@ -7980,11 +7989,19 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		markFailed(targetBag)
 
 		local retryOpts = { amount = amount }
+		local retryPoisoned = false
 		if isFoodItem then
-			local poisoned = (IsPoisonedFoodOrDrink and IsPoisonedFoodOrDrink(itemGuid, sIdLower, tmplLower))
-			retryOpts.onlyLiving = not poisoned
+			retryPoisoned = (IsPoisonedFoodOrDrink and IsPoisonedFoodOrDrink(itemGuid, sIdLower, tmplLower))
+			retryOpts.onlyLiving = not retryPoisoned
+			retryOpts.onlyUndead = retryPoisoned
 		end
 		local retryList = RankCandidatesForItem(itemGuid, effectivePicker, failed, retryOpts)
+		if retryPoisoned and #retryList == 0 then
+			-- No undead member has room for the retry; allow a living member
+			-- rather than leaving the poisoned food in the world.
+			retryOpts = { amount = amount }
+			retryList = RankCandidatesForItem(itemGuid, effectivePicker, failed, retryOpts)
+		end
 		local attempts = 0
 		for _, candidate in ipairs(retryList) do
 			if attempts >= 3 then

@@ -450,7 +450,6 @@ pcall(function()
 	local setter = GetTranslatedStringHandleSetter()
 	if setter then
 		local merchantName = GetMerchantName()
-		pcall(setter, "hAutoLoot_JunkMerchant_Name", merchantName)
 		pcall(setter, "hAutoLootMerchant_Name", merchantName)
 		pcall(setter, "AutoLoot_JunkMerchant_Name", merchantName)
 
