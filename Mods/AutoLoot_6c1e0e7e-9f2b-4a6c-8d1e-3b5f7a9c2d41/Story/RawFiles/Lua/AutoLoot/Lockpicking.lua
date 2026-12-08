@@ -253,16 +253,53 @@ end
 
 local function ConsumeLockpick(charGuid, lockpickItemGuid)
 	if not lockpickItemGuid then
-		return
+		return false
 	end
-	pcall(function()
+	local beforeAmount = nil
+	local ok = pcall(function()
 		local it = SafeGetItemEntity(lockpickItemGuid)
 		if it and type(it.Amount) == "number" and it.Amount > 1 then
-			it.Amount = it.Amount - 1
+			beforeAmount = it.Amount
+			it.Amount = beforeAmount - 1
 		else
 			Osi.ItemRemove(lockpickItemGuid)
 		end
 	end)
+	if not ok then
+		return false
+	end
+
+	if beforeAmount then
+		local afterAmount = nil
+		local readOk = pcall(function()
+			local it = SafeGetItemEntity(lockpickItemGuid)
+			afterAmount = it and it.Amount or nil
+		end)
+		if not readOk then
+			return false
+		end
+		local amountOk, amount = pcall(Osi.ItemGetAmount, lockpickItemGuid)
+		if amountOk and type(amount) == "number" then
+			-- Prefer the engine amount; the entity proxy can still expose the
+			-- pre-decrement value on the same frame.
+			afterAmount = amount
+		end
+		if type(afterAmount) == "number" then
+			return afterAmount < beforeAmount
+		end
+		-- The stack disappeared instead of decreasing; the pick is gone.
+		local exists = nil
+		local existsOk = pcall(function()
+			exists = (Osi.ObjectExists(lockpickItemGuid) == 1)
+		end)
+		return existsOk and exists == false
+	end
+
+	local exists = nil
+	local existsOk = pcall(function()
+		exists = (Osi.ObjectExists(lockpickItemGuid) == 1)
+	end)
+	return existsOk and exists == false
 end
 
 local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
@@ -417,8 +454,19 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 	if norm and norm ~= workGuid then
 		AutoLoot.UnlockedContainers[norm] = true
 	end
+	local consumed = true
 	if not isUndead and pickItemGuid then
-		ConsumeLockpick(pickerGuid, pickItemGuid)
+		consumed = ConsumeLockpick(pickerGuid, pickItemGuid)
+		if not consumed then
+			Log(
+				"[AutoLoot] Container "
+					.. tostring(workGuid)
+					.. " unlocked, but lockpick "
+					.. tostring(pickItemGuid)
+					.. " was not verified as consumed",
+				true
+			)
+		end
 	end
 
 	Log(
@@ -428,7 +476,7 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 			.. lockLevel
 			.. ", party Thievery="
 			.. partyThievery
-			.. (isUndead and " (Undead finger)" or " (consumed lockpick)")
+			.. (isUndead and " (Undead finger)" or (consumed and " (consumed lockpick)" or " (lockpick not consumed)"))
 	)
 	return true
 end

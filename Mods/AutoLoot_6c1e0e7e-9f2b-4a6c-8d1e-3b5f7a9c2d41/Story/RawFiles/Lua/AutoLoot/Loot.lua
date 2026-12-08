@@ -7580,8 +7580,11 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 			end
 		end)
 	end
-	if not isFromContainer and Osi.ItemIsInInventory(itemGuid) == 1 then
-		return true
+	if not isFromContainer then
+		local inventoryState = AutoLoot.SafeItemIsInInventory(itemGuid)
+		if inventoryState == nil or inventoryState == 1 then
+			return true
+		end
 	end
 
 	-- Smart routing: wares/junk go to the party treasurer when available.
@@ -9365,10 +9368,16 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 	-- Construct from the root rather than copying the placed object's inventory.
 	-- The new GUID lets us verify or roll back this specific item.
 	local _, confirmedEmpty = GetContainerContents(guid, false, true)
-	if Osi.ItemIsInInventory(guid) ~= 0 or not SafeGetItemEntity(guid) or not confirmedEmpty then
+	local sourceInventoryState = AutoLoot.SafeItemIsInInventory(guid)
+	if
+		sourceInventoryState == nil
+		or sourceInventoryState ~= 0
+		or not SafeGetItemEntity(guid)
+		or not confirmedEmpty
+	then
 		return false
 	end
-	local template = Osi.GetTemplate(guid)
+	local template = AutoLoot.SafeGetTemplate(guid)
 	if IsNullGuid(template) then
 		return false
 	end
@@ -9393,7 +9402,8 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 	end
 	rollbacks[key] = spawned
 	SafeTransferItem(spawned, recipient, 1)
-	if ResolveWaresOwner(spawned) == NormalizeGuid(recipient) and Osi.ItemIsInInventory(guid) == 0 then
+	local sourceInventoryStateAfterSpawn = AutoLoot.SafeItemIsInInventory(guid)
+	if ResolveWaresOwner(spawned) == NormalizeGuid(recipient) and sourceInventoryStateAfterSpawn == 0 then
 		local removed, uncertain = RemoveConvertedPot(guid)
 		if removed then
 			rollbacks[key] = nil
@@ -10051,7 +10061,11 @@ local function TryHarvestGardenCrop(guid, charGuid)
 	end
 
 	local function putCropInInventory()
-		if Osi.ItemIsInInventory(guid) == 1 then
+		local inventoryState = AutoLoot.SafeItemIsInInventory(guid)
+		if inventoryState == nil then
+			return false
+		end
+		if inventoryState == 1 then
 			return ResolveWaresOwner(guid) == picker
 		end
 		if OverloadGuardEnabledFor(picker) and not CanCharacterCarryItem(picker, guid, 1) then

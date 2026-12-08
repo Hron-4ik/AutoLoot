@@ -32,7 +32,7 @@ local function IsMagnifyingGlass(iguid, it)
     end
     if not it then
         if iguid then
-            local tmpl = tostring(Osi.GetTemplate(iguid) or ""):lower()
+            local tmpl = AutoLoot.SafeGetTemplate(iguid):lower()
             if tmpl:find("32288ce4-3d8d-46b3-a655-598350a96201", 1, true) or tmpl:find("identifying", 1, true) then
                 return true
             end
@@ -43,7 +43,7 @@ local function IsMagnifyingGlass(iguid, it)
     local tmpl = tostring(it.CurrentTemplate and it.CurrentTemplate.Id or it.RootTemplate and it.RootTemplate.Id or ""):lower()
     local tmplName = tostring(it.CurrentTemplate and it.CurrentTemplate.Name or it.RootTemplate and it.RootTemplate.Name or ""):lower()
     local stat = tostring(it.StatsId or (it.Stats and it.Stats.Name) or ""):lower()
-    local osiTmpl = iguid and tostring(Osi.GetTemplate(iguid) or ""):lower() or ""
+    local osiTmpl = iguid and AutoLoot.SafeGetTemplate(iguid):lower() or ""
 
     if stat:find("identifying", 1, true)
        or stat:find("magnifying", 1, true)

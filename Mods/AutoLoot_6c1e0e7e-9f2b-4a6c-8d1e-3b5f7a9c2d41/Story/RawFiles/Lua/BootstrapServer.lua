@@ -363,6 +363,8 @@ local function ResetCollectionArm()
 	AutoLoot.CurrentSettingsSpeaker = nil
 	AutoLoot.SettingsDialogOpenedAt = nil
 	AutoLoot.BookEntityAttempts = 0
+	AutoLoot.GiveAttempts = 0
+	AutoLoot.BookAddRetries = {}
 	AutoLoot.ClearScanWork()
 	-- Container and dead-GUID caches are session state too. Clear them before
 	-- the next scan instead of waiting for the later SyncAllPlayers reset.
@@ -425,6 +427,7 @@ local function ResetCollectionArm()
 	-- the distance watchdog skip dismissal forever.
 	AutoLoot.MerchantDialogActive = false
 	AutoLoot.MerchantDialogInstance = nil
+	AutoLoot.MerchantIsSummoned = false
 	-- Player-dropped items are ignored until the current mode is toggled or a
 	-- fresh save/load starts. A clean ignore list keeps collection predictable.
 	ClearDroppedItems()
@@ -2686,6 +2689,9 @@ Ext.Events.Tick:Subscribe(function()
 	end
 	pruneTimed(AutoLoot.LastBookReadTime, 3600000)
 	pruneTimed(RecentlyRemovedFromPlayer, 10000)
+	pruneTimed(AutoLoot.PortableLogAt, 3600000)
+	pruneTimed(AutoLoot.DugUpTreasures, 3600000)
+	pruneTimed(AutoLoot.LastBookUse, 3600000)
 	if AutoLoot.UnlockedContainers then
 		for k in pairs(AutoLoot.UnlockedContainers) do
 			AutoLoot.UnlockedContainers[k] = nil
@@ -3060,10 +3066,13 @@ end
 
 local function HasBookInInventoryList(list, allowContainers, visited, depth)
 	if type(list) ~= "table" then
+		-- An empty inventory may be reported as nil; treat that as "no book".
+		-- A thrown read is handled as unknown by CharacterHasBook.
 		return false
 	end
 	visited = visited or {}
 	depth = depth or 0
+	local unknown = false
 	for _, entry in pairs(list) do
 		if IsAutoLootBookItem(entry) then
 			return true
@@ -3086,13 +3095,24 @@ local function HasBookInInventoryList(list, allowContainers, visited, depth)
 						local ok, nested = pcall(function()
 							return bag:GetInventoryItems()
 						end)
-						if ok and HasBookInInventoryList(nested, true, visited, depth + 1) then
-							return true
+						if not ok then
+							unknown = true
+						else
+							local nestedFound = HasBookInInventoryList(nested, true, visited, depth + 1)
+							if nestedFound == true then
+								return true
+							end
+							if nestedFound == nil then
+								unknown = true
+							end
 						end
 					end
 				end
 			end
 		end
+	end
+	if unknown then
+		return nil
 	end
 	return false
 end
@@ -3119,11 +3139,15 @@ local function CharacterHasBook(charGuid)
 		return nil
 	end
 
-	local found = false
-	pcall(function()
-		found = HasBookInInventoryList(ent:GetInventoryItems(), true)
+	local ok, list = pcall(function()
+		return ent:GetInventoryItems()
 	end)
-	return found
+	if not ok then
+		-- An unreadable inventory is unknown, not empty. Returning false here
+		-- would add a duplicate book instead of retrying the read.
+		return nil
+	end
+	return HasBookInInventoryList(list, true)
 end
 
 -- Exact template match only: this is used for deleting a surplus copy and must
@@ -3254,11 +3278,11 @@ local function RemoveExtraBooks(charGuid)
 	end
 end
 
--- The settings book must be handed out even before the world-ready player
--- cache has been populated. Try the cache first, then the project party helper
--- (which queries the Osiris party DBs and origin fallbacks) and finally the
--- host character. The old code retried only the cache 20 times and spammed the
--- log while every party member already had the book.
+-- Handout runs after WorldReady, but party join/resurrect events can still race
+-- the player cache. Try the cache first, then the project party helper (which
+-- queries the Osiris party DBs and origin fallbacks) and finally the host
+-- character. The old code retried only the cache 20 times and spammed the log
+-- while every party member already had the book.
 local function GetBookRecipients()
 	local list, seen = {}, {}
 	local filterCurrent = AutoLoot.WorldReady == true

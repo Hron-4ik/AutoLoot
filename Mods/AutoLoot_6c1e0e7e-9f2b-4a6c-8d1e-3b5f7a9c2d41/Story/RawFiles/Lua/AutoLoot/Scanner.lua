@@ -642,6 +642,7 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 	end
 
 	local targets = {}
+	local nowDug = Ext.Utils.MonotonicTime()
 	local function addTarget(g)
 		if not g or g == "" then
 			return
@@ -651,9 +652,10 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 		if norm then
 			targets[norm] = true
 		end
-		DugUpTreasures[g] = true
+		-- Store a timestamp so the 60 s cache tick can prune old entries.
+		DugUpTreasures[g] = nowDug
 		if norm then
-			DugUpTreasures[norm] = true
+			DugUpTreasures[norm] = nowDug
 		end
 		AutoLoot.OpenedContainers[g] = nil
 		AutoLoot.OpenedContainers[norm] = nil

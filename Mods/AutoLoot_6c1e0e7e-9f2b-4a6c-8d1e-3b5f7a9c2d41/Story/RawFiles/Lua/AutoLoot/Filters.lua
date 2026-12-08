@@ -871,7 +871,8 @@ local function IsPortableContainer(guid)
 			-- guard above keeps the bucket-helmet on the normal equipment path.
 		end
 	end
-	if Osi.ItemIsInInventory(guid) == 1 then
+	local inventoryState = AutoLoot.SafeItemIsInInventory(guid)
+	if inventoryState == nil or inventoryState == 1 then
 		return false
 	end
 
@@ -4619,8 +4620,11 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 	if AutoLoot.SafeItemIsDestroyed and AutoLoot.SafeItemIsDestroyed(guid) then
 		return false
 	end
-	if not isFromContainer and Osi.ItemIsInInventory(guid) == 1 then
-		return false
+	if not isFromContainer then
+		local inventoryState = AutoLoot.SafeItemIsInInventory(guid)
+		if inventoryState == nil or inventoryState == 1 then
+			return false
+		end
 	end
 
 	cfg = cfg or AutoLoot.GetPlayerSettings(charGuid)

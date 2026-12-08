@@ -192,7 +192,7 @@ local function RestoreMistakenGolem()
 			}
 			for slot, costume in pairs(costumes) do
 				local item = Osi.CharacterGetEquippedItem(golemGuid, slot)
-				if item and item ~= "" and ExtractRawGuid(Osi.GetTemplate(item)) == costume then
+				if item and item ~= "" and ExtractRawGuid(AutoLoot.SafeGetTemplate(item)) == costume then
 					Osi.ItemLockUnEquip(item, 0)
 					Osi.CharacterUnequipItem(golemGuid, item)
 					Osi.ItemRemove(item)
@@ -407,7 +407,7 @@ local function EnsureMerchantSlot(m, slotName, fullTemplate, rawGuid, fallbackFu
 		cur = Osi.CharacterGetEquippedItem(m, slotName)
 	end)
 	if cur and cur ~= "" then
-		local curTmpl = tostring(Osi.GetTemplate(cur) or ""):lower()
+		local curTmpl = AutoLoot.SafeGetTemplate(cur):lower()
 		if curTmpl:find(rawGuid:lower(), 1, true) or (fallbackRaw and curTmpl:find(fallbackRaw:lower(), 1, true)) then
 			pcall(function()
 				Osi.ItemLockUnEquip(cur, 1)
@@ -464,7 +464,7 @@ local function EnsureMerchantSlot(m, slotName, fullTemplate, rawGuid, fallbackFu
 			end
 			if invItems then
 				for _, ig in ipairs(invItems) do
-					local t = tostring(Osi.GetTemplate(ig) or ""):lower()
+					local t = AutoLoot.SafeGetTemplate(ig):lower()
 					if t:find(rGuid:lower(), 1, true) then
 						itm = ig
 						break
@@ -659,7 +659,7 @@ local function EnsureMerchantExists(playerGuid)
 	if curM and curM ~= "" and IsValidActiveCharacter(curM) then
 		local currentTemplate = ""
 		pcall(function()
-			currentTemplate = tostring(Osi.GetTemplate(curM) or ""):lower()
+			currentTemplate = AutoLoot.SafeGetTemplate(curM):lower()
 		end)
 		if
 			currentTemplate:find(LEGACY_MERCHANT_TEMPLATE, 1, true)

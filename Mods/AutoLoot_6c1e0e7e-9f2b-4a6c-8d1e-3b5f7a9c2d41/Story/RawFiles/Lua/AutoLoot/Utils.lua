@@ -69,6 +69,20 @@ function AutoLoot.SafeGetTemplate(guid)
 end
 _G.SafeGetTemplate = AutoLoot.SafeGetTemplate
 
+-- A destroyed/despawned GUID can make Osi.ItemIsInInventory raise. Return nil
+-- so callers can choose the safe branch instead of aborting a scan.
+function AutoLoot.SafeItemIsInInventory(guid)
+	if not guid or guid == "" then
+		return nil
+	end
+	local ok, value = pcall(Osi.ItemIsInInventory, guid)
+	if not ok or type(value) ~= "number" then
+		return nil
+	end
+	return value
+end
+_G.SafeItemIsInInventory = AutoLoot.SafeItemIsInInventory
+
 function AutoLoot.SafeItemIsDestroyed(guid)
 	if not guid or guid == "" then
 		return false
@@ -239,6 +253,11 @@ local function PruneLogCaches(now)
 			LogThrottleAt[k] = nil
 		end
 	end
+	for k, v in pairs(LastDebugLogs) do
+		if type(v) ~= "number" or (now - v) > 3600000 then
+			LastDebugLogs[k] = nil
+		end
+	end
 end
 _G.PruneLogCaches = PruneLogCaches
 AutoLoot.PruneLogCaches = PruneLogCaches
@@ -349,7 +368,7 @@ local function DumpPartyBagDiagnostics(charGuid)
 
 		local bagCount = 0
 		for _, ig in ipairs(invItems) do
-			local tmpl = tostring(Osi.GetTemplate(ig) or ""):lower()
+			local tmpl = AutoLoot.SafeGetTemplate(ig):lower()
 			local it = SafeGetItemEntity(ig)
 			local sId = it and it.StatsId and tostring(it.StatsId):lower() or ""
 			local isCont = (Osi.ItemIsContainer(ig) == 1)
@@ -457,13 +476,15 @@ local function NormalizeGuid(cg)
 	end
 	local g = tostring(cg)
 	if #g == 36 and g:match("^[0-9a-fA-F]+%-") then
-		NormalizeCache[cg] = g
-		return g
+		local normalized = g:lower()
+		NormalizeCache[cg] = normalized
+		return normalized
 	end
 	local uuid = g:match(UUID_PATTERN)
 	if uuid then
-		NormalizeCache[cg] = uuid
-		return uuid
+		local normalized = uuid:lower()
+		NormalizeCache[cg] = normalized
+		return normalized
 	end
 	NormalizeCache[cg] = g
 	return g
@@ -1365,7 +1386,7 @@ local function GetAnyTemplate(guid)
 			return tmpl, "item.RootTemplate"
 		end
 	end
-	local name = tostring(Osi.GetTemplate(guid) or "")
+	local name = AutoLoot.SafeGetTemplate(guid)
 	if name ~= "" then
 		local tmpl = nil
 		pcall(function()
@@ -1466,7 +1487,7 @@ local function MatchesKeywordSet(guid, keywords)
 			sId = tostring(e.StatsId or ""):lower()
 		end)
 	end
-	local tmpl = tostring(Osi.GetTemplate(guid) or ""):lower()
+	local tmpl = AutoLoot.SafeGetTemplate(guid):lower()
 	local combined = sId .. " " .. tmpl
 	for _, kw in ipairs(keywords) do
 		local kwLower = tostring(kw):lower()
@@ -1494,7 +1515,8 @@ local function RemoveStatusSafe(t, s)
 	end)
 end
 local function IsSneaking(g)
-	return Osi.HasActiveStatus(g, STATUS_SNEAK) == 1
+	local ok, value = pcall(Osi.HasActiveStatus, g, STATUS_SNEAK)
+	return ok and value == 1
 end
 local function RestoreSneaking(g)
 	pcall(function()
