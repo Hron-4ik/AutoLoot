@@ -538,9 +538,18 @@ local function ConfigureMerchantStatus(m)
 	end
 	local raw = ExtractRawGuid(m) or m
 	local targets = { m }
+	-- raw equals m for a plain GUID; inserting both would write the same
+	-- DB_Pickpocketed row twice per player on every configure pass.
+	local seenTargets = { [m] = true }
+	local function addTarget(t)
+		if t and not seenTargets[t] then
+			seenTargets[t] = true
+			targets[#targets + 1] = t
+		end
+	end
 	if raw then
-		table.insert(targets, raw)
-		table.insert(targets, "CHARACTERGUID_" .. raw)
+		addTarget(raw)
+		addTarget("CHARACTERGUID_" .. raw)
 	end
 	for _, target in ipairs(targets) do
 		pcall(function()
@@ -887,8 +896,28 @@ Ext.Osiris.RegisterListener("DialogStartRequested", 2, "before", function(target
 end)
 
 local lastTradeEndTime = 0
-Ext.Osiris.RegisterListener("TradeEnds", 2, "after", function(player, trader)
+-- MerchantTrade is cleared by TradeEnds and DialogEnded, but a level change or
+-- disconnect can end a trade without either event. Expire a stale record so it
+-- cannot keep the merchant alive forever.
+local MERCHANT_TRADE_TTL_MS = 10 * 60 * 1000
+local function ActiveMerchantTrade()
 	local trade = AutoLoot.MerchantTrade
+	if not trade then
+		return nil
+	end
+	local at = trade.at
+	if type(at) == "number" and (Ext.Utils.MonotonicTime() - at) > MERCHANT_TRADE_TTL_MS then
+		AutoLoot.MerchantTrade = nil
+		Log("Merchant trade state expired after inactivity")
+		return nil
+	end
+	return trade
+end
+AutoLoot.ActiveMerchantTrade = ActiveMerchantTrade
+_G.ActiveMerchantTrade = ActiveMerchantTrade
+
+Ext.Osiris.RegisterListener("TradeEnds", 2, "after", function(player, trader)
+	local trade = ActiveMerchantTrade()
 	if trade and NormalizeGuid(player) == trade.player and NormalizeGuid(trader) == trade.merchant then
 		AutoLoot.MerchantTrade = nil
 	end
@@ -910,7 +939,7 @@ Ext.Osiris.RegisterListener("TradeEnds", 2, "after", function(player, trader)
 					-- decide whether to dismiss.
 					return
 				end
-				if AutoLoot.MerchantIsSummoned and not AutoLoot.MerchantTrade then
+				if AutoLoot.MerchantIsSummoned and not ActiveMerchantTrade() then
 					DismissJunkMerchant()
 				end
 			end)
@@ -1073,13 +1102,24 @@ Ext.Events.Tick:Subscribe(function()
 	local players = (AutoLoot.GetCachedPlayers and AutoLoot.GetCachedPlayers())
 		or (_G.GetCachedPlayers and _G.GetCachedPlayers())
 		or {}
+	-- An empty or unreadable player list must not dismiss the merchant: minDist
+	-- would stay at its seed value.
+	if #players == 0 then
+		return
+	end
+	-- Dismissing mid-dialog or mid-trade would close the window under the player.
+	if AutoLoot.MerchantDialogActive or ActiveMerchantTrade() then
+		return
+	end
 	local minDist = 999999
+	local measured = false
 	for _, p in ipairs(players) do
 		local px, py, pz
 		pcall(function()
 			px, py, pz = Osi.GetPosition(p)
 		end)
 		if px then
+			measured = true
 			local dx = mx - px
 			local dy = my - py
 			local dz = mz - pz
@@ -1090,6 +1130,9 @@ Ext.Events.Tick:Subscribe(function()
 		end
 	end
 
+	if not measured then
+		return
+	end
 	if minDist > 10.0 then
 		Log(string.format("Junk merchant auto-dismissed: player moved away (dist: %.1fm > 10m)", minDist))
 		DismissJunkMerchant()

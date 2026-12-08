@@ -573,12 +573,18 @@ function RunScan(charGuid, parts)
 			local okP, itemsP = pcall(Ext.Entity.GetItemGuidsAroundPosition, px, py, pz, portableRadius)
 			if okP and type(itemsP) == "table" then
 				for _, g in pairs(itemsP) do
+					-- Only raw Osiris binding in this loop; a throw would abort the
+					-- whole scan pass. Default to "already in an inventory".
+					local inInventory = 1
+					pcall(function()
+						inInventory = Osi.ItemIsInInventory(g)
+					end)
 					if
 						not IsDeadGuid(g)
 						and not IsOffStage(g, nil, false)
 						and not IsProtectedContainer(g)
 						and IsPortableContainer(g)
-						and Osi.ItemIsInInventory(g) == 0
+						and inInventory == 0
 					then
 						if not (IsUsefulBarrel and IsUsefulBarrel(g)) then
 							if mode == MODE_STEAL or not IsItemForbiddenInNormalMode(g, charGuid) then

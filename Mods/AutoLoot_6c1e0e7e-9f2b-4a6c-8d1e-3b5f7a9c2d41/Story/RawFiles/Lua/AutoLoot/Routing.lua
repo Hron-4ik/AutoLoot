@@ -33,8 +33,17 @@ function Routing.Resolve(ctx, itemGuid, pickerGuid, cat, sIdLower, tmplLower, cf
 	sIdLower = tostring(sIdLower or ""):lower()
 	tmplLower = tostring(tmplLower or ""):lower()
 
+	-- Record why the item went to this recipient. FindBestPartyMemberForItemEx
+	-- stores it for `!autoloot_explain`; mocks may omit the callback.
+	local function done(target, reason)
+		if ctx.SetRouteReason then
+			pcall(ctx.SetRouteReason, reason)
+		end
+		return target
+	end
+
 	if not cfg or cfg.SMART_PARTY_DISTRIBUTION == false then
-		return pickerGuid
+		return done(pickerGuid, "distribution_off")
 	end
 
 	local function log(fmt, ...)
@@ -49,15 +58,6 @@ function Routing.Resolve(ctx, itemGuid, pickerGuid, cat, sIdLower, tmplLower, cf
 
 	local function label(g)
 		return ctx.CharLabel and ctx.CharLabel(g) or tostring(g)
-	end
-
-	-- Record why the item went to this recipient. FindBestPartyMemberForItemEx
-	-- stores it for `!autoloot_explain`; mocks may omit the callback.
-	local function done(target, reason)
-		if ctx.SetRouteReason then
-			pcall(ctx.SetRouteReason, reason)
-		end
-		return target
 	end
 
 	-- 0. Companion-specific unique gear (e.g. Beast's bicorne) -> its owner.

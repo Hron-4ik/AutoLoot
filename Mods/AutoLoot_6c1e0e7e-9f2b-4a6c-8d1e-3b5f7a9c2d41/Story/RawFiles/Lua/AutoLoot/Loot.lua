@@ -6483,6 +6483,12 @@ local function SafeTransferItem(itemGuid, targetGuid, amount)
 	amount = math.max(1, amount or 1)
 	local normItem = NormalizeGuid(itemGuid) or itemGuid
 	local normTarget = NormalizeGuid(targetGuid) or targetGuid
+	-- ItemToInventory(item, item) is not a valid move. IsValidBagContainer also
+	-- accepts cont_io_* items that ItemIsContainer rejects, so callers can pick
+	-- the item itself as its category bag.
+	if normItem == normTarget then
+		return false
+	end
 	local function ReadOwner()
 		local ok, owner = pcall(Osi.GetInventoryOwner, normItem)
 		if ok and not IsNullGuid(owner) then
@@ -6503,7 +6509,11 @@ local function SafeTransferItem(itemGuid, targetGuid, amount)
 			return true, false
 		end
 		if targetIsBag then
-			if not owner and ItemInContainer(normTarget, normItem, false, true) then
+			-- GetInventoryOwner can report the top-level character for an item
+			-- inside a bag, so the exhaustive containment check is the only
+			-- reliable proof that the move landed in the target bag. If it
+			-- reports true, the move succeeded regardless of what owner says.
+			if ItemInContainer(normTarget, normItem, false, true) then
 				return true, false
 			end
 		else
@@ -7227,9 +7237,9 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 	-- a second value so callers can distinguish "marked" from "actually moved"
 	-- without running the transfer a second time.
 	local transferred = TransferWaresItemToTreasurer(norm, nil, allowManual)
-	if not transferred then
-		AutoLoot.WaresMarkedByMod[norm] = nil
-	end
+	-- Keep the marker on failure: the ObjectWasTagged event from our own SetTag
+	-- is still queued and must not re-enter as a genuine manual tag. The 10 s
+	-- TTL in HandleWaresTag expires it if the event never arrives.
 
 	-- Notify client
 	pcall(function()
@@ -10690,7 +10700,8 @@ local function SortPartyInventories(triggerCharGuid, force)
 
 							-- Skip critical player essentials, mod settings books, sleeping bags, and heavy environment objects:
 							if
-								sIdLower:find("autoloot_settings", 1, true)
+								(IsModSettingsBook and IsModSettingsBook(normIg, sIdLower, tmplLower))
+								or sIdLower:find("autoloot_settings", 1, true)
 								or tmplLower:find("autoloot_settings", 1, true)
 								or sIdLower:find("pyramid", 1, true)
 								or tmplLower:find("pyramid", 1, true)

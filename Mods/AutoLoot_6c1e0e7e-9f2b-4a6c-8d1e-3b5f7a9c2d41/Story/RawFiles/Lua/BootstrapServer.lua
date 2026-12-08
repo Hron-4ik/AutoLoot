@@ -409,6 +409,10 @@ local function ResetCollectionArm()
 		end
 	end
 	AutoLoot.MerchantTrade = nil
+	-- A dialog instance from before a load is stale too; a stuck flag would make
+	-- the distance watchdog skip dismissal forever.
+	AutoLoot.MerchantDialogActive = false
+	AutoLoot.MerchantDialogInstance = nil
 	-- Player-dropped items are ignored until the current mode is toggled or a
 	-- fresh save/load starts. A clean ignore list keeps collection predictable.
 	ClearDroppedItems()
@@ -2225,6 +2229,9 @@ local function BeginMerchantTrade(char, instance, requireDialogMatch)
 			player = NormalizeGuid(char) or char,
 			merchant = merchantNorm,
 			dialog = instance,
+			-- A level change or disconnect can end a trade without TradeEnds;
+			-- the timestamp lets ActiveMerchantTrade expire a stale record.
+			at = Ext.Utils.MonotonicTime(),
 		}
 		Log(string.format("Merchant trade started for %s (native StartTrade)", Short(char)))
 	end
@@ -2486,7 +2493,8 @@ Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
 			AutoLoot.MerchantDialogActive = false
 			AutoLoot.MerchantDialogInstance = nil
 		end
-		local trade = AutoLoot.MerchantTrade
+		local trade = (AutoLoot.ActiveMerchantTrade and AutoLoot.ActiveMerchantTrade())
+			or AutoLoot.MerchantTrade
 		if trade and (not trade.dialog or trade.dialog == 0 or trade.dialog == instance) then
 			Log("Merchant dialog ended while trade was active -> keeping merchant active")
 			return
@@ -2500,7 +2508,7 @@ Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
 				Log("Merchant dialog reopened before dismissal -> keeping merchant active")
 				return
 			end
-			if AutoLoot.MerchantTrade then
+			if (AutoLoot.ActiveMerchantTrade and AutoLoot.ActiveMerchantTrade()) or AutoLoot.MerchantTrade then
 				Log("Merchant dialog ended after trade started -> keeping merchant active")
 				return
 			end
@@ -2560,20 +2568,22 @@ Ext.Events.Tick:Subscribe(function()
 					any = true
 				end
 				if any then
-					local ok, accepted = pcall(scanFn, g, parts)
+					local ok, err = pcall(scanFn, g, parts)
 					if not ok then
-						Log("RunScan(split) error: " .. tostring(accepted))
+						Log("RunScan(split) error: " .. tostring(err))
 					end
-					if not ok or accepted ~= false then
-						if parts.containers then
-							AutoLoot.LastScanContainer[g] = now
-						end
-						if parts.items then
-							AutoLoot.LastScanItem[g] = now
-						end
-						if parts.corpses then
-							AutoLoot.LastScanCorpse[g] = now
-						end
+					-- Stamp even when RunScan returns false ("queued behind an
+					-- active queue"). Otherwise the interval test stays true and
+					-- the whole scan prologue re-runs every frame until the
+					-- queue drains; the queue continues on its own.
+					if parts.containers then
+						AutoLoot.LastScanContainer[g] = now
+					end
+					if parts.items then
+						AutoLoot.LastScanItem[g] = now
+					end
+					if parts.corpses then
+						AutoLoot.LastScanCorpse[g] = now
 					end
 				end
 			else
@@ -2863,6 +2873,20 @@ local function HandleWaresTransferRequest(payloadStr, userId)
 	if not guid then
 		return
 	end
+	-- Authorization comes first: an unauthorized item must not reach the most
+	-- expensive per-item protection probe.
+	local authorized, owner = IsAuthorizedItemForContext(guid, ctx)
+	if not authorized then
+		Log(
+			string.format(
+				"[AutoLoot][NET] wares transfer rejected %s for user %s: %s",
+				Short(guid),
+				tostring(ctx.userId),
+				tostring(owner)
+			)
+		)
+		return
+	end
 	-- A manual mark may include equipment and empty containers. The transfer
 	-- checks sharing and capacity before unequipping gear.
 	local protected, protectReason = (AutoLoot.IsProtectedFromWaresTransfer or _G.IsProtectedFromWaresTransfer)(
@@ -2875,18 +2899,6 @@ local function HandleWaresTransferRequest(payloadStr, userId)
 				"[AutoLoot][NET] wares transfer rejected %s: protected (%s)",
 				Short(guid),
 				tostring(protectReason)
-			)
-		)
-		return
-	end
-	local authorized, owner = IsAuthorizedItemForContext(guid, ctx)
-	if not authorized then
-		Log(
-			string.format(
-				"[AutoLoot][NET] wares transfer rejected %s for user %s: %s",
-				Short(guid),
-				tostring(ctx.userId),
-				tostring(owner)
 			)
 		)
 		return
@@ -3401,6 +3413,14 @@ ScheduleGiveBookToParty = function(delayMs)
 end
 
 Ext.Events.SessionLoaded:Subscribe(function()
+	-- A co-op resync or reconnect can fire SessionLoaded without SavegameLoaded
+	-- or GameStarted. Disarm and clear session state here as well; otherwise an
+	-- armed mode, wares marks and opened-container state survive the reload.
+	-- Reset must run before the ScheduleCheck calls below: it wipes pending
+	-- checks and would drop them.
+	SetWorldReady(false)
+	ResetCollectionArm()
+	ScheduleWorldReady(3000)
 	pcall(function()
 		local updateWeight = AutoLoot.UpdatePartyCarryWeight or _G.UpdatePartyCarryWeight
 		if updateWeight then

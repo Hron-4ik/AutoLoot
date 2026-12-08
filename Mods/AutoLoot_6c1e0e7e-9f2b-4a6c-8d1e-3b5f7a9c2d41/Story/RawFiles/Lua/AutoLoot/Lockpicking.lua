@@ -281,22 +281,9 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 
 	local lockLevel = nil
 	local keyName = ""
-	pcall(function()
-		if Ext.CreateItemConstructor then
-			local it = SafeGetItemEntity(workGuid) or (norm and SafeGetItemEntity(norm))
-			if it then
-				local c = Ext.CreateItemConstructor(it)
-				if c and c[1] then
-					if type(c[1].LockLevel) == "number" then
-						lockLevel = c[1].LockLevel
-					end
-					if type(c[1].Key) == "string" then
-						keyName = c[1].Key
-					end
-				end
-			end
-		end
-	end)
+	-- Ext.CreateItemConstructor returns a constructor object, not an indexable
+	-- table; the old c[1].LockLevel/Key probe was dead code and always fell
+	-- through to the entity and NRD_ItemGetInt readers below.
 	if lockLevel == nil or lockLevel == 0 then
 		pcall(function()
 			local it = SafeGetItemEntity(workGuid)

@@ -319,8 +319,8 @@ local function ApplyRuntimeLocalization()
 	local language = DetectClientLanguage()
 	local strings = AutoLoot and AutoLoot.ClientL10n and AutoLoot.ClientL10n[language]
 	if not strings then
-		if language == "Turkish" then
-			Ext.Utils.Print("[AutoLoot] Runtime localization: Turkish table not loaded")
+		if language == "Turkish" or language == "Thai" then
+			Ext.Utils.Print(string.format("[AutoLoot] Runtime localization: %s table not loaded", language))
 		end
 		return
 	end
