@@ -1,22 +1,46 @@
 # AutoLoot — code review snapshot
 
-Date: 2026-12-07
+Date: 2026-12-08
 
 Scope: current working tree and PAK
-`4C28946EB5429414B19A07A738BF8B33CE363F2259305770E8C6A038BE3C82D1`
-(985,834 bytes, code commit `0c44411`), static checks only.
+`1EC0E5A51FFCEBD9E553698AC354EF4C00A31130270F000199A41FF99C81D684`
+(987,246 bytes, code commit `55245b7`, audit round 7 fixes on top of 9.90),
+static checks only.
 
 ## Verdict
 
 The code parses, the dialogs and localization are internally consistent, and the
-packaged PAK matches the source tree. The audit round-6 fixes are included on
-top of the previous review commits, but there has been no in-game smoke test
+packaged PAK matches the source tree. The audit round-7 fixes are included on
+top of the round-6 review commits, but there has been no in-game smoke test
 after them. The package is ready for runtime testing, not for a final release.
 
 ## Findings
 
 | Severity | Finding | Status |
 |---|---|---|
+| Resolved | `SafeTransferItem` skipped its exhaustive bag-containment check whenever `GetInventoryOwner` returned an owner, but that call reports the top-level character for items inside a bag, so a completed move into a bag could be reported as failed. The check is now unconditional. | Fixed in `55245b7` |
+| Resolved | `SafeTransferItem` had no `item == target` guard, and `IsValidBagContainer` accepts `cont_io_*` items that `ItemIsContainer` rejects, so an item could be chosen as its own category bag. | Fixed in `55245b7` |
+| Resolved | Split scan did not update `LastScan*` when `RunScan` returned `false` ("queued behind an active queue"), so the full scan prologue re-ran every frame during a drain. Stamps are now always written. | Fixed in `55245b7` |
+| Resolved | Merchant watchdog seeded `minDist` at 999999 and dismissed the merchant when the player cache was empty or no position could be read; it also ignored open dialogs and active trades. It now skips all three cases. | Fixed in `55245b7` |
+| Resolved | `SessionLoaded` did not disarm or clear session state, contradicting ARCHITECTURE §4; a co-op resync without `SavegameLoaded`/`GameStarted` kept armed modes, wares marks and opened-container state. It now resets and schedules world-ready. | Fixed in `55245b7` |
+| Resolved | Merchant dialog state could stick across a load; `ResetCollectionArm` now clears `MerchantDialogActive`/`MerchantDialogInstance`. | Fixed in `55245b7` |
+| Resolved | `MerchantTrade` had no expiry; a trade ended by a level change or disconnect (no `TradeEnds`) kept the merchant alive forever. `ActiveMerchantTrade` expires it after 10 minutes. | Fixed in `55245b7` |
+| Resolved | `ConfigureMerchantStatus` inserted each `DB_Pickpocketed` row twice because `targets` contained both `m` and `raw == m`. Targets are deduplicated. | Fixed in `55245b7` |
+| Resolved | `MarkItemAsWares` dropped its `WaresMarkedByMod` marker on a failed transfer, so the queued automatic tag re-entered through the manual path. The marker now survives and expires on its 10 s TTL. | Fixed in `55245b7` |
+| Resolved | The wares transfer net handler ran the expensive per-item protection probe before authorization. Authorization now runs first. | Fixed in `55245b7` |
+| Resolved | `Osi.ItemIsInInventory` was the only raw Osiris call in the portable-container scan pass; a throw aborted the whole pass. It is now pcall-guarded. | Fixed in `55245b7` |
+| Resolved | Bag sorting protected the settings book by name substring only; it now also uses `IsModSettingsBook` (root-template name and the wider marker set). | Fixed in `55245b7` |
+| Resolved | Dead `Ext.CreateItemConstructor` probe: the constructor object is not indexable, so the block never set `LockLevel`/`Key`. Removed. | Fixed in `55245b7` |
+| Resolved | `Routing.Resolve` returned the picker without a route reason when `SMART_PARTY_DISTRIBUTION` was off; `!autoloot_explain` now reports `distribution_off`. | Fixed in `55245b7` |
+| Resolved | Thai clients got no missing-table warning in `BootstrapClient`; `tools/audit_localization.py` crashed on a cp1251 console. Both fixed. | Fixed in `55245b7` |
+| P2 | Single-player fallback grants `isHost` to any net sender while `Osi.GetUserCount() <= 1`. A tighter check would break single-player wares (host user id is often 65536 while the character reports `-65536`/`0`), and no sender-identity API exists in the engine. | Accepted risk |
+| P3 | `DB_AutoLoot_JunkMerchant` is not declared in the Goals header; the DB scan and inserts are dead but guarded by `pcall`/nil checks. Declaring it needs an Osiris header change and an in-game test. | Deferred |
+| P3 | Wares unequip: if `CharacterUnequipItem` succeeds but the slot re-read still reports equipped, the item stays unequipped and the re-equip branch is skipped. A naive re-equip can undo an intended unequip. | Deferred, needs runtime test |
+| P3 | `AutoLoot.MarkedWares` is never invalidated on untag; `ObjectWasUntagged` does not exist in `story_header.div` (only `ObjectWasTagged`). | Blocked (no event) |
+| P3 | Lockpicking key fallback matches any item whose template/stats id equals the lock `Key`; requires verifying `RootTemplate.IsKey` semantics in game. | Deferred |
+| P3 | Settings file write is not atomic (`Ext.IO` has no known rename). A truncated file self-heals from memory but loses the session's changes. | Deferred |
+| P3 | `SetAuraMode`/`HandleSkillToggle` create `PlayerConfigs` entries without a party check. The shout is only granted to players, so the exposure is theoretical and a gate risks breaking arming during load transitions. | Deferred |
+| P3 | `DetectClientLanguage()` re-runs from the 3 s merchant tick; caching risks pinning a premature "English" during startup. | Deferred |
 | Resolved | Per-character `OVERLOAD_GUARD` was ignored by routing priority, candidate ranking and treasurer selection. It is now honored; fitting members are still preferred over guard-off fallbacks. | Fixed in `49645aa` |
 | Resolved | `ItemDropped` used unguarded `Osi.GetPosition` calls; a destroyed/despawned item could abort the listener and lose drop tracking. | Fixed in `49645aa` |
 | Resolved | `CharacterStatusApplied` ran capacity work for non-party characters; it now filters before `ClearObsoleteEncumbrance`. | Fixed in `49645aa` |
@@ -25,6 +49,17 @@ after them. The package is ready for runtime testing, not for a final release.
 | Resolved | Container guard-off fallback logged `free capacity fallback` and returned `overload-rerouted` instead of the guard-off status/wording used by normal routing. | Fixed in `8dca0bc` |
 | Resolved | `GetBestTreasurer` measured each candidate's capacity twice through `acceptable()` and the fit pass; results are now memoized within one selection. | Fixed in `8dca0bc` |
 | Resolved | `ARCHITECTURE.md` still claimed only fitting members are ranked and omitted the guard-off exception; `README.md` omitted the per-character override and guard-off-before-sink behavior. | Fixed in `8dca0bc` |
+| Resolved | Settings-book duplicate cleanup could delete the only copy when the inventory binding returned the same GUID twice. Collection now deduplicates by GUID and verifies the kept copy. | Fixed in `8383645` |
+| Resolved | Readable notes/letters/journals/documents without a story flag could be auto-marked as wares and sold after reading. They now stay off the automatic wares pipeline. | Fixed in `8383645` |
+| Resolved | `SafeTransferItem` only retried the alternate GUID form when `ItemToInventory` threw, not when it returned `false`. | Fixed in `8383645` |
+| Resolved | Unguarded `Osi.GetPosition` in `RunScan` and `ExtractNearbyContainer`. | Fixed in `8383645` |
+| Resolved | Hidden-NPC cleanup walked only one bag level despite the two-level contract. | Fixed in `8383645` |
+| Resolved | `WaresMarkedByMod` markers could leak and swallow a later genuine manual tag. Markers now expire after 10 s. | Fixed in `8383645` |
+| Resolved | Note guard missed `paper`/`parchment` and did not clear stale wares marks. Readable note types are now protected from automatic wares and cleared on read. | Fixed in `0c44411` |
+| Resolved | Unguarded `Osi.GetTemplate`/`ItemIsDestroyed` in hot scan paths could abort a nearby scan. Added safe helpers and per-item pcall. | Fixed in `0c44411` |
+| Resolved | `IsPlayerOrPartyMember` rejected valid companions when `CharacterIsInPartyWith` returned 0. Now checks both GUID forms and `CharacterIsPlayer`. | Fixed in `0c44411` |
+| Resolved | Settings-book add was not verified and had no retry. Now verifies and retries once per member. | Fixed in `0c44411` |
+| Resolved | Dead party members never received the book on resurrection. Handout now includes dead current members and retries on `CharacterResurrected`. | Fixed in `0c44411` |
 | P1 | Turkish/Thai runtime localization loads `ClientL10n.lua` at module startup and warns when the table is missing. | Not runtime-verified |
 | P2 | Overload-sink scenarios A–E have no dedicated runtime test. Scenario D (all merely full, no sink, item stays in the world) is the critical check. | Test pending |
 | P2 | Co-op authentication and container-opener behavior remain untested. | Known limitation |
@@ -32,19 +67,7 @@ after them. The package is ready for runtime testing, not for a final release.
 | P2 | 17 non-English/Russian translations are machine-produced. | Native review desirable |
 | P2 | `GetPlayerConfig` can lazily create entries for non-party owners. All known call sites are now party-scoped; stale entries should still be monitored. | Resolved static; monitor |
 | P3 | Localization width exceeds 1.45× English in several languages (French 17 rows, Spanish 7, Polish 6, German/Russian/Ukrainian/Czech/Italian/Amlatspanish 3–5). No translation defects; possible UI truncation. | Cosmetic risk |
-| Resolved | Settings-book duplicate cleanup could delete the only copy when the inventory binding returned the same GUID twice. Collection now deduplicates by GUID and verifies the kept copy. | Fixed in `8383645` |
-| Resolved | Readable notes/letters/journals/documents without a story flag could be auto-marked as wares and sold after reading. They now stay off the automatic wares pipeline. | Fixed in `8383645` |
-| Resolved | `SafeTransferItem` only retried the alternate GUID form when `ItemToInventory` threw, not when it returned `false`. | Fixed in `8383645` |
-| Resolved | Unguarded `Osi.GetPosition` in `RunScan` and `ExtractNearbyContainer`. | Fixed in `8383645` |
-| Resolved | Hidden-NPC cleanup walked only one bag level despite the two-level contract. | Fixed in `8383645` |
-| Resolved | `WaresMarkedByMod` markers could leak and swallow a later genuine manual tag. Markers now expire after 10 s. | Fixed in `8383645` |
-| P2 | Audit round-5 fixes have static validation only; runtime retest still pending. | Test pending |
-| Resolved | Note guard missed `paper`/`parchment` and did not clear stale wares marks. Readable note types are now protected from automatic wares and cleared on read. | Fixed in `0c44411` |
-| Resolved | Unguarded `Osi.GetTemplate`/`ItemIsDestroyed` in hot scan paths could abort a nearby scan. Added safe helpers and per-item pcall. | Fixed in `0c44411` |
-| Resolved | `IsPlayerOrPartyMember` rejected valid companions when `CharacterIsInPartyWith` returned 0. Now checks both GUID forms and `CharacterIsPlayer`. | Fixed in `0c44411` |
-| Resolved | Settings-book add was not verified and had no retry. Now verifies and retries once per member. | Fixed in `0c44411` |
-| Resolved | Dead party members never received the book on resurrection. Handout now includes dead current members and retries on `CharacterResurrected`. | Fixed in `0c44411` |
-| P2 | Audit round-6 fixes have static validation only; runtime retest still pending. | Test pending |
+| P2 | Audit round-7 fixes have static validation only; runtime retest still pending. | Test pending |
 
 ## Static checks passed
 
@@ -73,7 +96,8 @@ after them. The package is ready for runtime testing, not for a final release.
   - `!autoloot_selftest` returns `build=9.90`, `fail=0`;
   - `!autoloot_status` and `!autoloot_wares` are sane (`protectedWares=0`);
   - settings book opens and every toggle persists;
-  - skeleton merchant dialog/trade works;
+  - skeleton merchant dialog/trade works; the merchant is not dismissed while
+    the dialog or trade window is open, nor right after a load or pause;
   - manual wares mark, shift-mark and unmark work;
   - flower pots still collect without duplication;
   - capacity at Strength 13 shows 1030 kg;
@@ -85,6 +109,11 @@ after them. The package is ready for runtime testing, not for a final release.
   - a nearby scan continues after one invalid/despawned item;
   - a valid companion is recognized by ownership/wares checks;
   - a member dead during the handout receives the book after resurrection;
-  - a failed book add is retried once without accumulating copies.
+  - a failed book add is retried once without accumulating copies;
+  - items collected into a category bag stay in that bag (no
+    `[AutoLoot][TRANSFER] verify failed` for a successful bag move);
+  - while a scan queue drains, there is no per-frame scan work (smoothness);
+  - after a co-op resync / session reload, collection is disarmed until a mode
+    is toggled.
 - Decide the co-op support statement and translation review status.
 - Publish the final checksum after the runtime test.

@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `4C28946EB5429414B19A07A738BF8B33CE363F2259305770E8C6A038BE3C82D1`
-  (985,834 bytes; code commit `0c44411`, audit round 6 fixes on top of 9.90,
+  `1EC0E5A51FFCEBD9E553698AC354EF4C00A31130270F000199A41FF99C81D684`
+  (987,246 bytes; code commit `55245b7`, audit round 7 fixes on top of 9.90,
   version not bumped; docs-only follow-up commit updates this file)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -26,6 +26,21 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 
 ## Current state
 
+- **Audit round 7 fixes (commit `55245b7`, same 9.90):** `SafeTransferItem`
+  no longer skips the exhaustive bag-containment check when
+  `GetInventoryOwner` returns a character, and refuses item-as-its-own-target
+  moves; split scan always stamps `LastScan*`, so the scan prologue cannot
+  re-run every frame while a queue drains; `SessionLoaded` now disarms and
+  clears session state (merchant dialog state included); the merchant watchdog
+  skips an empty player cache, open dialogs and active trades; `MerchantTrade`
+  expires after 10 minutes and `DB_Pickpocketed` rows are deduplicated;
+  `WaresMarkedByMod` survives a failed transfer; wares net requests are
+  authorized before the protection probe; the portable scan pass pcall-guards
+  its last raw Osiris call; bag sorting uses `IsModSettingsBook`; the dead
+  constructor probe was removed, `distribution_off` is reported by
+  `!autoloot_explain`, Thai gets the missing-table warning, and
+  `tools/audit_localization.py` forces UTF-8 stdout. Static validation and
+  185/185 PAK comparison only; in-game retest still required.
 - **Audit round 6 fixes (commit `0c44411`, same 9.90):** paper/parchment/notes
   and letters are protected from automatic wares (manual marks still allowed),
   and stale marks are cleared on read; `SafeGetTemplate`/`SafeItemIsDestroyed`
@@ -272,6 +287,19 @@ do not edit `build/` by hand.
     note/letter protection and stale-mark clearing; safe template/destroyed
     reads in hot scans; two-GUID party membership fallback; verified book add
     with one retry; resurrection handout retry. Runtime retest is still pending.
+13. **Fixed statically (commit `55245b7`) — audit round 7**: see the
+    "Current state" bullet for the full list. Runtime checks to run: a
+    successful bag move must not log `[AutoLoot][TRANSFER] verify failed`;
+    no per-frame scan work while a queue drains; the merchant survives a
+    load/pause and an open dialog/trade; collection is disarmed after a
+    session reload. Accepted/deferred, do not re-report: the single-player
+    `isHost` fallback (a tighter check breaks SP wares; host user id 65536 vs
+    character `-65536`), undeclared `DB_AutoLoot_JunkMerchant` (dead but
+    guarded), `ObjectWasUntagged` (absent from `story_header.div`), the
+    wares unequip re-verify branch, the lockpicking key fallback, atomic
+    settings writes (`Ext.IO` has no rename), the `SetAuraMode` party gate
+    (shout is player-only) and `DetectClientLanguage` caching (premature
+    "English" risk).
 
 ## Low-context rules
 
