@@ -1,5 +1,33 @@
 # Changelog
 
+## 9.90 — audit round-8 fixes (unreleased)
+
+Visible version stays 9.90; PAK SHA256
+`D999B971497A615C21114FE067516B4C10E2B818C60EC41E205DFFA130800735`
+(986,089 bytes, code commit `3e6cd4d`).
+
+- Removed the invalid `"Player"` faction relation from merchant setup and split
+  the monolithic `pcall` into independent stages, so a relation failure cannot
+  skip HP, level, pickpocket tags or the custom display name.
+- Settings-book handout now runs after `WorldReady` and `SyncAllPlayers`, so it
+  uses the populated player cache instead of handing books out at 2 s while the
+  world-ready flag is still false.
+- `ResetCollectionArm` now clears empty-container, container-attempt, dead-GUID
+  and level-container state. Scanner keeps the `AutoLoot.*` and `_G`
+  `LevelContainers` mirrors synchronized instead of leaving stale aliases.
+- Poisoned food is filtered to undead first in both normal routing and the
+  transfer-retry path; living members are used only when no undead has room.
+- Unknown-weight carried totals now estimate 10 kg per unit with
+  `GetStackWeight`, matching `CanCharacterCarryItem` instead of charging once per
+  inventory entry.
+- A failed `Osi.ObjectGetFlag` read now writes the requested state instead of
+  assuming the flag is already clear.
+- Removed the dead `hAutoLoot_JunkMerchant_Name` setter, the duplicate
+  `a3f8e7d2-…` root-template file, and the unused
+  `WARES_TRANSFER_INTERVAL` / `AutoLoot.lastLevelContainerRefresh` fields.
+- Static validation and 184/184 PAK comparison only; in-game retest still
+  required.
+
 ## 9.90 — follow-up audit fixes (unreleased)
 
 Visible version stays 9.90; PAK SHA256

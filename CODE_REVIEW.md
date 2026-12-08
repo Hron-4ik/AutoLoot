@@ -3,16 +3,39 @@
 Date: 2026-12-08
 
 Scope: current working tree and PAK
-`1EC0E5A51FFCEBD9E553698AC354EF4C00A31130270F000199A41FF99C81D684`
-(987,246 bytes, code commit `55245b7`, audit round 7 fixes on top of 9.90),
+`D999B971497A615C21114FE067516B4C10E2B818C60EC41E205DFFA130800735`
+(986,089 bytes, code commit `3e6cd4d`, audit round 8 fixes on top of 9.90),
 static checks only.
 
 ## Verdict
 
 The code parses, the dialogs and localization are internally consistent, and the
-packaged PAK matches the source tree. The audit round-7 fixes are included on
-top of the round-6 review commits, but there has been no in-game smoke test
+packaged PAK matches the source tree. The audit round-8 fixes are included on
+top of the round-7 review commits, but there has been no in-game smoke test
 after them. The package is ready for runtime testing, not for a final release.
+
+## Round 8 fixes (commit `3e6cd4d`)
+
+- Removed the invalid `"Player"` faction relation from
+  `ConfigureMerchantStatus`; merchant setup stages are now independent `pcall`
+  blocks.
+- The settings book is handed out after `SetWorldReady(true)` and
+  `SyncAllPlayers`, not at the 2 s mark before the world-ready flag is set.
+- `ResetCollectionArm` clears empty-container, container-attempt, dead-GUID and
+  level-container state. `Scanner.ResetLevelContainers` keeps the
+  `AutoLoot.*`/`_G` mirrors in sync.
+- Poisoned food uses `onlyUndead` first in normal routing and transfer retries;
+  living members are a fallback only when no undead has room.
+- Unknown-weight carried totals use 10 kg per unit, matching
+  `CanCharacterCarryItem`, instead of 10 kg per inventory entry.
+- Failed `ObjectGetFlag` reads now force the requested state instead of skipping
+  a clear operation.
+- Removed the dead `hAutoLoot_JunkMerchant_Name` setter, the duplicate
+  `a3f8e7d2-…` root template, `WARES_TRANSFER_INTERVAL` and
+  `AutoLoot.lastLevelContainerRefresh`.
+
+Runtime verification is still required for the merchant, book handout, poisoned
+food fallback and unknown-weight paths.
 
 ## Findings
 
@@ -67,7 +90,7 @@ after them. The package is ready for runtime testing, not for a final release.
 | P2 | 17 non-English/Russian translations are machine-produced. | Native review desirable |
 | P2 | `GetPlayerConfig` can lazily create entries for non-party owners. All known call sites are now party-scoped; stale entries should still be monitored. | Resolved static; monitor |
 | P3 | Localization width exceeds 1.45× English in several languages (French 17 rows, Spanish 7, Polish 6, German/Russian/Ukrainian/Czech/Italian/Amlatspanish 3–5). No translation defects; possible UI truncation. | Cosmetic risk |
-| P2 | Audit round-7 fixes have static validation only; runtime retest still pending. | Test pending |
+| P2 | Audit round-8 fixes have static validation only; runtime retest still pending. | Test pending |
 
 ## Static checks passed
 
@@ -80,7 +103,7 @@ after them. The package is ready for runtime testing, not for a final release.
 - Localization: 19 languages × 148 handles in `Mods`, 19 × 205 in `Public`,
   94 dialog handles; `tools/build_localization.py --check` passes and
   `tools/audit_localization.py` reports no defects.
-- PAK: 185/185 files match the staging tree by exact SHA256;
+- PAK: 184/184 files match the staging tree by exact SHA256;
   installed PAK SHA256 equals the built PAK.
 - Weight design verified: 900,000 g base + 10,000 g/Strength; 1000 kg at
   Strength 10, 1030 kg at Strength 13; party-wide maximum.

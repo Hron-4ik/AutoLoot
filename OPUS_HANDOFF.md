@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `1EC0E5A51FFCEBD9E553698AC354EF4C00A31130270F000199A41FF99C81D684`
-  (987,246 bytes; code commit `55245b7`, audit round 7 fixes on top of 9.90,
+  `D999B971497A615C21114FE067516B4C10E2B818C60EC41E205DFFA130800735`
+  (986,089 bytes; code commit `3e6cd4d`, audit round 8 fixes on top of 9.90,
   version not bumped; docs-only follow-up commit updates this file)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -26,6 +26,16 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 
 ## Current state
 
+- **Audit round 8 fixes (commit `3e6cd4d`, same 9.90):** removed the invalid
+  `"Player"` relation and isolated merchant setup stages; the settings book is
+  handed out after `WorldReady`/`SyncAllPlayers`; `ResetCollectionArm` clears
+  container, dead-GUID and level-container state and Scanner keeps the
+  `AutoLoot.*`/`_G` mirrors synchronized; poisoned food prefers undead in normal
+  routing and retries; unknown-weight carried totals use 10 kg per unit; failed
+  flag reads still write the requested state; removed the dead
+  `hAutoLoot_JunkMerchant_Name` setter, duplicate root template and unused
+  fields. Static validation and 184/184 PAK comparison only; in-game retest
+  still required.
 - **Audit round 7 fixes (commit `55245b7`, same 9.90):** `SafeTransferItem`
   no longer skips the exhaustive bag-containment check when
   `GetInventoryOwner` returns a character, and refuses item-as-its-own-target
@@ -242,7 +252,7 @@ do not edit `build/` by hand.
 - Parse both `.lsj` files as JSON.
 - Dialog node UUIDs must be unique; child refs must resolve; no empty flags.
 - All `hAutoLoot*` handles must exist in all 19 English/localized XML trees.
-- Extract the PAK and compare every stage file; current check: 185/185 match.
+- Extract the PAK and compare every stage file; current check: 184/184 match.
 - Verify installed PAK SHA256 equals the built PAK.
 
 ## Current review findings
@@ -300,6 +310,14 @@ do not edit `build/` by hand.
     settings writes (`Ext.IO` has no rename), the `SetAuraMode` party gate
     (shout is player-only) and `DetectClientLanguage` caching (premature
     "English" risk).
+14. **Fixed statically (commit `3e6cd4d`) — audit round 8**: see the
+    "Current state" bullet for the full list. Runtime checks to run: the
+    skeleton merchant is level 30, neutral, pickpocket-blocked and has the custom
+    name after summoning; the settings book appears for all current party
+    members after load; poisoned food goes to an undead member when one has
+    room; an unknown-weight stack is not treated as free by the carried-weight
+    guard. The deferred `DB_AutoLoot_JunkMerchant` declaration still needs an
+    Osiris header change and an in-game test.
 
 ## Low-context rules
 
