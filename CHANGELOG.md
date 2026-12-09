@@ -1,5 +1,28 @@
 # Changelog
 
+## 9.90 — hardening fixes (unreleased)
+
+Visible version stays 9.90; PAK SHA256
+`EAFBC219D94DF2ECB8268A296964E43A4D9D6A41536987E21035A9B6767419E0`
+(989,546 bytes, code commit `ab1d290`).
+
+- Large container and corpse inventories are drained in bounded slices
+  (`CONTAINER_BATCH_MS = 20`). The scanner requeues the entry while work remains;
+  failures from earlier slices are aggregated so a partial pass cannot mark a
+  container opened.
+- Removed the undeclared `DB_AutoLoot_JunkMerchant` scan/insert path. Merchant
+  persistence already uses the `PersistentVars` GUID list, so no custom Osiris
+  database is needed.
+- Added a 60 s wares reconciliation. `MarkedWares` entries are cleared only when
+  the item is destroyed or both the native flag and tag confirm it is no longer
+  marked; `WaresMarkedByMod` is pruned by its 10 s TTL. This prevents stale table
+  growth without an `ObjectWasUntagged` event.
+- Settings saves now write a verified `.new` sidecar and a previous-main `.bak`,
+  include a generation counter, and read back every write. Loads choose the
+  newest valid generation and restore the main file after an interrupted write.
+- Static validation and 184/184 PAK comparison only; in-game retest still
+  required.
+
 ## 9.90 — second-audit fixes (unreleased)
 
 Visible version stays 9.90; PAK SHA256

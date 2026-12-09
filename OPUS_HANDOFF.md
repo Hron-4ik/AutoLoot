@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `974BDD1FB537FFDB3B02E5021D944F6A2941E27E1A9DC21A3353F13DED35572A`
-  (987,112 bytes; code commit `a33adb6`, second-audit fixes on top of 9.90,
+  `EAFBC219D94DF2ECB8268A296964E43A4D9D6A41536987E21035A9B6767419E0`
+  (989,546 bytes; code commit `ab1d290`, hardening fixes on top of 9.90,
   version not bumped; docs-only follow-up commit updates this file)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -26,6 +26,16 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 
 ## Current state
 
+- **Hardening fixes (commit `ab1d290`, same 9.90):** large container/corpse
+  inventories are drained in 20 ms slices and the scanner requeues the entry;
+  earlier failed transfers are aggregated so a partial pass cannot mark a
+  container opened. The undeclared `DB_AutoLoot_JunkMerchant` path was removed
+  (merchant persistence uses `PersistentVars`). `MarkedWares` is reconciled every
+  60 s against the native flag/tag and `WaresMarkedByMod` is TTL-pruned. Settings
+  saves now use a verified `.new` sidecar, a previous-main `.bak`, read-back
+  verification and a generation counter; loads pick the newest valid generation.
+  Static validation and 184/184 PAK comparison only; in-game retest still
+  required.
 - **Second-audit fixes (commit `a33adb6`, same 9.90):** unreadable book
   inventories are treated as unknown and retried instead of adding duplicates;
   lockpick consumption is verified before logging success; `ResetCollectionArm`
@@ -141,9 +151,9 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - **Second-review fixes (commit `4b654d3`, same 9.90):** removed the remaining
   `MerchantDialogActive` gate for native `StartTrade`; equipment checks now
   share one set with `Offhand`, dedicated weapon/shield queries and an
-  `InUseByCharacterHandle` fallback; merchant DB/dialog/tag registration is
-  split so a missing `DB_AutoLoot_JunkMerchant` cannot skip the dialog/tag, and
-  a `PersistentVars` GUID list backs up DB persistence; keys use tag,
+  `InUseByCharacterHandle` fallback; merchant dialog/tag registration is split
+  so a missing optional API cannot skip the dialog/tag, and a `PersistentVars`
+  GUID list persists merchant GUIDs; keys use tag,
   root-template and keyword fallbacks in stuck/hidden cleanup; removed the
   remaining invalid `GetPartyMembers`/`HasStatus`/`ItemGetCustomName`/weight/
   `ItemSetIdentified` probes and the no-op stale-merchant cleanup. Static
@@ -272,7 +282,7 @@ do not edit `build/` by hand.
    `ClientL10n.lua` at module startup through `Ext.Require` and warns if the table
    is missing. Test a Turkish/Thai fan-pack client before release.
 4. **P2 — co-op** authentication/container-opener is not runtime-tested.
-5. **P2 — large container/corpse contents are not batched**; possible hitch.
+5. **Resolved — large container/corpse contents are batched**: `CONTAINER_BATCH_MS = 20` bounds each slice; scanner requeues and failed transfers from earlier slices are aggregated. Runtime retest still needed.
 6. **P2 — 17 non-English/Russian translations are machine-produced**; native review
    is desirable.
 7. **Resolved (static) — settings JSON**: the last non-party
@@ -312,20 +322,17 @@ do not edit `build/` by hand.
     load/pause and an open dialog/trade; collection is disarmed after a
     session reload. Accepted/deferred, do not re-report: the single-player
     `isHost` fallback (a tighter check breaks SP wares; host user id 65536 vs
-    character `-65536`), undeclared `DB_AutoLoot_JunkMerchant` (dead but
-    guarded), `ObjectWasUntagged` (absent from `story_header.div`), the
-    wares unequip re-verify branch, the lockpicking key fallback, atomic
-    settings writes (`Ext.IO` has no rename), the `SetAuraMode` party gate
-    (shout is player-only) and `DetectClientLanguage` caching (premature
-    "English" risk).
+    character `-65536`), the wares unequip re-verify branch, the lockpicking key
+    fallback, the `SetAuraMode` party gate (shout is player-only) and
+    `DetectClientLanguage` caching (premature "English" risk).
 14. **Fixed statically (commit `3e6cd4d`) — audit round 8**: see the
     "Current state" bullet for the full list. Runtime checks to run: the
     skeleton merchant is level 30, neutral, pickpocket-blocked and has the custom
     name after summoning; the settings book appears for all current party
     members after load; poisoned food goes to an undead member when one has
     room; an unknown-weight stack is not treated as free by the carried-weight
-    guard. The deferred `DB_AutoLoot_JunkMerchant` declaration still needs an
-    Osiris header change and an in-game test.
+    guard. The undeclared `DB_AutoLoot_JunkMerchant` path was removed in
+    `ab1d290`; merchant persistence uses `PersistentVars`.
 15. **Fixed statically (commit `a33adb6`) — second audit**: see the
     "Current state" bullet for the full list. Runtime checks to run: a failed
     inventory read does not create a duplicate settings book; lockpicking logs
@@ -333,6 +340,14 @@ do not edit `build/` by hand.
     does not retain stale book/merchant attempts; long sessions do not grow the
     portable-log, dug-treasure, book-use or debug-log caches; stale GUIDs do not
     abort scans; uppercase GUID inputs normalize to the same state keys.
+16. **Fixed statically (commit `ab1d290`) — hardening**: large container/corpse
+    slicing, removal of the undeclared merchant DB, `MarkedWares`/`WaresMarkedByMod`
+    reconciliation, and generation-based settings `.new`/`.bak` recovery. Runtime
+    checks to run: a 200+ item container/corpse does not hitch and is fully looted
+    across frames; a failed transfer in an early slice keeps the container
+    retryable; an untagged item is removed from `MarkedWares` after the 60 s
+    reconciliation; deleting/corrupting `AutoLoot_Settings.json` recovers from
+    `.new`/`.bak` without losing the newest valid generation.
 
 ## Low-context rules
 

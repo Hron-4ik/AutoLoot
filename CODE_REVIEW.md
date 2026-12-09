@@ -1,18 +1,19 @@
 # AutoLoot — code review snapshot
 
-Date: 2026-12-08
+Date: 2026-12-09
 
 Scope: current working tree and PAK
-`974BDD1FB537FFDB3B02E5021D944F6A2941E27E1A9DC21A3353F13DED35572A`
-(987,112 bytes, code commit `a33adb6`, second-audit fixes on top of 9.90),
+`EAFBC219D94DF2ECB8268A296964E43A4D9D6A41536987E21035A9B6767419E0`
+(989,546 bytes, code commit `ab1d290`, hardening fixes on top of 9.90),
 static checks only.
 
 ## Verdict
 
 The code parses, the dialogs and localization are internally consistent, and the
-packaged PAK matches the source tree. The second-audit fixes are included on top
-of the round-8 review commits, but there has been no in-game smoke test after
-them. The package is ready for runtime testing, not for a final release.
+packaged PAK matches the source tree. Large container/corpse extraction is now
+time-sliced, and the settings/wares state hardening is included. There has been
+no in-game smoke test after these commits; the package is ready for runtime
+testing, not for a final release.
 
 ## Second-audit fixes (commit `a33adb6`)
 
