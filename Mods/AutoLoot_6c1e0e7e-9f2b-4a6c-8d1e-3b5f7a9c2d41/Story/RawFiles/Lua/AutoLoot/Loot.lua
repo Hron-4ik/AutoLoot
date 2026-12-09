@@ -9467,6 +9467,14 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 	local leftover = rollbacks[key]
 	if leftover then
 		if not RemoveConvertedPot(leftover) then
+			-- If the original pot is gone, the rollback can never be used
+			-- again. Drop the stale entry so it does not persist in the save
+			-- forever; keep it while the original still exists to avoid
+			-- duplicating a non-empty pot.
+			local sourceOk, sourceExists = pcall(Osi.ObjectExists, key)
+			if sourceOk and sourceExists == 0 then
+				rollbacks[key] = nil
+			end
 			return false
 		end
 		rollbacks[key] = nil
