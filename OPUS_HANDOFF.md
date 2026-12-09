@@ -17,9 +17,9 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `F860C4FF277FD23FB32D551BF33B7CBECDA7C58638CCAD95C9CE5838D0F01552`
-  (991,015 bytes; code commit `6deca70`, audit fixes on top of 9.90,
-  version not bumped; docs-only follow-up commit updates this file)
+  `6AE5B8F9BB05BC6106911A33C5576A19686CDB0D38A33553C5A6CF548B890CB9`
+  (991,207 bytes; code commits `6deca70`/`23e9a7e`, audit fixes on top of
+  9.90, version not bumped; docs-only follow-up commit updates this file)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
   SHA256 `21847CC07EB559CC99A5E020F337F380E43E9AA94D139A162B6EAFD9B3241F48`
@@ -35,7 +35,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
   probes are skipped safely; `CharacterDied`/`CharacterResurrected` refresh the
   party carry-weight cap; settings-book cleanup prefers a top-level copy and the
   presence check no longer accepts lookalike names; merchant setup calls are
-  isolated pcall stages. Static validation and 184/184 PAK comparison only;
+  isolated pcall stages; a stale flower-pot rollback is dropped once its source
+  pot no longer exists. Static validation and 184/184 PAK comparison only;
   in-game retest still required.
 - **Hardening fixes (commit `ab1d290`, same 9.90):** large container/corpse
   inventories are drained in 20 ms slices and the scanner requeues the entry;
