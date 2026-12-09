@@ -107,6 +107,10 @@ local CONFIG = {
 	-- milliseconds per tick, with the rest continuing on the next frame.
 	SCAN_BATCH_ITEMS = 12,
 	SCAN_BATCH_MS = 25,
+	-- A large container or corpse is drained in the same kind of bounded
+	-- slices. The scanner requeues the entry while this budget is exhausted, so
+	-- one oversized inventory cannot freeze the frame.
+	CONTAINER_BATCH_MS = 20,
 
 	STEALTH_WINDOW = 800,
 	TOGGLE_DEBOUNCE = 400,
@@ -744,6 +748,54 @@ local function SanitizePlayerConfig(input)
 end
 AutoLoot.SanitizePlayerConfig = SanitizePlayerConfig
 
+AutoLoot.SETTINGS_BACKUP = AutoLoot.SETTINGS_FILE .. ".bak"
+AutoLoot.SETTINGS_PENDING = AutoLoot.SETTINGS_FILE .. ".new"
+AutoLoot.SettingsGeneration = tonumber(AutoLoot.SettingsGeneration) or 0
+
+local function ReadSettingsRaw(path)
+	local ok, content = pcall(function()
+		return Ext.IO.LoadFile(path)
+	end)
+	if not ok or type(content) ~= "string" or content == "" then
+		return nil
+	end
+	return content
+end
+
+local function ParseSettingsRaw(raw)
+	if type(raw) ~= "string" or raw == "" then
+		return nil
+	end
+	local ok, data = pcall(function()
+		return Ext.Json.Parse(raw)
+	end)
+	if not ok or type(data) ~= "table" then
+		return nil
+	end
+	return data
+end
+
+local function SettingsGeneration(data)
+	local value = tonumber(data and data._AUTO_LOOT_SAVE_GEN)
+	if not value or value ~= value or value < 0 or value == math.huge then
+		return 0
+	end
+	return math.floor(value)
+end
+
+local function WriteSettingsRaw(path, raw, expectedGeneration)
+	local ok, result = pcall(function()
+		return Ext.IO.SaveFile(path, raw)
+	end)
+	if not ok or result == false then
+		return false
+	end
+	-- Ext.IO has no rename, so verify every write by reading it back. A
+	-- truncated or partially flushed JSON must never replace a good file.
+	local data = ParseSettingsRaw(ReadSettingsRaw(path))
+	return data ~= nil and SettingsGeneration(data) == expectedGeneration
+end
+
 AutoLoot.SaveSettingsToFile = function()
 	local payload = {}
 	for k, v in pairs(AutoLoot.PlayerConfigs) do
@@ -757,16 +809,43 @@ AutoLoot.SaveSettingsToFile = function()
 			payload[k] = v
 		end
 	end
-	local ok, result = pcall(function()
-		local json = Ext.Json.Stringify(payload)
-		if type(json) ~= "string" then
-			error("JSON serialization returned no data")
-		end
-		return Ext.IO.SaveFile(AutoLoot.SETTINGS_FILE, json)
+	local currentRaw = ReadSettingsRaw(AutoLoot.SETTINGS_FILE)
+	local currentData = ParseSettingsRaw(currentRaw)
+	local currentGeneration = currentData and SettingsGeneration(currentData) or 0
+	local generation = math.max(tonumber(AutoLoot.SettingsGeneration) or 0, currentGeneration) + 1
+	payload._AUTO_LOOT_SAVE_GEN = generation
+
+	local okJson, json = pcall(function()
+		return Ext.Json.Stringify(payload)
 	end)
-	if not ok or result == false then
+	if not okJson or type(json) ~= "string" or json == "" then
 		if AutoLoot.Log then
-			AutoLoot.Log("[AutoLoot] Settings write failed: " .. tostring(result))
+			AutoLoot.Log("[AutoLoot] Settings serialization failed: " .. tostring(json))
+		end
+		return false
+	end
+
+	-- Snapshot the current valid main file before replacing it. If the main
+	-- write is interrupted, the loader can fall back to this copy.
+	if currentRaw and currentData then
+		local backupOk = WriteSettingsRaw(AutoLoot.SETTINGS_BACKUP, currentRaw, SettingsGeneration(currentData))
+		if not backupOk and AutoLoot.Log and CONFIG and CONFIG.DEBUG then
+			AutoLoot.Log("[AutoLoot] Settings backup write failed: " .. AutoLoot.SETTINGS_BACKUP)
+		end
+	end
+
+	-- Write and verify the sidecar first. It always contains the newest
+	-- complete payload and survives a failed/truncated main write.
+	if not WriteSettingsRaw(AutoLoot.SETTINGS_PENDING, json, generation) then
+		if AutoLoot.Log then
+			AutoLoot.Log("[AutoLoot] Settings sidecar write failed: " .. AutoLoot.SETTINGS_PENDING)
+		end
+		return false
+	end
+	AutoLoot.SettingsGeneration = generation
+	if not WriteSettingsRaw(AutoLoot.SETTINGS_FILE, json, generation) then
+		if AutoLoot.Log then
+			AutoLoot.Log("[AutoLoot] Settings main write failed; newest copy retained in " .. AutoLoot.SETTINGS_PENDING)
 		end
 		return false
 	end
@@ -777,74 +856,106 @@ AutoLoot.SaveSettingsToFile = function()
 end
 
 AutoLoot.LoadSettingsFromFile = function()
-	local ok, content = pcall(function()
-		return Ext.IO.LoadFile(AutoLoot.SETTINGS_FILE)
-	end)
-	if ok and content and content ~= "" then
-		local okP, data = pcall(function()
-			return Ext.Json.Parse(content)
-		end)
-		if okP and type(data) == "table" then
-			local configs = AutoLoot.PlayerConfigs
-			for key in pairs(configs) do
-				configs[key] = nil
-			end
-			-- 1. Check if legacy flat format
-			if data.RADIUS ~= nil then
-				local def = SanitizePlayerConfig(data)
-				-- One-time migration: SMART_BAG_SORTING used to default to true.
-				-- Disable it once for old saves so newly looted items are no longer
-				-- silently moved into bags. Re-enabling it later sets the marker.
-				if def.SMART_BAG_SORTING_MIGRATION ~= true then
-					def.SMART_BAG_SORTING = false
-					def.SMART_BAG_SORTING_MIGRATION = true
-				end
-				AutoLoot.PlayerConfigs["default"] = def
-				if AutoLoot.Log and CONFIG and CONFIG.DEBUG then
-					AutoLoot.Log("[AutoLoot] Loaded legacy flat settings as default from " .. AutoLoot.SETTINGS_FILE)
-				end
-				return true
-			end
-
-			-- 2. Per-player format: { [charKey] = { RADIUS = ..., ... } }
-			local count = 0
-			local defaultConfig = CreateDefaultPlayerConfig()
-			for charKey, pCfg in pairs(data) do
-				if charKey ~= "_AURA_MODE" and type(pCfg) == "table" then
-					local k = tostring(charKey):lower()
-					if k == "default" then
-						-- The default entry is real saved state, not just a generated
-						-- template. Apply it, then run the same one-time bag-sorting
-						-- migration for files written before the marker existed.
-						defaultConfig = SanitizePlayerConfig(pCfg)
-						if pCfg.SMART_BAG_SORTING_MIGRATION ~= true then
-							defaultConfig.SMART_BAG_SORTING = false
-							defaultConfig.SMART_BAG_SORTING_MIGRATION = true
-						end
-					else
-						local cfg = SanitizePlayerConfig(pCfg)
-						-- Same one-time migration for existing per-character
-						-- entries. Without this, old saves keep bag sorting on
-						-- even though the new default is off.
-						if pCfg.SMART_BAG_SORTING_MIGRATION ~= true then
-							cfg.SMART_BAG_SORTING = false
-							cfg.SMART_BAG_SORTING_MIGRATION = true
-						end
-						AutoLoot.PlayerConfigs[k] = cfg
-						count = count + 1
-					end
-				end
-			end
-			AutoLoot.PlayerConfigs["default"] = defaultConfig
-			if AutoLoot.Log and CONFIG and CONFIG.DEBUG then
-				AutoLoot.Log(
-					string.format("[AutoLoot] Loaded settings for %d player(s) from %s", count, AutoLoot.SETTINGS_FILE)
-				)
-			end
-			return true
+	local candidates = {}
+	for _, path in ipairs({
+		AutoLoot.SETTINGS_FILE,
+		AutoLoot.SETTINGS_PENDING,
+		AutoLoot.SETTINGS_BACKUP,
+	}) do
+		local raw = ReadSettingsRaw(path)
+		local data = ParseSettingsRaw(raw)
+		if raw and data then
+			candidates[#candidates + 1] = {
+				path = path,
+				raw = raw,
+				data = data,
+				generation = SettingsGeneration(data),
+			}
 		end
 	end
-	return false
+	if #candidates == 0 then
+		return false
+	end
+
+	-- Prefer the newest complete generation. Main wins ties; the sidecar and
+	-- backup are recovery copies from interrupted writes.
+	local pathOrder = {
+		[AutoLoot.SETTINGS_FILE] = 1,
+		[AutoLoot.SETTINGS_PENDING] = 2,
+		[AutoLoot.SETTINGS_BACKUP] = 3,
+	}
+	table.sort(candidates, function(a, b)
+		if a.generation ~= b.generation then
+			return a.generation > b.generation
+		end
+		return (pathOrder[a.path] or 99) < (pathOrder[b.path] or 99)
+	end)
+	local chosen = candidates[1]
+	AutoLoot.SettingsGeneration = chosen.generation
+
+	if chosen.path ~= AutoLoot.SETTINGS_FILE then
+		local restored = WriteSettingsRaw(AutoLoot.SETTINGS_FILE, chosen.raw, chosen.generation)
+		if not restored and AutoLoot.Log then
+			AutoLoot.Log("[AutoLoot] Could not restore settings from " .. chosen.path)
+		end
+	end
+
+	local data = chosen.data
+	local configs = AutoLoot.PlayerConfigs
+	for key in pairs(configs) do
+		configs[key] = nil
+	end
+	-- 1. Check if legacy flat format
+	if data.RADIUS ~= nil then
+		local def = SanitizePlayerConfig(data)
+		-- One-time migration: SMART_BAG_SORTING used to default to true.
+		-- Disable it once for old saves so newly looted items are no longer
+		-- silently moved into bags. Re-enabling it later sets the marker.
+		if def.SMART_BAG_SORTING_MIGRATION ~= true then
+			def.SMART_BAG_SORTING = false
+			def.SMART_BAG_SORTING_MIGRATION = true
+		end
+		AutoLoot.PlayerConfigs["default"] = def
+		if AutoLoot.Log and CONFIG and CONFIG.DEBUG then
+			AutoLoot.Log("[AutoLoot] Loaded legacy flat settings as default from " .. chosen.path)
+		end
+		return true
+	end
+
+	-- 2. Per-player format: { [charKey] = { RADIUS = ..., ... } }
+	local count = 0
+	local defaultConfig = CreateDefaultPlayerConfig()
+	for charKey, pCfg in pairs(data) do
+		if charKey ~= "_AURA_MODE" and type(pCfg) == "table" then
+			local k = tostring(charKey):lower()
+			if k == "default" then
+				-- The default entry is real saved state, not just a generated
+				-- template. Apply it, then run the same one-time bag-sorting
+				-- migration for files written before the marker existed.
+				defaultConfig = SanitizePlayerConfig(pCfg)
+				if pCfg.SMART_BAG_SORTING_MIGRATION ~= true then
+					defaultConfig.SMART_BAG_SORTING = false
+					defaultConfig.SMART_BAG_SORTING_MIGRATION = true
+				end
+			else
+				local cfg = SanitizePlayerConfig(pCfg)
+				-- Same one-time migration for existing per-character
+				-- entries. Without this, old saves keep bag sorting on
+				-- even though the new default is off.
+				if pCfg.SMART_BAG_SORTING_MIGRATION ~= true then
+					cfg.SMART_BAG_SORTING = false
+					cfg.SMART_BAG_SORTING_MIGRATION = true
+				end
+				AutoLoot.PlayerConfigs[k] = cfg
+				count = count + 1
+			end
+		end
+	end
+	AutoLoot.PlayerConfigs["default"] = defaultConfig
+	if AutoLoot.Log and CONFIG and CONFIG.DEBUG then
+		AutoLoot.Log(string.format("[AutoLoot] Loaded settings for %d player(s) from %s", count, chosen.path))
+	end
+	return true
 end
 
 AutoLoot.RADIUS_FLAGS = {

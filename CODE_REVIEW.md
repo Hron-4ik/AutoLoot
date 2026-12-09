@@ -75,11 +75,11 @@ food fallback and unknown-weight paths.
 | Resolved | `Routing.Resolve` returned the picker without a route reason when `SMART_PARTY_DISTRIBUTION` was off; `!autoloot_explain` now reports `distribution_off`. | Fixed in `55245b7` |
 | Resolved | Thai clients got no missing-table warning in `BootstrapClient`; `tools/audit_localization.py` crashed on a cp1251 console. Both fixed. | Fixed in `55245b7` |
 | P2 | Single-player fallback grants `isHost` to any net sender while `Osi.GetUserCount() <= 1`. A tighter check would break single-player wares (host user id is often 65536 while the character reports `-65536`/`0`), and no sender-identity API exists in the engine. | Accepted risk |
-| P3 | `DB_AutoLoot_JunkMerchant` is not declared in the Goals header; the DB scan and inserts are dead but guarded by `pcall`/nil checks. Declaring it needs an Osiris header change and an in-game test. | Deferred |
+| Resolved | `DB_AutoLoot_JunkMerchant` was not declared in the Goals header. The dead DB scan/insert path was removed; merchant persistence already uses the `PersistentVars` GUID list. | Fixed in settings/merchant hardening commit |
+| Resolved | `AutoLoot.MarkedWares` was never invalidated on untag because `ObjectWasUntagged` does not exist in `story_header.div` (only `ObjectWasTagged`). A 60 s reconciliation now clears entries whose native flag and tag are both absent, and `WaresMarkedByMod` is pruned by its TTL. | Fixed in settings/merchant hardening commit |
+| Resolved | Settings file write was not atomic (`Ext.IO` has no rename). Saves now use a verified sidecar (`.new`) plus a previous-main backup (`.bak`) with a generation counter; loads choose the newest valid generation and restore the main file. | Fixed in settings/merchant hardening commit |
 | P3 | Wares unequip: if `CharacterUnequipItem` succeeds but the slot re-read still reports equipped, the item stays unequipped and the re-equip branch is skipped. A naive re-equip can undo an intended unequip. | Deferred, needs runtime test |
-| P3 | `AutoLoot.MarkedWares` is never invalidated on untag; `ObjectWasUntagged` does not exist in `story_header.div` (only `ObjectWasTagged`). | Blocked (no event) |
 | P3 | Lockpicking key fallback matches any item whose template/stats id equals the lock `Key`; requires verifying `RootTemplate.IsKey` semantics in game. | Deferred |
-| P3 | Settings file write is not atomic (`Ext.IO` has no known rename). A truncated file self-heals from memory but loses the session's changes. | Deferred |
 | P3 | `SetAuraMode`/`HandleSkillToggle` create `PlayerConfigs` entries without a party check. The shout is only granted to players, so the exposure is theoretical and a gate risks breaking arming during load transitions. | Deferred |
 | P3 | `DetectClientLanguage()` re-runs from the 3 s merchant tick; caching risks pinning a premature "English" during startup. | Deferred |
 | Resolved | Per-character `OVERLOAD_GUARD` was ignored by routing priority, candidate ranking and treasurer selection. It is now honored; fitting members are still preferred over guard-off fallbacks. | Fixed in `49645aa` |
@@ -104,11 +104,12 @@ food fallback and unknown-weight paths.
 | P1 | Turkish/Thai runtime localization loads `ClientL10n.lua` at module startup and warns when the table is missing. | Not runtime-verified |
 | P2 | Overload-sink scenarios A–E have no dedicated runtime test. Scenario D (all merely full, no sink, item stays in the world) is the critical check. | Test pending |
 | P2 | Co-op authentication and container-opener behavior remain untested. | Known limitation |
-| P2 | Large container/corpse contents are not batched; large containers can hitch. | Known limitation |
+| Resolved | Large container/corpse contents were extracted in one synchronous call. `CONTAINER_BATCH_MS = 20` now bounds each slice; the scanner requeues the entry and aggregates earlier failed transfers so a partial pass cannot mark the container opened. | Fixed in hardening commit |
+| P2 | `Osi.CharacterHasStatus` does not exist in DOS2 Osiris (only `HasActiveStatus`); the guarded overload-status fallback is therefore dead. | Open |
 | P2 | 17 non-English/Russian translations are machine-produced. | Native review desirable |
 | P2 | `GetPlayerConfig` can lazily create entries for non-party owners. All known call sites are now party-scoped; stale entries should still be monitored. | Resolved static; monitor |
 | P3 | Localization width exceeds 1.45× English in several languages (French 17 rows, Spanish 7, Polish 6, German/Russian/Ukrainian/Czech/Italian/Amlatspanish 3–5). No translation defects; possible UI truncation. | Cosmetic risk |
-| P2 | Second-audit fixes have static validation only; runtime retest still pending. | Test pending |
+| P2 | The container/corpse batching and settings recovery changes have static validation only; runtime retest still pending. | Test pending |
 
 ## Static checks passed
 

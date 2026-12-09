@@ -328,27 +328,6 @@ local function FindMerchantGuid()
 		return persisted
 	end
 
-	-- The DB survives region changes and save reloads, unlike the transient
-	-- entity cache. Prefer a registered merchant that is active now; inactive
-	-- rows simply cannot be resolved until their region loads.
-	local okDb = pcall(function()
-		if Osi.DB_AutoLoot_JunkMerchant and Osi.DB_AutoLoot_JunkMerchant.Get then
-			local rows = Osi.DB_AutoLoot_JunkMerchant:Get(nil)
-			for _, row in ipairs(rows or {}) do
-				local g = row and row[1]
-				if g and g ~= "" and IsJunkMerchant(g) and IsValidActiveCharacter(g) then
-					local raw = ExtractRawGuid(g) or g
-					AutoLoot.JunkMerchantGuid = raw
-					RememberMerchantGuid(raw)
-					return
-				end
-			end
-		end
-	end)
-	if okDb and AutoLoot.JunkMerchantGuid and IsValidActiveCharacter(AutoLoot.JunkMerchantGuid) then
-		return AutoLoot.JunkMerchantGuid
-	end
-
 	local okG, allChars = pcall(Ext.Entity.GetAllCharacterGuids)
 	if okG and allChars then
 		for _, cg in pairs(allChars) do
@@ -674,11 +653,8 @@ local function EnsureMerchantExists(playerGuid)
 				Log("Failed to migrate existing merchant template: " .. tostring(err))
 			end
 		end
-		-- Keep registration steps independent. If the custom DB is unavailable,
-		-- the dialog and tag must still be applied to the migrated merchant.
-		pcall(function()
-			Osi.DB_AutoLoot_JunkMerchant(curM)
-		end)
+		-- Keep dialog and tag registration independent so a missing optional
+		-- API cannot skip the migrated merchant.
 		pcall(function()
 			Osi.DB_Dialogs(curM, MERCHANT_DIALOG)
 		end)
@@ -730,11 +706,8 @@ local function EnsureMerchantExists(playerGuid)
 	Log("EnsureMerchantExists: successfully spawned merchant " .. tostring(newMerchant))
 	AutoLoot.JunkMerchantGuid = newMerchant
 
-	-- Keep registration steps independent. If the custom DB is unavailable,
-	-- the dialog and tags must still be applied to the new merchant.
-	pcall(function()
-		Osi.DB_AutoLoot_JunkMerchant(newMerchant)
-	end)
+	-- Keep dialog and tag registration independent so a missing optional API
+	-- cannot skip the new merchant.
 	pcall(function()
 		Osi.DB_Dialogs(newMerchant, MERCHANT_DIALOG)
 	end)

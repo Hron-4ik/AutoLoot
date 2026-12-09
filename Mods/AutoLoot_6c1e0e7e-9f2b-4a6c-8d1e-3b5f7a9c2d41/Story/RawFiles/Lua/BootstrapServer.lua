@@ -415,6 +415,9 @@ local function ResetCollectionArm()
 			AutoLoot.MarkedWares[g] = nil
 		end
 	end
+	if AutoLoot.ClearContainerBatchFailures then
+		AutoLoot.ClearContainerBatchFailures()
+	end
 	-- Stale "our own tag" markers would suppress the next genuine manual wares
 	-- tag on a reused GUID after loading another save.
 	if AutoLoot.WaresMarkedByMod then
@@ -2692,6 +2695,9 @@ Ext.Events.Tick:Subscribe(function()
 	pruneTimed(AutoLoot.PortableLogAt, 3600000)
 	pruneTimed(AutoLoot.DugUpTreasures, 3600000)
 	pruneTimed(AutoLoot.LastBookUse, 3600000)
+	if AutoLoot.PruneWaresState then
+		AutoLoot.PruneWaresState(now)
+	end
 	if AutoLoot.UnlockedContainers then
 		for k in pairs(AutoLoot.UnlockedContainers) do
 			AutoLoot.UnlockedContainers[k] = nil

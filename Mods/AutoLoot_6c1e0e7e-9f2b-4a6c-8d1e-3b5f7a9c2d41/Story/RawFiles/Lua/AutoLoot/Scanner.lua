@@ -325,6 +325,22 @@ local function ScanEntryInRange(entry, px, py, pz)
 	return dx * dx + dy * dy + dz * dz <= entry.radiusSquared
 end
 
+-- A large container/corpse is processed in bounded slices. Keep exactly one
+-- retry copy behind the current cursor instead of blocking the whole frame.
+local function QueueScanRetry(ctx, entry)
+	for i = ctx.idx + 1, #ctx.entries do
+		local queued = ctx.entries[i]
+		if queued.kind == entry.kind and queued.guid == entry.guid then
+			return
+		end
+	end
+	ctx.entries[#ctx.entries + 1] = {
+		kind = entry.kind,
+		guid = entry.guid,
+		radiusSquared = entry.radiusSquared,
+	}
+end
+
 local function DrainScanWork(ctx, px, py, pz)
 	local started = Ext.Utils.MonotonicTime()
 	local processed = 0
@@ -332,7 +348,7 @@ local function DrainScanWork(ctx, px, py, pz)
 		local entry = ctx.entries[ctx.idx]
 		local inRange = ScanEntryInRange(entry, px, py, pz)
 		if inRange and entry.kind == "container" then
-			local ok, count = pcall(ProcessContainer, entry.guid, ctx.charGuid, ctx.mode, ctx.cfg)
+			local ok, count, more = pcall(ProcessContainer, entry.guid, ctx.charGuid, ctx.mode, ctx.cfg)
 			if ok and type(count) == "number" then
 				ctx.looted = ctx.looted + count
 			elseif not ok then
@@ -341,6 +357,30 @@ local function DrainScanWork(ctx, px, py, pz)
 					5,
 					"[AutoLoot] container scan failed for " .. Short(entry.guid) .. ": " .. tostring(count)
 				)
+			end
+			if ok and more then
+				QueueScanRetry(ctx, entry)
+			end
+		elseif inRange and entry.kind == "corpse" then
+			local ok, count, more = pcall(
+				ExtractFromCharacter,
+				entry.guid,
+				ctx.charGuid,
+				ctx.mode,
+				ctx.cfg,
+				(CONFIG and CONFIG.CONTAINER_BATCH_MS) or 20
+			)
+			if ok and type(count) == "number" then
+				ctx.looted = ctx.looted + count
+			elseif not ok then
+				LogThrottled(
+					"scan_corpse:" .. entry.guid,
+					5,
+					"[AutoLoot] corpse scan failed for " .. Short(entry.guid) .. ": " .. tostring(count)
+				)
+			end
+			if ok and more then
+				QueueScanRetry(ctx, entry)
 			end
 		elseif inRange then
 			local guid = entry.guid
@@ -529,10 +569,7 @@ function RunScan(charGuid, parts)
 				end
 				local ch = SafeGetCharacterEntity(guid)
 				if ch and not ch.OffStage then
-					local okEx, added = pcall(ExtractFromCharacter, guid, charGuid, mode, cfg)
-					if okEx and type(added) == "number" then
-						ctx.looted = ctx.looted + added
-					end
+					Enqueue(guid, "corpse", radiusSquared)
 				end
 			end
 			return
@@ -732,7 +769,13 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 					end)
 					if isDead then
 						if collectCorpses and not IsPlayerOrPartyMember(g, true) then
-							ExtractFromCharacter(g, targetPlayer, curMode, curCfg)
+							ExtractFromCharacter(
+								g,
+								targetPlayer,
+								curMode,
+								curCfg,
+								(CONFIG and CONFIG.CONTAINER_BATCH_MS) or 20
+							)
 						end
 					else
 						local isCont = IsContainerLike(g, targetPlayer)
@@ -794,7 +837,13 @@ local function LootExcavatedTreasure(playerGuid, moundGuid, rewardId, directObje
 							isDead = (Osi.CharacterIsDead(cg) == 1)
 						end)
 						if isDead then
-							ExtractFromCharacter(cg, targetPlayer, curMode, curCfg)
+							ExtractFromCharacter(
+								cg,
+								targetPlayer,
+								curMode,
+								curCfg,
+								(CONFIG and CONFIG.CONTAINER_BATCH_MS) or 20
+							)
 						end
 					end
 				end

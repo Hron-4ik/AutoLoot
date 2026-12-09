@@ -413,8 +413,10 @@ user ID as host.
 - `DEBUG = false` by default; diagnostics temporarily enable it.
 - `IsProtectedFromWaresTransfer` is expensive per item; avoid calling it in per-frame
   loops. Cache by template if adding new bulk paths.
-- Container/corpse contents are processed in one call; large containers can still
-  cause a hitch. Batching them is a possible future optimization.
+- Container/corpse contents are drained in bounded slices
+  (`CONTAINER_BATCH_MS = 20`). The scanner requeues the container/corpse entry
+  while more work remains; failed transfers from earlier slices are aggregated so
+  a huge container is never marked opened on a partial pass.
 
 ---
 

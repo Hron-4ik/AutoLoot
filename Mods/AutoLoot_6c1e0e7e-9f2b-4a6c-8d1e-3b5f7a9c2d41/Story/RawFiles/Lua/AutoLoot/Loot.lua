@@ -7184,7 +7184,9 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 	end
 
 	AutoLoot.MarkedWares = AutoLoot.MarkedWares or {}
-	AutoLoot.MarkedWares[norm] = true
+	-- Timestamp the entry so the 60 s reconciliation can distinguish a fresh
+	-- mark from a stale marker left by a sold/untagged item.
+	AutoLoot.MarkedWares[norm] = Ext.Utils.MonotonicTime()
 
 	if AutoLoot.PlayerDropped then
 		AutoLoot.PlayerDropped[norm] = nil
@@ -7268,6 +7270,68 @@ local waresTagHandling = false
 -- A marker is only meant to suppress the event caused by our own SetTag. If the
 -- event never arrives, expire it so a later manual tag is processed normally.
 local WARES_MARKED_BY_MOD_TTL = 10000
+-- Reconciliation of the server-side wares table. There is no ObjectWasUntagged
+-- event in DOS2 DE, so stale entries are removed once the native flag and tag
+-- both confirm the item is no longer marked (or the item is gone).
+local WARES_STALE_MIN_AGE = 10000
+
+local function PruneWaresState(now)
+	now = now or Ext.Utils.MonotonicTime()
+	if AutoLoot.WaresMarkedByMod then
+		for key, stamped in pairs(AutoLoot.WaresMarkedByMod) do
+			if type(stamped) ~= "number" or (now - stamped) > WARES_MARKED_BY_MOD_TTL then
+				AutoLoot.WaresMarkedByMod[key] = nil
+			end
+		end
+	end
+	if type(AutoLoot.MarkedWares) ~= "table" then
+		return
+	end
+	for guid in pairs(AutoLoot.MarkedWares) do
+		local norm = NormalizeGuid(guid) or guid
+		local stamped = AutoLoot.MarkedWares[guid]
+		local oldEnough = type(stamped) ~= "number" or (now - stamped) >= WARES_STALE_MIN_AGE
+		if oldEnough then
+			local destroyed = AutoLoot.SafeItemIsDestroyed and AutoLoot.SafeItemIsDestroyed(norm)
+			local inInventory = AutoLoot.SafeItemIsInInventory and AutoLoot.SafeItemIsInInventory(norm)
+			local nativeKnown, nativeMarked = false, false
+			local native = AutoLoot.NativeItem or _G.AutoLootNativeItem
+			if native and type(native.IsMarkedAsWares) == "function" then
+				local it = SafeGetItemEntity(norm)
+				local ok, value = pcall(native.IsMarkedAsWares, it or norm)
+				if ok then
+					nativeKnown = true
+					nativeMarked = value == true
+				end
+			end
+			local tagKnown, tagMarked = false, false
+			pcall(function()
+				local value = Osi.IsTagged(norm, "PIP_ITEMTAGGING_WARES")
+				if value ~= nil then
+					tagKnown = true
+					tagMarked = value == 1
+				end
+			end)
+			local stale = false
+			if destroyed then
+				stale = true
+			elseif inInventory ~= nil then
+				if nativeKnown and tagKnown and not nativeMarked and not tagMarked then
+					stale = true
+				end
+			end
+			if stale then
+				AutoLoot.MarkedWares[guid] = nil
+				if norm ~= guid then
+					AutoLoot.MarkedWares[norm] = nil
+				end
+			end
+		end
+	end
+end
+AutoLoot.PruneWaresState = PruneWaresState
+_G.PruneWaresState = PruneWaresState
+
 local function HandleWaresTag(object, tag)
 	if waresTagHandling or tag ~= "PIP_ITEMTAGGING_WARES" then
 		return
@@ -7323,7 +7387,7 @@ local function HandleWaresTag(object, tag)
 	waresTagHandling = true
 	local ok, err = pcall(function()
 		AutoLoot.MarkedWares = AutoLoot.MarkedWares or {}
-		AutoLoot.MarkedWares[norm] = true
+		AutoLoot.MarkedWares[norm] = Ext.Utils.MonotonicTime()
 		TransferWaresItemToTreasurer(norm, nil, true)
 	end)
 	waresTagHandling = false
@@ -8876,7 +8940,7 @@ local function IsContainerOwnedByOtherPartyMember(cg, g)
 	return (IsPlayerOrPartyMember and IsPlayerOrPartyMember(normOwner)) == true
 end
 
-local function ExtractFromContainer(cg, g, mode, cfg)
+local function ExtractFromContainer(cg, g, mode, cfg, maxMs)
 	if IsProtectedContainer(cg) then
 		return 0, 0
 	end
@@ -8909,6 +8973,8 @@ local function ExtractFromContainer(cg, g, mode, cfg)
 
 	local count = 0
 	local failed = 0
+	local more = false
+	local deadline = maxMs and (Ext.Utils.MonotonicTime() + maxMs) or nil
 	local contents, _, confirmed = GetContainerContents(cg, false, true)
 	if #contents == 0 and not confirmed and normCg and normCg ~= cg then
 		contents, _, confirmed = GetContainerContents(normCg, false, true)
@@ -8945,9 +9011,13 @@ local function ExtractFromContainer(cg, g, mode, cfg)
 			else
 				failed = failed + 1
 			end
+			if deadline and Ext.Utils.MonotonicTime() >= deadline then
+				more = true
+				break
+			end
 		end
 	end
-	return count, confirmed and failed or math.max(failed, 1)
+	return count, confirmed and failed or math.max(failed, 1), more
 end
 
 local function IsWithinLootRadius(guid, charGuid, cfg, allowPortableMargin)
@@ -8963,7 +9033,7 @@ local function IsWithinLootRadius(guid, charGuid, cfg, allowPortableMargin)
 	return (x - px) ^ 2 + (y - py) ^ 2 + (z - pz) ^ 2 <= radius ^ 2
 end
 
-local function ExtractNearbyContainer(cg, g, mode, cfg)
+local function ExtractNearbyContainer(cg, g, mode, cfg, maxMs)
 	if IsProtectedContainer(cg) then
 		return 0
 	end
@@ -9001,28 +9071,34 @@ local function ExtractNearbyContainer(cg, g, mode, cfg)
 		return 0
 	end
 	local count = 0
+	local deadline = maxMs and (Ext.Utils.MonotonicTime() + maxMs) or nil
 	for _, gi in pairs(items) do
 		if gi ~= cg and IsWithinLootRadius(gi, g, cfg, false) then
 			if IsValidPickupItem(gi, g, mode, false, cfg) then
 				if CollectItem(gi, g, mode, false, nil) then
 					count = count + 1
 				end
+				if deadline and Ext.Utils.MonotonicTime() >= deadline then
+					return count, true
+				end
 			end
 		end
 	end
-	return count
+	return count, false
 end
 
-local function ExtractFromCharacter(tg, g, mode, cfg)
+local function ExtractFromCharacter(tg, g, mode, cfg, maxMs)
 	local isDead = false
 	pcall(function()
 		isDead = (Osi.CharacterIsDead(tg) == 1)
 	end)
 	if not isDead then
-		return 0
+		return 0, false
 	end
 	cfg = cfg or AutoLoot.GetPlayerSettings(g)
 	local count = 0
+	local more = false
+	local deadline = maxMs and (Ext.Utils.MonotonicTime() + maxMs) or nil
 	local equippedItems = GetEquippedItemSet(tg, true)
 	for _, gi in ipairs(GetContainerContents(tg, true)) do
 		local itemGuid = NormalizeGuid(gi) or gi
@@ -9064,10 +9140,14 @@ local function ExtractFromCharacter(tg, g, mode, cfg)
 				if CollectItem(gi, g, mode, true, tg) then
 					count = count + 1
 				end
+				if deadline and Ext.Utils.MonotonicTime() >= deadline then
+					more = true
+					break
+				end
 			end
 		end
 	end
-	return count
+	return count, more
 end
 
 function IsContainerOpened(g)
@@ -9303,14 +9383,25 @@ local function HasConfirmedEmptyContents(guid)
 end
 
 local function LootContainerContents(guid, originalGuid, picker, mode, cfg)
-	local count, failed = ExtractFromContainer(guid, picker, mode, cfg)
+	local batchMs = (CONFIG and CONFIG.CONTAINER_BATCH_MS) or 20
+	local count, failed, more = ExtractFromContainer(guid, picker, mode, cfg, batchMs)
+	if more then
+		return count, failed, true
+	end
 	if count == 0 and failed == 0 and guid ~= originalGuid then
-		count, failed = ExtractFromContainer(originalGuid, picker, mode, cfg)
+		count, failed, more = ExtractFromContainer(originalGuid, picker, mode, cfg, batchMs)
+		if more then
+			return count, failed, true
+		end
 	end
 	if count == 0 and failed == 0 and cfg.SEARCH_CONTAINERS ~= false then
-		count = ExtractNearbyContainer(guid, picker, mode, cfg)
+		local nearbyMore = nil
+		count, nearbyMore = ExtractNearbyContainer(guid, picker, mode, cfg, batchMs)
+		if nearbyMore then
+			return count, failed, true
+		end
 	end
-	return count, failed
+	return count, failed, false
 end
 
 local function RemoveConvertedPot(guid)
@@ -9437,6 +9528,16 @@ local function IsItemInInventorySafe(guid)
 end
 
 local openingFromScan
+-- Failures seen in earlier slices of one large container. The scanner requeues
+-- the container after a bounded slice; the final slice must still treat any
+-- earlier failed transfer as a reason not to mark the container opened.
+local containerBatchFailures = {}
+function AutoLoot.ClearContainerBatchFailures()
+	for k in pairs(containerBatchFailures) do
+		containerBatchFailures[k] = nil
+	end
+end
+_G.ClearContainerBatchFailures = AutoLoot.ClearContainerBatchFailures
 local function ProcessContainer(guid, charGuid, mode, cfg)
 	cfg = cfg or AutoLoot.GetPlayerSettings(charGuid)
 	local workGuid = NormalizeGuid(guid)
@@ -9528,6 +9629,7 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 		or IsContainerOpened(workGuid)
 		or IsEmptyMarked(workGuid)
 	if alreadyProcessed then
+		containerBatchFailures[workGuid] = nil
 		if
 			isPortable
 			and HasConfirmedEmptyContents(workGuid)
@@ -9565,7 +9667,18 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 		pcall(GenerateFullTreasure, workGuid, charGuid)
 	end
 
-	local extracted, failed = LootContainerContents(workGuid, guid, charGuid, mode, cfg)
+	local extracted, failed, more = LootContainerContents(workGuid, guid, charGuid, mode, cfg)
+	local pendingFailed = (containerBatchFailures[workGuid] or 0) + (failed or 0)
+	if pendingFailed > 0 then
+		containerBatchFailures[workGuid] = pendingFailed
+	end
+	if more then
+		-- Keep the container retryable and let the scanner requeue this entry.
+		-- No opened/empty marker may be written until the final slice.
+		return extracted, true
+	end
+	failed = pendingFailed
+	containerBatchFailures[workGuid] = nil
 	if failed > 0 then
 		ContainerAttempts[workGuid] = nil
 		EmptyContainers[workGuid] = nil
@@ -9593,7 +9706,13 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 				then
 					return
 				end
-				local late, lateFailed = ExtractFromContainer(workGuid, charGuid, mode, currentCfg)
+				local late, lateFailed = ExtractFromContainer(
+					workGuid,
+					charGuid,
+					mode,
+					currentCfg,
+					(CONFIG and CONFIG.CONTAINER_BATCH_MS) or 20
+				)
 				if late > 0 or lateFailed > 0 then
 					ContainerAttempts[workGuid] = nil
 					EmptyContainers[workGuid] = nil
@@ -9616,6 +9735,7 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 
 	local pickedUp = isPortable and empty and PickupPortableContainer(workGuid, charGuid, mode, cfg)
 	if pickedUp or (extracted > 0 and empty) then
+		containerBatchFailures[workGuid] = nil
 		MarkContainerOpened(workGuid)
 		ContainerAttempts[workGuid] = nil
 		EmptyContainers[workGuid] = nil
@@ -9623,8 +9743,10 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 	elseif not empty then
 		-- A confirmed pass found no failed pickups. Filtered contents can
 		-- remain; revisit soon so other pickers or changed settings can loot.
+		containerBatchFailures[workGuid] = nil
 		MarkEmpty(workGuid, CONFIG.SCAN_INTERVAL_CONTAINER * 4)
 	elseif not justUnlocked then
+		containerBatchFailures[workGuid] = nil
 		local n = (ContainerAttempts[workGuid] or 0) + 1
 		ContainerAttempts[workGuid] = n
 		if n >= CONFIG.EMPTY_RECHECK_ATTEMPTS then
