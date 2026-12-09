@@ -17,8 +17,8 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 - Installed PAK:
   `C:\Users\Hron\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
 - Current PAK SHA256:
-  `EAFBC219D94DF2ECB8268A296964E43A4D9D6A41536987E21035A9B6767419E0`
-  (989,546 bytes; code commit `ab1d290`, hardening fixes on top of 9.90,
+  `F860C4FF277FD23FB32D551BF33B7CBECDA7C58638CCAD95C9CE5838D0F01552`
+  (991,015 bytes; code commit `6deca70`, audit fixes on top of 9.90,
   version not bumped; docs-only follow-up commit updates this file)
 - Previous known-good backup (old build, for rollback testing only):
   `C:\Users\Hron\.gemini\antigravity-ide\brain\53d8179a-97e7-4a0b-8ba3-7ec8f7fe0a29\backups\working_autoloot_pak\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak`
@@ -26,6 +26,17 @@ Detailed review snapshot: `CODE_REVIEW.md`. Localization backlog:
 
 ## Current state
 
+- **Audit round 9 fixes (commit `6deca70`, same 9.90):** template names are
+  normalized before exact known-root/bag lookups (`Osi.GetTemplate` appends
+  `_<root-guid>`); `SafeTransferItem` now distinguishes a self-target, an
+  already-at-destination no-op and a real failure, and `CollectItem` captures
+  stack weight before a merge; `Osi.HasActiveStatus` replaces the dead
+  `CharacterHasStatus`/`ItemHasStatus` calls; unreadable story/ladder/owner
+  probes are skipped safely; `CharacterDied`/`CharacterResurrected` refresh the
+  party carry-weight cap; settings-book cleanup prefers a top-level copy and the
+  presence check no longer accepts lookalike names; merchant setup calls are
+  isolated pcall stages. Static validation and 184/184 PAK comparison only;
+  in-game retest still required.
 - **Hardening fixes (commit `ab1d290`, same 9.90):** large container/corpse
   inventories are drained in 20 ms slices and the scanner requeues the entry;
   earlier failed transfers are aggregated so a partial pass cannot mark a

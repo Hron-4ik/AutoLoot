@@ -106,7 +106,7 @@ food fallback and unknown-weight paths.
 | P2 | Overload-sink scenarios A–E have no dedicated runtime test. Scenario D (all merely full, no sink, item stays in the world) is the critical check. | Test pending |
 | P2 | Co-op authentication and container-opener behavior remain untested. | Known limitation |
 | Resolved | Large container/corpse contents were extracted in one synchronous call. `CONTAINER_BATCH_MS = 20` now bounds each slice; the scanner requeues the entry and aggregates earlier failed transfers so a partial pass cannot mark the container opened. | Fixed in b1d290 |
-| P2 | `Osi.CharacterHasStatus` does not exist in DOS2 Osiris (only `HasActiveStatus`); the guarded overload-status fallback is therefore dead. | Open |
+| Resolved | `Osi.CharacterHasStatus`/`Osi.ItemHasStatus` do not exist in DOS2 Osiris; the guarded overload/garden status fallbacks were dead. Replaced with `Osi.HasActiveStatus` and the entity-status fallback. | Fixed in `6deca70` |
 | P2 | 17 non-English/Russian translations are machine-produced. | Native review desirable |
 | P2 | `GetPlayerConfig` can lazily create entries for non-party owners. All known call sites are now party-scoped; stale entries should still be monitored. | Resolved static; monitor |
 | P3 | Localization width exceeds 1.45× English in several languages (French 17 rows, Spanish 7, Polish 6, German/Russian/Ukrainian/Czech/Italian/Amlatspanish 3–5). No translation defects; possible UI truncation. | Cosmetic risk |
