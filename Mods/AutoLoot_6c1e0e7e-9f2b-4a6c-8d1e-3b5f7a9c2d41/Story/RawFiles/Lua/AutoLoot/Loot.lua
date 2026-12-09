@@ -14,6 +14,12 @@ local MODE_OFF = _G.MODE_OFF or 0
 local MODE_STEAL = _G.MODE_STEAL or 2
 local IsContainerLocked = AutoLoot.IsContainerLocked or _G.IsContainerLocked
 
+-- Osi.GetTemplate can raise for a despawned item. Most callers only need the
+-- template name; return an empty string instead of aborting a scan or sort.
+local function SafeGetTemplate(guid)
+	return tostring((AutoLoot.SafeGetTemplate and AutoLoot.SafeGetTemplate(guid)) or "")
+end
+
 -- The capacity guard belongs to the character who will RECEIVE the item.
 -- Reading it from the picker/source let one character's "off" setting disable
 -- the guard for every destination in the party. The global CONFIG switch
@@ -476,7 +482,7 @@ end
 
 local function GetBagIdentifier(bagGuid)
 	local names = {}
-	local tmpl = tostring(Osi.GetTemplate(bagGuid) or ""):lower()
+	local tmpl = SafeGetTemplate(bagGuid):lower()
 	table.insert(names, tmpl)
 	local it = SafeGetItemEntity(bagGuid)
 	if it then
@@ -604,7 +610,7 @@ local function IsValidBagContainer(itemGuid)
 	end)
 	local it = SafeGetItemEntity(norm)
 	local sId = it and it.StatsId and tostring(it.StatsId):lower() or ""
-	local tmpl = tostring(Osi.GetTemplate(norm) or ""):lower()
+	local tmpl = SafeGetTemplate(norm):lower()
 	if not isCont and (sId:find("cont_io_") or tmpl:find("cont_io_")) then
 		isCont = true
 	end
@@ -615,7 +621,7 @@ local function IsValidBagContainer(itemGuid)
 	-- Known Larian inventory bags are always valid, even when their name
 	-- contains a word from the world-container blacklist below
 	-- (e.g. "Chest and Pants" contains "chest").
-	if KNOWN_BAG_TEMPLATES[tmpl] or sId:find("cont_io_", 1, true) then
+	if KNOWN_BAG_TEMPLATES[NormalizeGuid(tmpl)] or sId:find("cont_io_", 1, true) then
 		return true
 	end
 
@@ -713,7 +719,7 @@ local function FindBagForCategory(charGuid, category, excludeGuid)
 
 	for _, itemGuid in ipairs(invItems) do
 		if eligible(itemGuid) then
-			local tmpl = tostring(Osi.GetTemplate(itemGuid) or ""):lower()
+			local tmpl = SafeGetTemplate(itemGuid):lower()
 			local it = SafeGetItemEntity(itemGuid)
 			local sId = it and it.StatsId and tostring(it.StatsId):lower() or ""
 
@@ -833,8 +839,12 @@ local function FindBagForCategory(charGuid, category, excludeGuid)
 	then
 		for _, itemGuid in ipairs(invItems) do
 			if eligible(itemGuid) then
-				local tmpl = tostring(Osi.GetTemplate(itemGuid) or ""):lower()
-				if tmpl == "f5874b2d-ee95-45af-bd87-f37fc6803ef8" or tmpl == "099c3bb5-c32a-4b83-9d45-dae44387ce5f" then
+				local tmpl = SafeGetTemplate(itemGuid):lower()
+				local tmplGuid = NormalizeGuid(tmpl)
+				if
+					tmplGuid == "f5874b2d-ee95-45af-bd87-f37fc6803ef8"
+					or tmplGuid == "099c3bb5-c32a-4b83-9d45-dae44387ce5f"
+				then
 					return itemGuid
 				end
 				local bagText = GetBagIdentifier(itemGuid)
@@ -1163,7 +1173,7 @@ local function HasEquippedShield(charGuid)
 			return true
 		end
 	end
-	local tmpl = tostring(Osi.GetTemplate(sNorm) or ""):lower()
+	local tmpl = SafeGetTemplate(sNorm):lower()
 	local sId = (it and it.StatsId and tostring(it.StatsId):lower()) or ""
 	if
 		tmpl:find("shield", 1, true)
@@ -1205,7 +1215,7 @@ local function GetEquippedWeaponCategory(charGuid)
 	local wNorm = NormalizeGuid(wpn) or wpn
 	local it = SafeGetItemEntity(wNorm)
 	local wType = GetItemStatsWeaponType(it)
-	local tmpl = tostring(Osi.GetTemplate(wNorm) or ""):lower()
+	local tmpl = SafeGetTemplate(wNorm):lower()
 	local sId = (it and it.StatsId and tostring(it.StatsId):lower()) or ""
 	local dn = (it and tostring(it.CustomDisplayName or it.DisplayName or ""):lower()) or ""
 
@@ -5520,7 +5530,7 @@ end
 -- Records weight the mod just moved into a character inventory. The capacity
 -- guard adds it on top of the inventory read until that read catches up, so a
 -- pile collected in one scan tick cannot slip past the weight limit.
-local function NoteMovedWeight(charGuid, itemGuid, amount)
+local function NoteMovedWeight(charGuid, itemGuid, amount, gramsHint)
 	if not charGuid or charGuid == "" or tostring(charGuid):lower() == "s_player" then
 		return
 	end
@@ -5529,7 +5539,10 @@ local function NoteMovedWeight(charGuid, itemGuid, amount)
 	if amount <= 0 then
 		amount = 1
 	end
-	local grams = ItemInclusiveWeight(itemGuid, (GetItemUnitWeight(itemGuid) or 10000) * amount)
+	local grams = gramsHint
+	if grams == nil then
+		grams = ItemInclusiveWeight(itemGuid, (GetItemUnitWeight(itemGuid) or 10000) * amount)
+	end
 	if not grams then
 		return
 	end
@@ -5676,7 +5689,7 @@ local function GetOverloadInfo(charGuid)
 	local capacity = GetCarryCapacity(charGuid)
 	local statusOver = false
 	pcall(function()
-		statusOver = (Osi.CharacterHasStatus and Osi.CharacterHasStatus(charGuid, "OVERENCUMBERED") == 1)
+		statusOver = (Osi.HasActiveStatus and Osi.HasActiveStatus(charGuid, "OVERENCUMBERED") == 1)
 	end)
 	if type(carried) ~= "number" or type(capacity) ~= "number" then
 		if statusOver then
@@ -6481,16 +6494,17 @@ end
 -- Only that state permits a fallback to a different destination.
 local function SafeTransferItem(itemGuid, targetGuid, amount)
 	if IsNullGuid(itemGuid) or IsNullGuid(targetGuid) or tostring(targetGuid):lower() == "s_player" then
-		return false
+		return false, false, false, false
 	end
 	amount = math.max(1, amount or 1)
 	local normItem = NormalizeGuid(itemGuid) or itemGuid
 	local normTarget = NormalizeGuid(targetGuid) or targetGuid
 	-- ItemToInventory(item, item) is not a valid move. IsValidBagContainer also
 	-- accepts cont_io_* items that ItemIsContainer rejects, so callers can pick
-	-- the item itself as its category bag.
+	-- the item itself as its category bag. Report that the item is still at the
+	-- source so the caller can fall back to the character/treasurer.
 	if normItem == normTarget then
-		return false
+		return false, false, true, false
 	end
 	local function ReadOwner()
 		local ok, owner = pcall(Osi.GetInventoryOwner, normItem)
@@ -6501,7 +6515,9 @@ local function SafeTransferItem(itemGuid, targetGuid, amount)
 	end
 	local ownerKnown, source = ReadOwner()
 	if source == normTarget then
-		return false
+		-- The item is already in the requested destination. It was not moved,
+		-- but callers can distinguish this no-op from a failed transfer.
+		return false, false, false, true
 	end
 	local existed, before = pcall(Osi.ObjectExists, normItem)
 	local containerOk, container = pcall(Osi.ItemIsContainer, normTarget)
@@ -6509,7 +6525,7 @@ local function SafeTransferItem(itemGuid, targetGuid, amount)
 	local function VerifyMove(mayHaveMerged)
 		local read, owner = ReadOwner()
 		if owner == normTarget then
-			return true, false
+			return true, false, false, false
 		end
 		if targetIsBag then
 			-- GetInventoryOwner can report the top-level character for an item
@@ -6517,24 +6533,24 @@ local function SafeTransferItem(itemGuid, targetGuid, amount)
 			-- reliable proof that the move landed in the target bag. If it
 			-- reports true, the move succeeded regardless of what owner says.
 			if ItemInContainer(normTarget, normItem, false, true) then
-				return true, false
+				return true, false, false, false
 			end
 		else
 			local checked, inInventory = pcall(Osi.ItemIsInCharacterInventory, normItem, normTarget)
 			if checked and (inInventory == 1 or inInventory == true) then
-				return true, false
+				return true, false, false, false
 			end
 		end
 		local checked, after = pcall(Osi.ObjectExists, normItem)
 		if mayHaveMerged and existed and before == 1 and checked and after == 0 then
-			return true, true
+			return true, true, false, false
 		end
 		local atSource = ownerKnown and read and owner == source and checked and after == 1
 		if atSource and not source then
 			local known, inInventory = pcall(Osi.ItemIsInInventory, normItem)
 			atSource = known and inInventory == 0
 		end
-		return false, false, atSource
+		return false, false, atSource, false
 	end
 	local ok, result = AutoLoot.RunItemInventoryMove(normItem, function()
 		return Osi.ItemToInventory(normItem, normTarget, amount, 0, 0)
@@ -6551,7 +6567,7 @@ local function SafeTransferItem(itemGuid, targetGuid, amount)
 	if moved or accepted then
 		InvalidateCarriedWeight()
 	end
-	return moved, merged, atSource
+	return moved, merged, atSource, false
 end
 
 -- Items that must never be moved by the automatic wares pipeline. Story and
@@ -7029,16 +7045,16 @@ local function TransferWaresItemToTreasurer(itemGuid, force, allowManual)
 		end
 	end
 
-	local moved, merged
+	local moved, merged, alreadyThere
 	local atSource = true
 	if targetBag then
-		moved, merged, atSource = SafeTransferItem(norm, targetBag, amt)
+		moved, merged, atSource, alreadyThere = SafeTransferItem(norm, targetBag, amt)
 	end
 	if not moved and atSource then
-		moved, merged, atSource = SafeTransferItem(norm, normTreasurer, amt)
+		moved, merged, atSource, alreadyThere = SafeTransferItem(norm, normTreasurer, amt)
 	end
 	if moved then
-		if not merged then
+		if not merged and not alreadyThere then
 			NoteMovedWeight(normTreasurer, norm, amt)
 		end
 		Log(
@@ -8021,15 +8037,28 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 		end
 	end
 
+	-- Capture the weight before the move. When a stack merges, the item GUID
+	-- disappears and the post-move weight read would otherwise be impossible.
+	local movedWeightHint = nil
+	if OverloadGuardEnabledFor(recipientChar) then
+		movedWeightHint = ItemInclusiveWeight(itemGuid, (GetItemUnitWeight(itemGuid) or 10000) * amount)
+	end
+
 	-- SafeTransferItem verifies the destination or a consumed stack for both paths.
 	local collected, destroyed
 	local atSource = true
+	local alreadyThere = false
 	if targetBag and targetBag ~= recipientChar then
-		collected, destroyed, atSource = SafeTransferItem(itemGuid, targetBag, amount)
+		collected, destroyed, atSource, alreadyThere = SafeTransferItem(itemGuid, targetBag, amount)
 		movedToBag = collected == true
 	end
-	if not collected and atSource then
-		collected, destroyed, atSource = SafeTransferItem(itemGuid, recipientChar, amount)
+	if not collected and atSource == true then
+		collected, destroyed, atSource, alreadyThere = SafeTransferItem(itemGuid, recipientChar, amount)
+	end
+	if alreadyThere then
+		-- Already in the destination inventory; there is nothing to move, but
+		-- this is not a transfer failure and must not be retried or logged.
+		collected = true
 	end
 	item = nil
 
@@ -8043,7 +8072,7 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 			true
 		)
 	end
-	if distributionOn and not collected and atSource and not overloadStory then
+	if distributionOn and not collected and atSource == true and not overloadStory then
 		local failed = {}
 		local function markFailed(g)
 			if not g or g == "" then
@@ -8097,12 +8126,12 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	-- Keep the weight of this pickup visible to the capacity guard even when the
 	-- inventory read has not caught up yet (see overloadMoved). Without it a
 	-- whole pile collected in one scan is judged against the pre-batch weight.
-	if collected and not destroyed then
+	if collected and not alreadyThere then
 		local weightOwner = recipientChar
 		if movedToBag and targetBagOwner and targetBagOwner ~= "" then
 			weightOwner = targetBagOwner
 		end
-		NoteMovedWeight(weightOwner, itemGuid, amount)
+		NoteMovedWeight(weightOwner, itemGuid, amount, movedWeightHint)
 	end
 
 	if collected then
@@ -9597,7 +9626,7 @@ local function ProcessContainer(guid, charGuid, mode, cfg)
 		if not lastP or (nowP - lastP) > 10000 then
 			AutoLoot.PortableLogAt[workGuid] = nowP
 			local pIt = SafeGetItemEntity(workGuid)
-			local pTmpl = tostring(Osi.GetTemplate(workGuid) or "")
+			local pTmpl = SafeGetTemplate(workGuid)
 			local pPick = pIt and pIt.CanBePickedUp
 			local pFlags = pIt and pIt.Flags and pIt.Flags.CanBePickedUp
 			local pCont = false
@@ -9957,7 +9986,7 @@ local gardenInstantStamps = {}
 local function GardenHasStatus(guid, status)
 	local found = false
 	pcall(function()
-		if Osi.ItemHasStatus and Osi.ItemHasStatus(guid, status) == 1 then
+		if Osi.HasActiveStatus and Osi.HasActiveStatus(guid, status) == 1 then
 			found = true
 		end
 	end)
@@ -10522,7 +10551,10 @@ local function SweepLegacyFoodFromUndead(triggerCharGuid)
 
 			local sId = tostring(it.StatsId or "")
 			local sIdLower = sId:lower()
-			local tmpl = tostring(Osi.GetTemplate(normItem) or Osi.GetTemplate(itemGuid) or "")
+			local tmpl = SafeGetTemplate(normItem)
+			if tmpl == "" then
+				tmpl = SafeGetTemplate(itemGuid)
+			end
 			local tmplLower = tmpl:lower()
 
 			-- Herb Gardens items (seeds, planted seedlings, empty buckets) keep
@@ -10591,8 +10623,11 @@ local function SweepLegacyFoodFromUndead(triggerCharGuid)
 			if OverloadGuardEnabledFor(target) and not CanCharacterCarryItem(target, normItem, amount) then
 				return
 			end
-			if SafeTransferItem(normItem, target, amount) then
-				NoteMovedWeight(target, normItem, amount)
+			local movedOk, _merged, _atSource, alreadyThere = SafeTransferItem(normItem, target, amount)
+			if movedOk then
+				if not alreadyThere then
+					NoteMovedWeight(target, normItem, amount)
+				end
 				moved = moved + 1
 				Log(
 					string.format(
@@ -10845,10 +10880,12 @@ local function SortPartyInventories(triggerCharGuid, force)
 
 						if not skip then
 							local it = SafeGetItemEntity(normIg) or SafeGetItemEntity(ig)
-							local sId = (it and it.StatsId and tostring(it.StatsId))
-								or tostring(Osi.GetTemplate(normIg) or Osi.GetTemplate(ig) or "")
+							local tmpl = SafeGetTemplate(normIg)
+							if tmpl == "" then
+								tmpl = SafeGetTemplate(ig)
+							end
+							local sId = (it and it.StatsId and tostring(it.StatsId)) or tmpl
 							local sIdLower = sId:lower()
-							local tmpl = tostring(Osi.GetTemplate(normIg) or Osi.GetTemplate(ig) or "")
 							local tmplLower = tmpl:lower()
 
 							-- Skip critical player essentials, mod settings books, sleeping bags, and heavy environment objects:

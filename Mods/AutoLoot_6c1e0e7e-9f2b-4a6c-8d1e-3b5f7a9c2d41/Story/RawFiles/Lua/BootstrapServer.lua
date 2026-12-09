@@ -338,7 +338,16 @@ local function DeactivatePlayerMode(guid)
 	end
 end
 
-Ext.Osiris.RegisterListener("CharacterDied", 1, "after", DeactivatePlayerMode)
+Ext.Osiris.RegisterListener("CharacterDied", 1, "after", function(char)
+	DeactivatePlayerMode(char)
+	-- A dead member's carry-weight boost no longer counts toward the party
+	-- maximum. Refresh after the death event has settled.
+	ScheduleCheck(100, function()
+		if AutoLoot.UpdatePartyCarryWeight then
+			pcall(AutoLoot.UpdatePartyCarryWeight)
+		end
+	end)
+end)
 
 local function SetWorldReady(state)
 	AutoLoot.WorldReady = (state == true)
@@ -527,7 +536,7 @@ if Ext.RegisterConsoleCommand then
 				strength = tonumber(Osi.CharacterGetAttribute(g, "Strength"))
 			end)
 			pcall(function()
-				over = Osi.CharacterHasStatus(g, "OVERENCUMBERED")
+				over = Osi.HasActiveStatus(g, "OVERENCUMBERED")
 			end)
 			pcall(function()
 				name, nameHandle = Osi.CharacterGetDisplayName(g)
@@ -2989,11 +2998,20 @@ local function IsAutoLootBookItem(entry)
 		if v == full or v == name or v == guid then
 			return true
 		end
-		if name ~= "" and v:find(name, 1, true) then
-			return true
+		-- Accept the base name with an optional root/item GUID suffix, but do
+		-- not treat another book whose name merely starts with ours as the
+		-- settings book.
+		if name ~= "" and v:sub(1, #name) == name then
+			local rest = v:sub(#name + 1)
+			if rest == "" or rest:match("^_[0-9a-f%-]+$") then
+				return true
+			end
 		end
-		if guid ~= "" and v:find(guid, 1, true) then
-			return true
+		if guid ~= "" then
+			local vGuid = NormalizeGuid(v)
+			if vGuid and tostring(vGuid):lower() == guid then
+				return true
+			end
 		end
 		return false
 	end
@@ -3169,6 +3187,7 @@ local function IsExactAutoLootBook(guid)
 	local t = tostring(tmpl):lower()
 	return t == tostring(AutoLoot.AUTO_LOOT_FULL or ""):lower()
 		or t == tostring(AutoLoot.AUTO_LOOT_BOOK_NAME or ""):lower()
+		or t == tostring(AutoLoot.AUTO_LOOT_BOOK_GUID or ""):lower()
 end
 
 -- Collect exact settings-book copies from the character inventory, including
@@ -3233,21 +3252,39 @@ local function RemoveExtraBooks(charGuid)
 	end
 
 	local books = {}
+	local topLevelBooks = {}
+	local topLevelSeen = {}
 	pcall(function()
 		local items = ent:GetInventoryItems()
 		if type(items) == "table" then
+			-- Prefer a direct top-level copy when duplicates exist. Keeping a
+			-- nested copy while deleting the top-level one makes the book hard
+			-- to find and can lose it when that bag is later sold.
+			for _, entry in pairs(items) do
+				local g = GetInventoryEntryGuid(entry)
+				if g and g ~= "" and IsExactAutoLootBook(g) then
+					local key = tostring(NormalizeGuid(g) or g):lower()
+					if not topLevelSeen[key] then
+						topLevelSeen[key] = true
+						topLevelBooks[#topLevelBooks + 1] = g
+					end
+				end
+			end
 			CollectExactAutoLootBooks(items, books)
 		end
 	end)
 
-	local keptKey = books[1] and tostring(NormalizeGuid(books[1]) or books[1]):lower() or nil
-	for i = 2, #books do
+	local kept = topLevelBooks[1] or books[1]
+	local keptKey = kept and tostring(NormalizeGuid(kept) or kept):lower() or nil
+	for i = 1, #books do
 		local g = books[i]
 		local key = tostring(NormalizeGuid(g) or g):lower()
 		if key == keptKey then
 			-- Defence in depth: even if a binding returns the kept GUID again,
 			-- never call ItemRemove on it.
-			Log("[AutoLoot] ignored duplicate settings-book entry " .. Short(g))
+			if i > 1 then
+				Log("[AutoLoot] ignored duplicate settings-book entry " .. Short(g))
+			end
 		else
 			local ok, err = pcall(Osi.ItemRemove, g)
 			local exists = nil
@@ -3270,16 +3307,16 @@ local function RemoveExtraBooks(charGuid)
 			end
 		end
 	end
-	if books[1] then
+	if kept then
 		local keptExists = true
 		pcall(function()
-			local value = Osi.ObjectExists(books[1])
+			local value = Osi.ObjectExists(kept)
 			if value == 0 or value == false then
 				keptExists = false
 			end
 		end)
 		if not keptExists then
-			Log("[AutoLoot] WARNING: kept settings book vanished during duplicate cleanup: " .. Short(books[1]))
+			Log("[AutoLoot] WARNING: kept settings book vanished during duplicate cleanup: " .. Short(kept))
 		end
 	end
 end
@@ -3623,6 +3660,7 @@ pcall(function()
 			AutoLoot.BookAddRetries[norm] = nil
 			AutoLoot.BookAddRetries[char] = nil
 		end
+		ScheduleCheck(100, RefreshPartyWeight)
 		ScheduleGiveBookToParty(2000)
 	end)
 end)

@@ -5,6 +5,13 @@ _G.AutoLoot = _G.AutoLoot or {}
 local AutoLoot = _G.AutoLoot
 local CONFIG = AutoLoot.CONFIG or _G.CONFIG
 local MODE_STEAL = _G.MODE_STEAL or 2
+
+-- Osi.GetTemplate returns "<RootTemplateName>_<root-template-GUID>".
+-- Allow-lists of known root templates use the bare name, so strip that suffix
+-- before exact lookups.
+local function TemplateBaseName(tmpl)
+	return (tostring(tmpl or ""):gsub("_[0-9a-f]+%-[0-9a-f%-]+$", ""))
+end
 local HasUseAction = AutoLoot.HasUseAction or _G.HasUseAction
 local MatchesKeywordSet = AutoLoot.MatchesKeywordSet or _G.MatchesKeywordSet
 local IsUsefulBarrel = nil
@@ -779,9 +786,10 @@ local function IsPortableContainer(guid)
 
 	local it = SafeGetItemEntity(guid)
 	local dynamicFtj = tmpl:find("donotuse_ftj_cont_", 1, true) ~= nil
+	local tmplBase = TemplateBaseName(tmpl)
 	local knownRoot = flowerPot
 		or dynamicFtj
-		or (CONFIG and CONFIG.PORTABLE_PICKUP_KNOWN_ROOTS and CONFIG.PORTABLE_PICKUP_KNOWN_ROOTS[tmpl] == true)
+		or (CONFIG and CONFIG.PORTABLE_PICKUP_KNOWN_ROOTS and CONFIG.PORTABLE_PICKUP_KNOWN_ROOTS[tmplBase] == true)
 	if not knownRoot then
 		knownRoot = (tmpl:find("gyh_seedling", 1, true) ~= nil) or (tmpl:find("seedling_bucket", 1, true) ~= nil)
 	end
@@ -1061,12 +1069,25 @@ local function IsItemForbiddenInNormalMode(guid, charGuid, sourceContainer)
 			pcall(function()
 				isDead = (Osi.CharacterIsDead(invOwner) == 1)
 			end)
-			if
-				not isDead
-				and not IsNullGuid(invOwner)
-				and Osi.ObjectIsCharacter
-				and Osi.ObjectIsCharacter(invOwner) == 1
-			then
+			local ownerIsCharacter = false
+			local ownerCheckOk = true
+			if not IsNullGuid(invOwner) then
+				ownerCheckOk = pcall(function()
+					ownerIsCharacter = (Osi.ObjectIsCharacter(invOwner) == 1)
+				end)
+			end
+			if not ownerCheckOk then
+				-- An unreadable owner is not proof that the item is free.
+				Log(
+					string.format(
+						"[AutoLoot] Skipped item %s: inventory owner check failed (%s)",
+						Short(guid),
+						Short(invOwner)
+					)
+				)
+				return true
+			end
+			if not isDead and not IsNullGuid(invOwner) and ownerIsCharacter then
 				local ch = SafeGetCharacterEntity(invOwner)
 				if ch and ch.MyGuid then
 					Log(
@@ -1596,7 +1617,8 @@ function IsContainerLike(entityGuid, charGuid)
 		return true
 	end
 	local knownRoot = CONFIG and CONFIG.PORTABLE_PICKUP_KNOWN_ROOTS
-	if knownRoot and knownRoot[rawTmpl] then
+	local rawTmplBase = TemplateBaseName(rawTmpl)
+	if knownRoot and (knownRoot[rawTmpl] or knownRoot[rawTmplBase]) then
 		return true
 	end
 	if norm and norm ~= entityGuid then
@@ -4895,7 +4917,18 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 		)
 	local isTrapLike = not isTrapTool and ((sIdL:find("trap", 1, true) ~= nil) or (tmplL:find("trap", 1, true) ~= nil))
 
-	local isTerrainOrLadderOrTrap = (Osi.ItemIsLadder and Osi.ItemIsLadder(guid) == 1)
+	local isLadder = false
+	local ladderCheckOk = pcall(function()
+		isLadder = (Osi.ItemIsLadder(guid) == 1)
+	end)
+	if not ladderCheckOk then
+		DebugLog(
+			"ladder_check_failed_" .. guid,
+			string.format("Item %s (%s) skipped: ladder check failed", Short(guid), tostring(tmpl))
+		)
+		return false
+	end
+	local isTerrainOrLadderOrTrap = isLadder
 		or sIdL:find("ladder", 1, true)
 		or tmplL:find("ladder", 1, true)
 		or isTrapLike
@@ -5006,7 +5039,15 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 	-- Story items protection for objects in the world:
 	-- Quest props, puzzle devices, and ritual items are already protected above by IsProtectedWorldQuestItem!
 	-- Equipable items, weapons, armors, utilities, foods, tableware, books, gold, and junk are lootable!
-	if Osi.ItemIsStoryItem(guid) == 1 then
+	local storyCheckOk, storyValue = pcall(Osi.ItemIsStoryItem, guid)
+	if not storyCheckOk then
+		DebugLog(
+			"story_check_failed_" .. guid,
+			string.format("Item %s (%s) skipped: story check failed", Short(guid), tostring(tmpl))
+		)
+		return false
+	end
+	if storyValue == 1 then
 		-- Story/quest objects are never auto-collected by default. Picking
 		-- them up manually still works; this only stops the scanner from
 		-- moving a quest item into a character or bag before a script sees it.
