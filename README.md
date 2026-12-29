@@ -1,6 +1,6 @@
 # AutoLoot for Divinity: Original Sin 2 — Definitive Edition
 
-Current public version: **9.90**
+Current public version: **9.91**
 Module UUID: `6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41`  
 Game: **Divinity: Original Sin 2 — Definitive Edition**  
 Type: data-only add-on (Lua + Osiris + stats/root templates/localization; no DLL)

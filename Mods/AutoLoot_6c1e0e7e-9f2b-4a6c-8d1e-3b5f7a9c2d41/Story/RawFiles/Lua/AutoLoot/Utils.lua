@@ -420,7 +420,7 @@ end
 _G.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 AutoLoot.DumpPartyBagDiagnostics = DumpPartyBagDiagnostics
 
-Log("=== v9.90 SCRIPT LOADED ===")
+Log("=== v9.91 SCRIPT LOADED ===")
 FlushLogToFile()
 
 local function IsWorldReady()

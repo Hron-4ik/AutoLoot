@@ -8,7 +8,7 @@ assignees: ""
 
 ## Environment
 
-- **AutoLoot version:** (e.g. 9.90)
+- **AutoLoot version:** (e.g. 9.91)
 - **Norbyte's Script Extender version:** (e.g. v60)
 - **Game language:** (and whether a fan translation pack is installed, e.g. Thai / Turkish)
 - **Mode:** Single-player / Co-op

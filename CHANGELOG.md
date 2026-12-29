@@ -1,5 +1,42 @@
 # Changelog
 
+## 9.91
+
+Consolidates all post-9.90 audit, hardening, co-op, dialog, localization, and
+tooling fixes into a single release.
+
+### Highlights since 9.90
+- **Co-op & authorization:** fail-closed `IsSinglePlayerSession` /
+  `ResolveSenderContext` when the host user ID is unavailable; shared
+  multiplayer check in `Loot.lua` so `ItemOpened` does not guess an owner in
+  co-op; per-instance/per-speaker settings dialog tracking; `RequestClientLanguages`
+  ignores the `-65536` sentinel.
+- **Containers, loot & wares safety:** exhaustive `GetContainerContents` keeps
+  snapshot confirmation when `ItemsBySlot` is unavailable; fixed `CON_*`
+  false-positive food classification; `MarkItemAsWares` clears stale suppression
+  markers when already tagged; world-read books are no longer tagged as wares;
+  `ItemDropped` no longer blacklists unrelated combat/script drops within 5 m;
+  story items stay protected when `SMART_PARTY_DISTRIBUTION = false`;
+  `MARK_JUNK_AS_WARES = false` is now honored for `cat == "junk"` and converted
+  flower pots; safer flower-pot rollback and weight tracking; `checkInstant`
+  garden harvest checks `not after.ripe`; gold sorting respects treasurer weight
+  checks; `REMOVE_ANIMAL_TEMPLATE_ITEMS` is global config-only.
+- **Localization & dialogs:** translated `h4a1b2c3dg00ffg4e5fg8a9bg0000000000ff`
+  ("Advanced settings") in all 17 non-EN/RU languages in `Public/`; updated
+  stale `15 m` descriptions to `10 m` across all 19 languages,
+  `AutoLoot_Statuses.txt`, and `DialogVariables.lsx`; simplified
+  `hAutoLootWeightStandard`; normalized `Indonesia`/`PortugueseBrazil` language
+  keys; fixed `PortableContainers` fallback labels, normalized Jump node
+  `children`, and removed 10 unreferenced dead nodes in
+  `AutoLoot_SettingsMenu.lsj`.
+- **Tooling:** added `tools/install_pak.py`; hardened `tools/build_pak.py`
+  (stages from `git archive <commit>`, runs `validate.py`, verifies clean
+  `Mods/` and `Public/`), `tools/validate.py`, `tools/build_localization.py`,
+  `tools/audit_localization.py`, and CI.
+- **Static validation only:** full in-game retest of the settings book,
+  `!autoloot_selftest`, `!autoloot_status`, and `!autoloot_wares` is recommended
+  before publishing.
+
 ## 9.90 — audit round-9 fixes (unreleased)
 
 Visible version stays 9.90 (code commits `6deca70`, `23e9a7e`).
@@ -293,7 +330,7 @@ Container transfer retry and hidden-item cleanup safety.
   arbitrary offhand items, throttled the player-cache refresh, and bounded the
   item-weight cache.
 
-Current visible version: **9.90**. Internal `meta.lsx` build numbers are intentionally
+Current visible version: **9.91**. Internal `meta.lsx` build numbers are intentionally
 higher and are not the public version.
 
 ## 9.89

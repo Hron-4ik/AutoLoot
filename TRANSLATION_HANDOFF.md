@@ -1,4 +1,4 @@
-# AutoLoot — translation and localization handoff (9.90)
+# AutoLoot — translation and localization handoff (9.91)
 
 Read this file before touching localization.
 
@@ -131,7 +131,7 @@ Not part of the mod, but they cost an hour to find, so they are recorded here:
 ## Snapshot
 
 - Module UUID: `6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41`
-- Visible version: **9.90**
+- Visible version: **9.91**
 - `build/` is generated; never edit it.
 
 ## Source of truth
@@ -236,4 +236,4 @@ implemented by `tools/build_localization.py`.
 - Do not overwrite the user's game install without explicit permission and a backup.
 - Keep changes reviewable; prefer one language batch at a time.
 - This task deserves its own chat: 19 languages plus native review is too large to
-  mix with the 9.90 release smoke test.
+  mix with the 9.91 release smoke test.

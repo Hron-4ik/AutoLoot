@@ -6,7 +6,7 @@ Read this first when working on this repository.
 
 - DOS2 DE data-only mod, Lua + Osiris.
 - Module UUID: `6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41`
-- Visible version: **9.90**
+- Visible version: **9.91**
 - Main docs: `README.md`, `ARCHITECTURE.md`
 
 ## Read order
@@ -147,7 +147,7 @@ then copy and verify SHA256.
 After install, fully restart DOS2 DE, then:
 
 ```text
-!autoloot_selftest   -> build=9.90, fail=0
+!autoloot_selftest   -> build=9.91, fail=0
 !autoloot_status     -> armed/worldReady/config
 !autoloot_wares      -> protectedWares=0
 ```
@@ -167,4 +167,4 @@ Manual checks:
 
 - Settings book labels for non-English/Russian languages need native review.
 - Co-op authentication/container-opener behavior is not runtime-tested.
-- `meta.lsx` uses numeric Larian build versions, separate from the visible 9.90 version.
+- `meta.lsx` uses numeric Larian build versions, separate from the visible 9.91 version.
