@@ -2933,6 +2933,17 @@ local function IsAlcoholItem(itemGuid, sIdLower, tmplLower)
 		return false
 	end
 
+	local function HasIdToken(text, tok)
+		if text == "" then
+			return false
+		end
+		return text == tok
+			or text:find("_" .. tok, 1, true)
+			or text:find(tok .. "_", 1, true)
+			or text:find(" " .. tok, 1, true)
+			or text:find(tok .. " ", 1, true)
+	end
+
 	-- 1. StatsId / Template identifiers
 	if
 		sIdLower:find("beer", 1, true)
@@ -2941,14 +2952,14 @@ local function IsAlcoholItem(itemGuid, sIdLower, tmplLower)
 		or tmplLower:find("wine", 1, true)
 		or sIdLower:find("cider", 1, true)
 		or tmplLower:find("cider", 1, true)
-		or sIdLower:find("rum", 1, true)
-		or tmplLower:find("rum", 1, true)
+		or HasIdToken(sIdLower, "rum")
+		or HasIdToken(tmplLower, "rum")
 		or sIdLower:find("whiskey", 1, true)
 		or tmplLower:find("whiskey", 1, true)
 		or sIdLower:find("brandy", 1, true)
 		or tmplLower:find("brandy", 1, true)
-		or sIdLower:find("gin", 1, true)
-		or tmplLower:find("gin", 1, true)
+		or HasIdToken(sIdLower, "gin")
+		or HasIdToken(tmplLower, "gin")
 		or sIdLower:find("grog", 1, true)
 		or tmplLower:find("grog", 1, true)
 		or sIdLower:find("mead", 1, true)
@@ -3007,8 +3018,37 @@ local function IsAlcoholItem(itemGuid, sIdLower, tmplLower)
 			or dn:find("эльф", 1, true)
 			or dn:find("свинин", 1, true)
 			or dn:find("свиной", 1, true)
+			or dn:find("сыр", 1, true)
 		then
 			return false
+		end
+
+		local function HasWordToken(text, word)
+			local startPos = 1
+			while true do
+				local s, e = text:find(word, startPos, true)
+				if not s then
+					return false
+				end
+				local beforeOk = true
+				if s > 1 then
+					local b = text:byte(s - 1)
+					if b >= 0x80 or string.char(b):match("[%w_]") then
+						beforeOk = false
+					end
+				end
+				local afterOk = true
+				if e < #text then
+					local b = text:byte(e + 1)
+					if b >= 0x80 or string.char(b):match("[%w_]") then
+						afterOk = false
+					end
+				end
+				if beforeOk and afterOk then
+					return true
+				end
+				startPos = s + 1
+			end
 		end
 
 		if
@@ -3018,12 +3058,13 @@ local function IsAlcoholItem(itemGuid, sIdLower, tmplLower)
 			or dn:find("вино", 1, true)
 			or dn:find("вина", 1, true)
 			or dn:find("вином", 1, true)
-			or dn:find("эль", 1, true)
-			or dn:find("элем", 1, true)
-			or dn:find("эля", 1, true)
+			or HasWordToken(dn, "эль")
+			or HasWordToken(dn, "элем")
+			or HasWordToken(dn, "эля")
 			or dn:find("сидр", 1, true)
-			or dn:find("ром", 1, true)
-			or dn:find("ромом", 1, true)
+			or HasWordToken(dn, "ром")
+			or HasWordToken(dn, "рома")
+			or HasWordToken(dn, "ромом")
 			or dn:find("виски", 1, true)
 			or dn:find("бренди", 1, true)
 			or dn:find("джин", 1, true)
@@ -3883,14 +3924,22 @@ local function GetAccessoryCandidates(pickerGuid)
 	end
 	add(pickerGuid)
 
+	local strictCurrent = AutoLoot.WorldReady == true
+	local livingCheck = AutoLoot.IsLivingCurrentPartyMember or _G.IsLivingCurrentPartyMember
 	local alive = {}
 	for _, pg in ipairs(list) do
-		local isDead = false
-		pcall(function()
-			isDead = (Osi.CharacterIsDead(pg) == 1)
-		end)
-		if not isDead then
-			alive[#alive + 1] = pg
+		if strictCurrent and livingCheck then
+			if livingCheck(pg) then
+				alive[#alive + 1] = pg
+			end
+		else
+			local isDead = false
+			pcall(function()
+				isDead = (Osi.CharacterIsDead(pg) == 1)
+			end)
+			if not isDead then
+				alive[#alive + 1] = pg
+			end
 		end
 	end
 	return alive
@@ -7213,15 +7262,23 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 		AutoLoot.RecentlyRemovedFromPlayer[itemGuid] = nil
 	end
 
+	-- Suppress the ObjectWasTagged handler BEFORE calling native.SetMarkedAsWares
+	-- or Osi.SetTag so a synchronous tag event cannot re-enter with allowManual=true.
+	-- Keep a timestamp so a marker that never sees its event expires instead of
+	-- swallowing a later genuine manual tag for the same GUID.
+	AutoLoot.WaresMarkedByMod = AutoLoot.WaresMarkedByMod or {}
+	AutoLoot.WaresMarkedByMod[norm] = Ext.Utils.MonotonicTime()
+
 	-- Re-adding containers can spill them. Re-adding equipped gear can unequip
 	-- it before the transfer path checks the owner's sharing and capacity.
+	local nativeCalled = false
 	if
 		not IsWaresContainer(norm)
 		and not isEquipmentProtected
 		and native
 		and type(native.SetMarkedAsWares) == "function"
 	then
-		pcall(native.SetMarkedAsWares, itEnt, true)
+		nativeCalled = pcall(native.SetMarkedAsWares, itEnt, true)
 	end
 	-- Containers and equipped gear deliberately skip the native ItemToInventory
 	-- refresh (it would spill/unequip them), but the inventory UI still needs
@@ -7241,16 +7298,17 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 			end
 		end)
 	end
-	-- Suppress the ObjectWasTagged handler for our own tag. The tag event may
-	-- arrive before or after the explicit transfer below; keep a timestamp so a
-	-- marker that never sees its event expires instead of swallowing a later
-	-- genuine manual tag for the same GUID.
-	AutoLoot.WaresMarkedByMod = AutoLoot.WaresMarkedByMod or {}
-	AutoLoot.WaresMarkedByMod[norm] = Ext.Utils.MonotonicTime()
-	local tagOk = pcall(function()
-		Osi.SetTag(norm, "PIP_ITEMTAGGING_WARES")
+	local alreadyTagged = false
+	pcall(function()
+		alreadyTagged = (Osi.IsTagged(norm, "PIP_ITEMTAGGING_WARES") == 1)
 	end)
-	if not tagOk then
+	local tagOk = alreadyTagged
+	if not alreadyTagged then
+		tagOk = pcall(function()
+			Osi.SetTag(norm, "PIP_ITEMTAGGING_WARES")
+		end)
+	end
+	if not tagOk and not nativeCalled then
 		AutoLoot.WaresMarkedByMod[norm] = nil
 	end
 
@@ -7989,12 +8047,20 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 			if not isMat and distributionOn then
 				local partyBag, bagOwner = FindBagInParty(recipientChar, cat)
 				if partyBag and partyBag ~= "" and partyBag ~= recipientChar and BagSortingEnabledFor(bagOwner) then
-					-- Non-poisoned food must never be routed to an undead bag!
+					-- Non-poisoned food must never go into an undead bag, and
+					-- poisoned food must never go into a living member's bag.
 					local isFoodItem = (cat == "food")
 						or (IsFoodOrDrink and IsFoodOrDrink(itemGuid, sIdLower, tmplLower))
 					local isPoisoned = (IsPoisonedFoodOrDrink and IsPoisonedFoodOrDrink(itemGuid, sIdLower, tmplLower))
-					if isFoodItem and not isPoisoned and bagOwner and IsCharacterUndead(bagOwner) then
-						-- skip placing non-poisoned food in undead character's bag
+					if
+						isFoodItem
+						and bagOwner
+						and (
+							(not isPoisoned and IsCharacterUndead(bagOwner))
+							or (isPoisoned and not IsCharacterUndead(bagOwner))
+						)
+					then
+						-- skip placing incompatible food in another member's bag
 					else
 						targetBag = partyBag
 						targetBagOwner = bagOwner or recipientChar
@@ -9865,7 +9931,13 @@ local function OnContainerOpenedDelayed(cg, opener)
 	end
 	MarkContainerKnown(normGuid)
 
-	local extracted, failed = LootContainerContents(normGuid, cg, g, mode, cfg)
+	local extracted, failed, more = LootContainerContents(normGuid, cg, g, mode, cfg)
+	if more then
+		-- Container hit the batch time slice; leave it retryable and never mark
+		-- it empty or opened until the final slice completes.
+		EmptyContainers[normGuid] = nil
+		return extracted
+	end
 	if failed > 0 then
 		ContainerAttempts[normGuid] = nil
 		EmptyContainers[normGuid] = nil
@@ -10896,9 +10968,40 @@ local function SortPartyInventories(triggerCharGuid, force)
 							local sIdLower = sId:lower()
 							local tmplLower = tmpl:lower()
 
+							-- Skip Dwarf Customs quest books even if lacking ItemIsStoryItem
+							local combinedBook = sIdLower .. " " .. tmplLower
+							if it then
+								pcall(function()
+									if it.CustomDisplayName and it.CustomDisplayName ~= "" then
+										combinedBook = combinedBook .. " " .. tostring(it.CustomDisplayName):lower()
+									end
+									if it.DisplayName and it.DisplayName ~= "" then
+										combinedBook = combinedBook .. " " .. tostring(it.DisplayName):lower()
+									end
+									if it.RootTemplate and it.RootTemplate.DisplayName and Ext.L10N and Ext.L10N.GetTranslatedString then
+										combinedBook = combinedBook
+											.. " "
+											.. tostring(Ext.L10N.GetTranslatedString(it.RootTemplate.DisplayName) or ""):lower()
+									end
+								end)
+							end
+							local isDwarfQuestBook = (
+								combinedBook:find("dwarf", 1, true)
+								or combinedBook:find("dwarven", 1, true)
+								or combinedBook:find("дварф", 1, true)
+								or combinedBook:find("гном", 1, true)
+							)
+								and (
+									combinedBook:find("custom", 1, true)
+									or combinedBook:find("tradition", 1, true)
+									or combinedBook:find("обыча", 1, true)
+									or combinedBook:find("традиц", 1, true)
+								)
+
 							-- Skip critical player essentials, mod settings books, sleeping bags, and heavy environment objects:
 							if
-								(IsModSettingsBook and IsModSettingsBook(normIg, sIdLower, tmplLower))
+								isDwarfQuestBook
+								or (IsModSettingsBook and IsModSettingsBook(normIg, sIdLower, tmplLower))
 								or sIdLower:find("autoloot_settings", 1, true)
 								or tmplLower:find("autoloot_settings", 1, true)
 								or sIdLower:find("pyramid", 1, true)
@@ -10955,24 +11058,29 @@ local function SortPartyInventories(triggerCharGuid, force)
 								end
 
 								-- Gold handling:
+								local ownerCfg = (AutoLoot.GetPlayerSettings and AutoLoot.GetPlayerSettings(normPg))
+									or cfg
+								local ownerSharesParty = (not ownerCfg) or (ownerCfg.SMART_PARTY_DISTRIBUTION ~= false)
 								if
 									cat == "gold"
 									or sIdLower:find("loot_gold", 1, true)
 									or sIdLower:find("loot_leadergold", 1, true)
 								then
-									local treasurer = GetBestTreasurer(normPg)
-									if treasurer and treasurer ~= normPg and NormalizeGuid(treasurer) ~= normPg then
-										if SafeTransferItem(normIg, treasurer, amount) then
-											totalSorted = totalSorted + 1
-											Log(
-												string.format(
-													"[AutoLoot] Gold sorted: %d coins transferred from %s -> %s",
-													amount,
-													Short(normPg),
-													Short(treasurer)
-												),
-												true
-											)
+									if ownerSharesParty then
+										local treasurer = GetBestTreasurer(normPg)
+										if treasurer and treasurer ~= normPg and NormalizeGuid(treasurer) ~= normPg then
+											if SafeTransferItem(normIg, treasurer, amount) then
+												totalSorted = totalSorted + 1
+												Log(
+													string.format(
+														"[AutoLoot] Gold sorted: %d coins transferred from %s -> %s",
+														amount,
+														Short(normPg),
+														Short(treasurer)
+													),
+													true
+												)
+											end
 										end
 									end
 								else
@@ -10993,21 +11101,51 @@ local function SortPartyInventories(triggerCharGuid, force)
 										end
 									end
 
-									-- Check food for undead in inventory sort:
+									-- Check food for undead in inventory sort only when owner allows
+									-- party sharing and legacy food sweep, and exclude ingredients,
+									-- Herb Gardens items, scrolls, potions, and alcohol.
+									local isGardenItem = sIdLower:find("con_gyh_", 1, true)
+										or tmplLower:find("con_gyh_", 1, true)
+									local isIng = AutoLoot.ItemRules
+										and AutoLoot.ItemRules.IsCraftingIngredient
+										and AutoLoot.ItemRules.IsCraftingIngredient(sIdLower, tmplLower)
+									local isNonFoodConsumable = sIdLower:find("scroll", 1, true)
+										or tmplLower:find("scroll", 1, true)
+										or sIdLower:find("potion", 1, true)
+										or tmplLower:find("potion", 1, true)
+										or (IsAlcoholItem and IsAlcoholItem(normIg, sIdLower, tmplLower))
 									local isFoodItem = (cat == "food")
 										or (IsFoodOrDrink and IsFoodOrDrink(normIg, sIdLower, tmplLower))
-									if isFoodItem then
+									local ownerAllowsFoodSweep = ownerSharesParty
+										and ownerCfg
+										and ownerCfg.LEGACY_FOOD_SWEEP == true
+									if
+										not isMat
+										and not isIng
+										and not isGardenItem
+										and not isNonFoodConsumable
+										and isFoodItem
+										and ownerAllowsFoodSweep
+									then
 										local isPoisoned = (
 											IsPoisonedFoodOrDrink
 											and IsPoisonedFoodOrDrink(normIg, sIdLower, tmplLower)
 										)
+										local candidate = nil
 										if isPoisoned then
 											if not IsCharacterUndead(recipient) then
-												recipient = GetUndeadPartyMember(recipient)
+												candidate = GetUndeadPartyMember(recipient)
 											end
 										else
 											if IsCharacterUndead(recipient) then
-												recipient = GetLivingPartyMember(recipient)
+												candidate = GetLivingPartyMember(recipient)
+											end
+										end
+										if candidate and candidate ~= "" then
+											local targetCfg = AutoLoot.GetPlayerSettings
+												and AutoLoot.GetPlayerSettings(candidate)
+											if targetCfg and targetCfg.LEGACY_FOOD_SWEEP == true then
+												recipient = NormalizeGuid(candidate) or candidate
 											end
 										end
 									end

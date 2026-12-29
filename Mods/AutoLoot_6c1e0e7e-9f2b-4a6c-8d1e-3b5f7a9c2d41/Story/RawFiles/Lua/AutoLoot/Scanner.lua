@@ -275,6 +275,9 @@ end
 local SCAN_BATCH_ITEMS = (CONFIG and CONFIG.SCAN_BATCH_ITEMS) or 12
 local SCAN_BATCH_MS = (CONFIG and CONFIG.SCAN_BATCH_MS) or 25
 local SCAN_QUEUE_TTL = 5000
+local SCAN_QUEUE_MAX_TTL = 15000
+local MAX_SCAN_ENTRY_RETRIES = 12
+local MAX_ZERO_PROGRESS_RETRIES = 2
 
 -- A big pile used to be emptied in one synchronous loop: 200+ transfers in a
 -- single tick froze the game, and every item was judged against the weight the
@@ -288,16 +291,18 @@ end
 local RunScan -- forward declaration: the continuation callback calls it again
 
 local function ScheduleScanContinuation(ctx)
-	if not ScheduleCheck then
+	if not ScheduleCheck or ctx.continuationScheduled then
 		return
 	end
 	local charGuid = ctx.charGuid
+	ctx.continuationScheduled = true
 	ScheduleCheck(1, function()
 		-- Another call may have finished this work list first; a stale
 		-- continuation must not start a brand new scan.
 		if scanWork[charGuid] ~= ctx then
 			return
 		end
+		ctx.continuationScheduled = false
 		if AutoLoot.CollectionArmed ~= true then
 			scanWork[charGuid] = nil
 			return
@@ -327,7 +332,25 @@ end
 
 -- A large container/corpse is processed in bounded slices. Keep exactly one
 -- retry copy behind the current cursor instead of blocking the whole frame.
-local function QueueScanRetry(ctx, entry)
+-- Bound both total retries and consecutive zero-progress slices so a container
+-- filled with blocked/heavy items cannot wedge the scanner indefinitely.
+local function QueueScanRetry(ctx, entry, progressedCount)
+	ctx.retries = ctx.retries or {}
+	local key = entry.kind .. ":" .. entry.guid
+	local state = ctx.retries[key]
+	if not state then
+		state = { total = 0, stall = 0 }
+		ctx.retries[key] = state
+	end
+	state.total = state.total + 1
+	if (tonumber(progressedCount) or 0) > 0 then
+		state.stall = 0
+	else
+		state.stall = state.stall + 1
+	end
+	if state.total > MAX_SCAN_ENTRY_RETRIES or state.stall >= MAX_ZERO_PROGRESS_RETRIES then
+		return
+	end
 	for i = ctx.idx + 1, #ctx.entries do
 		local queued = ctx.entries[i]
 		if queued.kind == entry.kind and queued.guid == entry.guid then
@@ -359,7 +382,7 @@ local function DrainScanWork(ctx, px, py, pz)
 				)
 			end
 			if ok and more then
-				QueueScanRetry(ctx, entry)
+				QueueScanRetry(ctx, entry, count)
 			end
 		elseif inRange and entry.kind == "corpse" then
 			local ok, count, more = pcall(
@@ -380,7 +403,7 @@ local function DrainScanWork(ctx, px, py, pz)
 				)
 			end
 			if ok and more then
-				QueueScanRetry(ctx, entry)
+				QueueScanRetry(ctx, entry, count)
 			end
 		elseif inRange then
 			local guid = entry.guid
@@ -513,13 +536,21 @@ function RunScan(charGuid, parts)
 
 	local now = Ext.Utils.MonotonicTime()
 	local ctx = scanWork[charGuid]
-	if ctx and (ctx.mode ~= mode or ctx.cfg ~= cfg or (now - (ctx.at or 0)) > SCAN_QUEUE_TTL) then
+	if
+		ctx
+		and (
+			ctx.mode ~= mode
+			or ctx.cfg ~= cfg
+			or (now - (ctx.at or 0)) > SCAN_QUEUE_TTL
+			or (now - (ctx.started or ctx.at or 0)) > SCAN_QUEUE_MAX_TTL
+		)
+	then
 		ctx = nil
 		scanWork[charGuid] = nil
 	end
 	if ctx then
 		-- The scheduler can retry this requested pass after the existing queue drains.
-		if parts then
+		if parts or ctx.continuationScheduled then
 			return false
 		end
 		DrainScanWork(ctx, px, py, pz)
@@ -537,6 +568,9 @@ function RunScan(charGuid, parts)
 		collected = 0,
 		looted = 0,
 		at = now,
+		started = now,
+		continuationScheduled = false,
+		retries = {},
 	}
 	local radius = cfg.RADIUS
 	local radiusSquared = radius * radius

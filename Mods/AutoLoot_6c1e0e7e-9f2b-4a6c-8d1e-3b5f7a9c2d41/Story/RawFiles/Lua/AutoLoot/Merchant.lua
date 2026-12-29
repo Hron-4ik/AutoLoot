@@ -943,6 +943,8 @@ local CANNOT_PICKPOCKET_TEXTS = {
 	Amlatspanish = "¡No se puede robar!",
 	Italian = "Impossibile borseggiare!",
 	Polish = "Nie można okraść!",
+	Czech = "Nelze okrást!",
+	Portuguesebrazil = "Não é possível furtar!",
 	Chinese = "无法扒窃！",
 	Chinesetraditional = "無法扒竊！",
 	Japanese = "スリはできません！",
@@ -965,6 +967,14 @@ end
 -- Completely block pickpocketing on the junk merchant. Do not call
 -- StartPickpocket from inside RequestPickpocket: that can re-enter the same
 -- handler and reopen the UI indefinitely.
+local function ClearPickpocketBlockedFlag()
+	pcall(function()
+		if Osi.DB_PickpocketingBlocked and Osi.DB_PickpocketingBlocked.Delete then
+			Osi.DB_PickpocketingBlocked:Delete(1)
+		end
+	end)
+end
+
 local pickpocketBlockBusy = false
 local function BlockPickpocketAttempt(player, target, context)
 	if pickpocketBlockBusy then
@@ -978,6 +988,11 @@ local function BlockPickpocketAttempt(player, target, context)
 		Osi.PlaySound(target, "UI_Game_Inventory_Error")
 	end)
 	pickpocketBlockBusy = false
+	-- Always clear the global DB fact even if RequestPickpocket "after" does
+	-- not fire, so pickpocketing other NPCs is never permanently blocked.
+	if ScheduleCheck then
+		ScheduleCheck(50, ClearPickpocketBlockedFlag)
+	end
 	Log(
 		string.format(
 			"Pickpocket BLOCKED (%s) on junk merchant %s from player %s",
@@ -996,9 +1011,7 @@ end)
 
 Ext.Osiris.RegisterListener("RequestPickpocket", 2, "after", function(player, target)
 	if IsJunkMerchant(target) then
-		pcall(function()
-			Osi.DB_PickpocketingBlocked(1)
-		end)
+		ClearPickpocketBlockedFlag()
 		Log(
 			string.format(
 				"Pickpocket BLOCKED (RequestPickpocket after) on junk merchant %s from player %s",
@@ -1067,16 +1080,16 @@ Ext.Events.Tick:Subscribe(function()
 	if not AutoLoot.MerchantIsSummoned then
 		return
 	end
-	local m = FindMerchantGuid()
-	if not m or m == "" then
-		return
-	end
-
 	local now = Ext.Utils.MonotonicTime()
 	if (now - LastWatchdogTime) < 2000 then
 		return
 	end
 	LastWatchdogTime = now
+
+	local m = FindMerchantGuid()
+	if not m or m == "" then
+		return
+	end
 
 	local mx, my, mz
 	pcall(function()
@@ -1140,26 +1153,27 @@ local function CleanupOrphanedMerchant()
 
 	RestoreMistakenGolem()
 
-	local okG, allChars = pcall(Ext.Entity.GetAllCharacters)
-	if okG and allChars then
-		for _, ch in pairs(allChars) do
-			local cg = ch and (ch.MyGuid or ch.Guid)
-			if cg and IsJunkMerchant(cg) then
-				AutoLoot.JunkMerchantGuid = cg
-				AutoLoot.MerchantIsSummoned = false
-				AutoLoot.MerchantDialogActive = false
-				AutoLoot.MerchantDialogInstance = nil
-				AutoLoot.MerchantTrade = nil
-				pcall(function()
-					Osi.SetVisible(cg, 0)
-					Osi.CharacterSetCanTrade(cg, 0)
-					Osi.SetCanFight(cg, 0)
-				end)
-				SafeTeleport(cg, 0.0, 0.0, -500.0)
-				EnsureMerchantEquipped(cg)
-				ConfigureMerchantStatus(cg)
-				Log("CleanupOrphanedMerchant: tucked leftover merchant into void: " .. Short(cg))
-			end
+	local okG, allGuids = pcall(Ext.Entity.GetAllCharacterGuids)
+	if okG and allGuids then
+		for _, cg in ipairs(allGuids) do
+			pcall(function()
+				if type(cg) == "string" and cg ~= "" and IsJunkMerchant(cg) then
+					AutoLoot.JunkMerchantGuid = cg
+					AutoLoot.MerchantIsSummoned = false
+					AutoLoot.MerchantDialogActive = false
+					AutoLoot.MerchantDialogInstance = nil
+					AutoLoot.MerchantTrade = nil
+					pcall(function()
+						Osi.SetVisible(cg, 0)
+						Osi.CharacterSetCanTrade(cg, 0)
+						Osi.SetCanFight(cg, 0)
+					end)
+					SafeTeleport(cg, 0.0, 0.0, -500.0)
+					EnsureMerchantEquipped(cg)
+					ConfigureMerchantStatus(cg)
+					Log("CleanupOrphanedMerchant: tucked leftover merchant into void: " .. Short(cg))
+				end
+			end)
 		end
 	end
 end

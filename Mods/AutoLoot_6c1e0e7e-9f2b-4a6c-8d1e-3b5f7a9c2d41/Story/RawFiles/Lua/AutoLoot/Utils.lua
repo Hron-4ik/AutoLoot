@@ -1524,7 +1524,9 @@ local function RestoreSneaking(g)
 	end)
 end
 local function TryRestoreSneakOnce(g)
+	local norm = (NormalizeGuid and NormalizeGuid(g)) or g
 	LastSkillUse[g] = nil
+	LastSkillUse[norm] = nil
 	if IsSneaking(g) then
 		return
 	end

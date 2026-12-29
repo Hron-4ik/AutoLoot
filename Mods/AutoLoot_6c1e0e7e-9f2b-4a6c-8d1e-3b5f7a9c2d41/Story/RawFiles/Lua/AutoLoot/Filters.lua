@@ -152,11 +152,27 @@ local function IsGoldItem(guid, sId, tmpl)
 		end
 	end
 
-	if s == "gold" or s == "_gold" or s:match("^gold_") or s:match("_gold$") or s:find("currency", 1, true) then
+	if
+		s == "gold"
+		or s == "_gold"
+		or s:match("^gold_")
+		or s:match("_gold$")
+		or s:find("currency", 1, true)
+		or s:find("gold_pile", 1, true)
+		or s:find("goldpile", 1, true)
+		or s:find("loot_leadergold", 1, true)
+	then
 		return true
 	end
 
-	if t:find("loot_gold", 1, true) or t:find("^gold_") or t == "gold" then
+	if
+		t:find("loot_gold", 1, true)
+		or t:find("loot_leadergold", 1, true)
+		or t:find("gold_pile", 1, true)
+		or t:find("goldpile", 1, true)
+		or t:find("^gold_")
+		or t == "gold"
+	then
 		return true
 	end
 
@@ -172,7 +188,17 @@ local function IsGoldItem(guid, sId, tmpl)
 					break
 				end
 			end
-			if not blocked and (tName:find("loot_gold", 1, true) or tName:find("^gold_") or tName == "gold") then
+			if
+				not blocked
+				and (
+					tName:find("loot_gold", 1, true)
+					or tName:find("loot_leadergold", 1, true)
+					or tName:find("gold_pile", 1, true)
+					or tName:find("goldpile", 1, true)
+					or tName:find("^gold_")
+					or tName == "gold"
+				)
+			then
 				return true
 			end
 		end
@@ -189,7 +215,17 @@ local function IsGoldItem(guid, sId, tmpl)
 				break
 			end
 		end
-		if not blocked and (rName:find("loot_gold", 1, true) or rName:find("^gold_") or rName == "gold") then
+		if
+			not blocked
+			and (
+				rName:find("loot_gold", 1, true)
+				or rName:find("loot_leadergold", 1, true)
+				or rName:find("gold_pile", 1, true)
+				or rName:find("goldpile", 1, true)
+				or rName:find("^gold_")
+				or rName == "gold"
+			)
+		then
 			return true
 		end
 	end
@@ -1619,6 +1655,12 @@ function IsContainerLike(entityGuid, charGuid)
 	local knownRoot = CONFIG and CONFIG.PORTABLE_PICKUP_KNOWN_ROOTS
 	local rawTmplBase = TemplateBaseName(rawTmpl)
 	if knownRoot and (knownRoot[rawTmpl] or knownRoot[rawTmplBase]) then
+		-- Active Herb Gardens seedling buckets must go through the crop/harvest
+		-- item path rather than ProcessContainer (ItemOpen / loot extraction).
+		local rules = AutoLoot.ItemRules or _G.ItemRules
+		if rules and rules.IsGardenSeedling and rules.IsGardenSeedling("", rawTmpl, rawTmplBase) then
+			return AutoLoot.IsEmptyGardenPlot and AutoLoot.IsEmptyGardenPlot(entityGuid) or false
+		end
 		return true
 	end
 	if norm and norm ~= entityGuid then
@@ -2240,6 +2282,13 @@ local function IsPaintingItem(guid, sId, tmpl)
 	if rules and rules.IsPaintingText then
 		if rules.IsPaintingText(combined, "") then
 			return true
+		end
+		-- Check each individual identifier so anchored template prefixes
+		-- (^art_, ^p_art_, ^p_painting) match even when preceded by statsId.
+		for _, name in ipairs(names) do
+			if name ~= "" and rules.IsPaintingText(name, name) then
+				return true
+			end
 		end
 	elseif
 		combined:find("painting", 1, true)
@@ -4157,9 +4206,41 @@ local function DetermineItemCategory(guid, sIdL, tmplL, cfg)
 	end
 
 	-- 2.7. Precious Stones / Gems (EXCEPT ruby) -> Wares/Junk for sale!
-	-- USER DIRECTIVE: Все драгоценные камни стоит сразу помечать как товары, за исключением рубина.
+	-- Never classify gem-named equipment/accessories (e.g. Diamond Ring, Pearl Necklace) as junk.
+	local isGemEquip = (IsEquipmentItem and IsEquipmentItem(guid, sIdL, tmplL))
+	if not isGemEquip then
+		local okEq, eqVal = pcall(function()
+			return Osi.ItemIsEquipable(guid) == 1
+		end)
+		if okEq and eqVal then
+			isGemEquip = true
+		end
+	end
+	if not isGemEquip then
+		for _, kw in ipairs({
+			"ring",
+			"amulet",
+			"necklace",
+			"belt",
+			"arm_",
+			"wpn_",
+			"shield",
+			"wand",
+			"staff",
+			"bow",
+			"sword",
+			"dagger",
+			"axe",
+			"mace",
+		}) do
+			if sIdL:find(kw, 1, true) or tmplL:find(kw, 1, true) then
+				isGemEquip = true
+				break
+			end
+		end
+	end
 	local isGem = false
-	if GEM_PATTERNS then
+	if not isGemEquip and GEM_PATTERNS then
 		for _, gp in ipairs(GEM_PATTERNS) do
 			if sIdL:find(gp, 1, true) or tmplL:find(gp, 1, true) then
 				isGem = true
@@ -4168,7 +4249,8 @@ local function DetermineItemCategory(guid, sIdL, tmplL, cfg)
 		end
 	end
 	if
-		(
+		not isGemEquip
+		and (
 			isGem
 			or sIdL:find("gem", 1, true)
 			or tmplL:find("gem", 1, true)
@@ -4965,10 +5047,6 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 		end
 	end
 
-	if not isFromContainer and isPortable then
-		return true
-	end
-
 	-- Ground containers should be searched, NEVER vacuumed into inventory as items
 	-- (unless portable pickup is enabled and it's a portable container, or it's a useful barrel)
 	if not isFromContainer and not isUsefulBarrel and not isPortable and not isTableware then
@@ -5083,6 +5161,7 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 		end
 		local allowStory = (isUsefulBarrel and CONFIG.USEFUL_BARREL_IGNORE_STORY)
 			or IsWhitelisted(sIdL, tmplL)
+			or isPortable
 			or isKey
 			or isBook
 			or isPartyItem
@@ -5101,6 +5180,9 @@ IsValidPickupItem = function(guid, charGuid, mode, isFromContainer, cfg, sourceC
 			)
 			return false
 		end
+	end
+	if not isFromContainer and isPortable then
+		return true
 	end
 	if isUsefulBarrel then
 		return true
@@ -5214,7 +5296,7 @@ _G.IsCraftingMaterial = IsCraftingMaterial
 function IsForbiddenJunkItem(sId, tmpl)
 	local s = tostring(sId or ""):upper()
 	local t = tostring(tmpl or ""):upper()
-	if s == " and t == " then
+	if s == "" and t == "" then
 		return false
 	end
 	if s:match("^DONOTUSE_") or t:match("^DONOTUSE_") then

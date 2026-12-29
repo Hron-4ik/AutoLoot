@@ -390,8 +390,8 @@ end)
 local function OnContainerOpenedMsg(channel, payload)
 	local netId = tonumber(payload)
 	if netId then
-		local it = Ext.Entity.GetItem(netId)
-		if it then
+		local ok, it = pcall(Ext.Entity.GetItem, netId)
+		if ok and it then
 			pcall(function()
 				it.WasOpened = true
 			end)
@@ -775,11 +775,18 @@ end
 
 if Ext.Events.RawInput then
 	Ext.Events.RawInput:Subscribe(function(e)
-		local input = e.Input
-		local key = tostring(input.Input.InputId)
-		if key == "lshift" or key == "rshift" then
-			shiftKeys[key] = (input.Value.State == "Pressed")
-		end
+		pcall(function()
+			local input = e and e.Input
+			local raw = input and input.Input
+			local val = input and input.Value
+			if not raw or not val or raw.InputId == nil then
+				return
+			end
+			local key = tostring(raw.InputId)
+			if key == "lshift" or key == "rshift" then
+				shiftKeys[key] = (val.State == "Pressed")
+			end
+		end)
 	end)
 end
 

@@ -83,11 +83,13 @@ Ext.Osiris.RegisterListener("CharacterStatusRemoved", 3, "after", function(g, si
 	if sid ~= STATUS_SNEAK then
 		return
 	end
-	local last = LastSkillUse[g]
+	local norm = (NormalizeGuid and NormalizeGuid(g)) or g
+	local last = LastSkillUse[norm] or LastSkillUse[g]
 	if not last then
 		return
 	end
 	if (Ext.Utils.MonotonicTime() - last) > CONFIG.STEALTH_WINDOW then
+		LastSkillUse[norm] = nil
 		LastSkillUse[g] = nil
 		return
 	end
@@ -1269,7 +1271,11 @@ if Ext.RegisterConsoleCommand then
 	end
 end
 
+local worldReadyNotBefore = 0
+local gameStateRunning = true
+
 local function ScheduleWorldReady(delay)
+	worldReadyNotBefore = Ext.Utils.MonotonicTime() + (tonumber(delay) or 0)
 	ScheduleCheck(delay, function()
 		SetWorldReady(true)
 		SyncAllPlayers()
@@ -1661,7 +1667,7 @@ local function ReadCharacterUserId(charGuid)
 	return uid
 end
 
-local function IsSinglePlayerSession()
+local function IsSinglePlayerSession(playerList)
 	local single = false
 	local detected = false
 	pcall(function()
@@ -1673,12 +1679,27 @@ local function IsSinglePlayerSession()
 			detected = true
 		end
 	end)
-	-- Older Script Extender builds expose neither API. Only a single cached
-	-- player is a usable single-player hint; an empty/stale cache must fail
-	-- closed rather than authorizing an anonymous request as host.
+	-- DOS2 DE Script Extender exposes neither API. Infer single-player from
+	-- the distinct valid user IDs across cached party members: 0 or 1 distinct
+	-- user covers 1-4 member solo parties, while an empty cache fails closed.
 	if not detected then
-		local players = AutoLoot.CachedPlayers or (GetCachedPlayers and GetCachedPlayers()) or {}
-		single = (#players == 1)
+		local players = playerList or AutoLoot.CachedPlayers or (GetCachedPlayers and GetCachedPlayers()) or {}
+		if #players == 0 then
+			return false
+		end
+		local distinctUsers = {}
+		local userCount = 0
+		for _, g in ipairs(players) do
+			local norm = NormalizeCharGuid(g)
+			if norm then
+				local u = UserKey(ReadCharacterUserId(norm))
+				if u and not distinctUsers[u] then
+					distinctUsers[u] = true
+					userCount = userCount + 1
+				end
+			end
+		end
+		single = (userCount <= 1)
 	end
 	return single
 end
@@ -1726,11 +1747,20 @@ local function ResolveSenderContext(userId)
 		end
 	end
 
+	-- Two distinct valid user IDs prove a multiplayer session where the sender
+	-- is not the host; never promote that sender to host.
+	if uidKey and hostKey and uidKey ~= hostKey then
+		if ctx.isHost and not ctx.primary then
+			ctx.primary = host
+		end
+		return ctx
+	end
+
 	-- Single-player has no reliable sender->character mapping: the host user id
 	-- is often 65536 while the host character reports 0/-65536. Treat every
 	-- request as host-authorized in single-player so wares and language
 	-- messages are not rejected as "unknown user".
-	if IsSinglePlayerSession() then
+	if IsSinglePlayerSession(list) then
 		ctx.isHost = true
 		for _, g in ipairs(list) do
 			local norm = NormalizeCharGuid(g)
@@ -1745,7 +1775,7 @@ local function ResolveSenderContext(userId)
 	if uidKey and hostKey and uidKey == hostKey then
 		ctx.isHost = true
 		ctx.primary = ctx.primary or host
-	elseif (not uidKey) and IsSinglePlayerSession() then
+	elseif (not uidKey) and IsSinglePlayerSession(list) then
 		-- Single-player/local client only. Never infer host merely because a
 		-- sender id is missing in a multiplayer session.
 		ctx.isHost = true
@@ -1866,9 +1896,7 @@ local function SetClientLanguage(charGuid, language)
 		AutoLoot.PendingLegacyLanguage = nil
 		ActiveLanguage = language
 		AutoLoot.ActiveLanguage = language
-		if _G.ActiveLanguage == nil then
-			_G.ActiveLanguage = language
-		end
+		_G.ActiveLanguage = language
 	end
 
 	Log(string.format("[AutoLoot] Client language: %s for %s%s", language, Short(norm), isHost and " (host)" or ""))
@@ -2117,9 +2145,7 @@ local function AdoptPendingLegacyLanguage()
 		AutoLoot.HostLanguage = lang
 		ActiveLanguage = lang
 		AutoLoot.ActiveLanguage = lang
-		if _G.ActiveLanguage == nil then
-			_G.ActiveLanguage = lang
-		end
+		_G.ActiveLanguage = lang
 		Log("Host language fallback from legacy client payload: " .. lang)
 	end
 end
@@ -2566,7 +2592,10 @@ Ext.Events.Tick:Subscribe(function()
 		-- "world is ready" callback, which used to disable collection until the
 		-- next save load. Collection itself is still gated by CollectionArmed,
 		-- so restore readiness once an armed game is actually in a level.
-		if AutoLoot.CollectionArmed ~= true then
+		if AutoLoot.CollectionArmed ~= true or not gameStateRunning then
+			return
+		end
+		if Ext.Utils.MonotonicTime() < worldReadyNotBefore then
 			return
 		end
 		SetWorldReady(true)
@@ -3580,6 +3609,8 @@ Ext.Osiris.RegisterListener("SavegameLoaded", 4, "after", function()
 			pcall(AutoLoot.RemoveStuckNpcLootFromParty)
 		end
 	end)
+	ScheduleCheck(1000, RequestClientLanguages)
+	ScheduleCheck(5000, AdoptPendingLegacyLanguage)
 end)
 
 Ext.Osiris.RegisterListener("GameStarted", 2, "after", function()
@@ -3599,6 +3630,7 @@ end)
 
 Ext.Events.GameStateChanged:Subscribe(function(e)
 	if e.ToState == "Running" or e.ToState == "Game" then
+		gameStateRunning = true
 		AutoLoot.GiveAttempts = 0
 		-- Returning from pause/menu/dialog must restore the readiness flag. The
 		-- old handler only cleared it on the way out and nothing set it back.
@@ -3611,6 +3643,7 @@ Ext.Events.GameStateChanged:Subscribe(function(e)
 			end
 		end)
 	else
+		gameStateRunning = false
 		SetWorldReady(false)
 		AutoLoot.CachedPlayers = nil
 	end
@@ -3618,12 +3651,14 @@ end)
 
 if Ext.Events and Ext.Events.SessionLoading then
 	Ext.Events.SessionLoading:Subscribe(function()
+		gameStateRunning = false
 		SetWorldReady(false)
 		AutoLoot.CachedPlayers = nil
 	end)
 end
 if Ext.Events and Ext.Events.ResetCompleted then
 	Ext.Events.ResetCompleted:Subscribe(function()
+		gameStateRunning = false
 		SetWorldReady(false)
 		AutoLoot.CachedPlayers = nil
 	end)

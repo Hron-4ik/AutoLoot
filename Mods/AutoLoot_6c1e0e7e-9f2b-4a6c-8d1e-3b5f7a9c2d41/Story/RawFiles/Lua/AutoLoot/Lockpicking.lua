@@ -74,13 +74,11 @@ local function GetPartyForLockpicking(leaderGuid)
 end
 
 local function GetPartyMaxThievery(g)
-	local best = GetCharacterThievery(g)
+	local best = 0
 	for _, pg in ipairs(GetPartyForLockpicking(g)) do
-		if pg ~= g then
-			local l = GetCharacterThievery(pg)
-			if l > best then
-				best = l
-			end
+		local l = GetCharacterThievery(pg)
+		if l > best then
+			best = l
 		end
 	end
 	return best
@@ -255,51 +253,71 @@ local function ConsumeLockpick(charGuid, lockpickItemGuid)
 	if not lockpickItemGuid then
 		return false
 	end
-	local beforeAmount = nil
-	local ok = pcall(function()
-		local it = SafeGetItemEntity(lockpickItemGuid)
-		if it and type(it.Amount) == "number" and it.Amount > 1 then
-			beforeAmount = it.Amount
-			it.Amount = beforeAmount - 1
-		else
-			Osi.ItemRemove(lockpickItemGuid)
+
+	local function ReadAmount(guid)
+		local okAmt, amt = pcall(Osi.ItemGetAmount, guid)
+		if okAmt and type(amt) == "number" then
+			return amt
 		end
+		local okEnt, entAmt = pcall(function()
+			local it = SafeGetItemEntity(guid)
+			return it and it.Amount or nil
+		end)
+		if okEnt and type(entAmt) == "number" then
+			return entAmt
+		end
+		return nil
+	end
+
+	local function IsGone(guid)
+		local okExists, exists = pcall(function()
+			return Osi.ObjectExists(guid) == 1
+		end)
+		return okExists and exists == false
+	end
+
+	local beforeAmount = ReadAmount(lockpickItemGuid)
+	if not beforeAmount or beforeAmount <= 0 then
+		-- Never call ItemRemove when the stack count is unreadable: doing so
+		-- would destroy an entire lockpick stack instead of one pick.
+		return false
+	end
+
+	if beforeAmount > 1 then
+		pcall(function()
+			if not Osi.ItemTemplateRemoveFrom then
+				return
+			end
+			local tmpl = Osi.GetTemplate(lockpickItemGuid)
+			local owner = Osi.GetInventoryOwner(lockpickItemGuid) or charGuid
+			if tmpl and tmpl ~= "" and owner and owner ~= "" then
+				Osi.ItemTemplateRemoveFrom(tmpl, owner, 1)
+			end
+		end)
+		local afterAmount = ReadAmount(lockpickItemGuid)
+		if (type(afterAmount) == "number" and afterAmount < beforeAmount) or IsGone(lockpickItemGuid) then
+			return true
+		end
+		pcall(function()
+			local it = SafeGetItemEntity(lockpickItemGuid)
+			if it and type(it.Amount) == "number" and it.Amount > 1 then
+				it.Amount = beforeAmount - 1
+			end
+		end)
+		afterAmount = ReadAmount(lockpickItemGuid)
+		if type(afterAmount) == "number" then
+			return afterAmount < beforeAmount
+		end
+		return IsGone(lockpickItemGuid)
+	end
+
+	local ok = pcall(function()
+		Osi.ItemRemove(lockpickItemGuid)
 	end)
 	if not ok then
 		return false
 	end
-
-	if beforeAmount then
-		local afterAmount = nil
-		local readOk = pcall(function()
-			local it = SafeGetItemEntity(lockpickItemGuid)
-			afterAmount = it and it.Amount or nil
-		end)
-		if not readOk then
-			return false
-		end
-		local amountOk, amount = pcall(Osi.ItemGetAmount, lockpickItemGuid)
-		if amountOk and type(amount) == "number" then
-			-- Prefer the engine amount; the entity proxy can still expose the
-			-- pre-decrement value on the same frame.
-			afterAmount = amount
-		end
-		if type(afterAmount) == "number" then
-			return afterAmount < beforeAmount
-		end
-		-- The stack disappeared instead of decreasing; the pick is gone.
-		local exists = nil
-		local existsOk = pcall(function()
-			exists = (Osi.ObjectExists(lockpickItemGuid) == 1)
-		end)
-		return existsOk and exists == false
-	end
-
-	local exists = nil
-	local existsOk = pcall(function()
-		exists = (Osi.ObjectExists(lockpickItemGuid) == 1)
-	end)
-	return existsOk and exists == false
+	return IsGone(lockpickItemGuid)
 end
 
 local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
@@ -351,6 +369,14 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 			end
 		end)
 	end
+	if keyName == "" then
+		pcall(function()
+			local it = SafeGetItemEntity(workGuid)
+			if it and type(it.Key) == "string" and it.Key ~= "" then
+				keyName = it.Key
+			end
+		end)
+	end
 
 	local function VerifyUnlocked(g)
 		local locked = nil
@@ -371,10 +397,6 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 			if norm and norm ~= workGuid then
 				Osi.ItemUnLock(norm)
 			end
-			Osi.ItemOpen(workGuid)
-			if norm and norm ~= workGuid then
-				Osi.ItemOpen(norm)
-			end
 		end)
 		if not VerifyUnlocked(workGuid) then
 			Log("[AutoLoot] Key unlock did not take effect for " .. tostring(workGuid))
@@ -392,12 +414,12 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 		return false
 	end
 
-	-- 2. Quest / Special lock (LockLevel < 0): cannot be picked with lockpicks!
-	if lockLevel < 0 then
+	-- 2. Quest / Key-only / Unpickable lock (LockLevel <= 0 or >= 99): cannot be picked with lockpicks!
+	if lockLevel <= 0 or lockLevel >= 99 then
 		Log(
 			"[AutoLoot] Container "
 				.. tostring(workGuid)
-				.. " is quest-locked (LockLevel="
+				.. " is quest/key-locked (LockLevel="
 				.. lockLevel
 				.. "), key required."
 		)
@@ -433,15 +455,12 @@ local function CanUnlockContainer(workGuid, charGuid, mode, cfg)
 	end
 
 	-- 5. Unlock container and consume lockpick if not undead
+	-- Caller (ProcessContainer) opens the container with openingFromScan set.
 	pcall(function()
 		Osi.ItemUnLock(workGuid)
 		local norm = NormalizeGuid(workGuid)
 		if norm and norm ~= workGuid then
 			Osi.ItemUnLock(norm)
-		end
-		Osi.ItemOpen(workGuid)
-		if norm and norm ~= workGuid then
-			Osi.ItemOpen(norm)
 		end
 	end)
 	if not VerifyUnlocked(workGuid) then
