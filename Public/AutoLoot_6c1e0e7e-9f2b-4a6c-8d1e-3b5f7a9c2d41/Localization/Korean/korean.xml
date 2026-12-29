@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">자동 획득</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">15m 이내의 무주 아이템을 자동으로 획득합니다.</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">10m 이내의 무주 아이템을 자동으로 획득합니다.</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">자동 도둑질</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">15m 이내의 모든 아이템(타인 소유 포함)을 자동으로 획득합니다.</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">10m 이내의 모든 아이템(타인 소유 포함)을 자동으로 획득합니다.</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">자동 획득</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">자동 획득 켜기/끄기. 15m 이내의 무주 아이템을 자동으로 획득합니다.</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">자동 획득 켜기/끄기. 10m 이내의 무주 아이템을 자동으로 획득합니다.</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">자동 도둑질</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">자동 도둑질 켜기/끄기. 15m 이내의 모든 아이템(타인 소유 포함)을 획득합니다.</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">자동 도둑질 켜기/끄기. 10m 이내의 모든 아이템(타인 소유 포함)을 획득합니다.</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] 설정</content>
 	<content contentuid="hAutoLootRadius">획득 반경</content>
 	<content contentuid="hAutoLootBarrels">유용한 통 — 현재: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">전설</content>
 	<content contentuid="hAutoLootRarityDivine">신성</content>
 	<content contentuid="hAutoLootRarityUnique">고유</content>
-	<content contentuid="hAutoLootWeightStandard">바닐라 표준 (100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">바닐라 표준</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">−100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">자동 획득</content>
@@ -194,6 +194,6 @@
 	<content contentuid="hAutoLootGardenInstantHarvest_On_Set">[ ] 켜짐</content>
 	<content contentuid="hAutoLootGardenInstantHarvest_Off_Current">[X] 꺼짐(현재)</content>
 	<content contentuid="hAutoLootGardenInstantHarvest_Off_Set">[ ] 꺼짐</content>
-	<content contentuid="h4a1b2c3dg00ffg4e5fg8a9bg0000000000ff">Advanced settings</content>
+	<content contentuid="h4a1b2c3dg00ffg4e5fg8a9bg0000000000ff">고급 설정</content>
 	<content contentuid="hAutoLootAdvancedMenu">고급 설정</content>
 </contentList>

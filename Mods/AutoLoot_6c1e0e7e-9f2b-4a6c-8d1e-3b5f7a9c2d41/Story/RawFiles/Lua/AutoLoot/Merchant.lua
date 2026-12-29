@@ -179,7 +179,9 @@ local function RestoreMistakenGolem()
 			-- Ensure vanilla block pickpocket tag is preserved
 			Osi.SetTag(golemGuid, "BLOCK_PICKPOCKET")
 
-			ch.CustomDisplayName = nil
+			pcall(function()
+				ch.CustomDisplayName = ""
+			end)
 			Osi.CharacterSetCustomName(golemGuid, "")
 
 			-- Remove only costume templates associated with the old merchant.
@@ -1158,7 +1160,7 @@ local function CleanupOrphanedMerchant()
 		for _, cg in ipairs(allGuids) do
 			pcall(function()
 				if type(cg) == "string" and cg ~= "" and IsJunkMerchant(cg) then
-					AutoLoot.JunkMerchantGuid = cg
+					AutoLoot.JunkMerchantGuid = ExtractRawGuid(cg) or cg
 					AutoLoot.MerchantIsSummoned = false
 					AutoLoot.MerchantDialogActive = false
 					AutoLoot.MerchantDialogInstance = nil

@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">Recogida automática</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Recoge automáticamente objetos sin dueño en un radio de 15 m.</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Recoge automáticamente objetos sin dueño en un radio de 10 m.</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">Robo automático</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Recoge TODOS los objetos en un radio de 15 m, incluida la propiedad ajena.</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Recoge TODOS los objetos en un radio de 10 m, incluida la propiedad ajena.</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">Recogida automática</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Activa/desactiva la recogida automática. Recoge objetos sin dueño en un radio de 15 m.</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Activa/desactiva la recogida automática. Recoge objetos sin dueño en un radio de 10 m.</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">Robo automático</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Activa/desactiva el robo automático. Recoge TODOS los objetos en un radio de 15 m, incluida la propiedad ajena.</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Activa/desactiva el robo automático. Recoge TODOS los objetos en un radio de 10 m, incluida la propiedad ajena.</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] Ajustes</content>
 	<content contentuid="hAutoLootRadius">Radio de recogida</content>
 	<content contentuid="hAutoLootBarrels">Barriles útiles — actual: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">Legendario</content>
 	<content contentuid="hAutoLootRarityDivine">Divino</content>
 	<content contentuid="hAutoLootRarityUnique">Único</content>
-	<content contentuid="hAutoLootWeightStandard">Estándar (juego base / 100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">Estándar (juego base)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">−100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">Recogida automática</content>
@@ -194,6 +194,6 @@
 	<content contentuid="hAutoLootGardenInstantHarvest_On_Set">[ ] Sí</content>
 	<content contentuid="hAutoLootGardenInstantHarvest_Off_Current">[X] No (actual)</content>
 	<content contentuid="hAutoLootGardenInstantHarvest_Off_Set">[ ] No</content>
-	<content contentuid="h4a1b2c3dg00ffg4e5fg8a9bg0000000000ff">Advanced settings</content>
+	<content contentuid="h4a1b2c3dg00ffg4e5fg8a9bg0000000000ff">Ajustes avanzados</content>
 	<content contentuid="hAutoLootAdvancedMenu">Ajustes avanzados</content>
 </contentList>

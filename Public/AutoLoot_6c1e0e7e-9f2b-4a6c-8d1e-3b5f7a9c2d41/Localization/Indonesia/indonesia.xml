@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">Jarah Otomatis</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Otomatis mengambil barang tanpa pemilik dalam jarak 15 m.</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Otomatis mengambil barang tanpa pemilik dalam jarak 10 m.</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">Curi Otomatis</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Otomatis mengambil SEMUA barang dalam jarak 15 m, termasuk milik orang lain.</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Otomatis mengambil SEMUA barang dalam jarak 10 m, termasuk milik orang lain.</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">Jarah Otomatis</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Menyalakan/mematikan jarah otomatis. Otomatis mengambil barang tanpa pemilik dalam jarak 15 m.</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Menyalakan/mematikan jarah otomatis. Otomatis mengambil barang tanpa pemilik dalam jarak 10 m.</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">Curi Otomatis</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Menyalakan/mematikan curi otomatis. Mengambil SEMUA barang dalam jarak 15 m, termasuk milik orang lain.</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Menyalakan/mematikan curi otomatis. Mengambil SEMUA barang dalam jarak 10 m, termasuk milik orang lain.</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] Pengaturan</content>
 	<content contentuid="hAutoLootRadius">Radius Pengumpulan</content>
 	<content contentuid="hAutoLootBarrels">Barel Berguna — saat ini: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">Legendaris</content>
 	<content contentuid="hAutoLootRarityDivine">Ilahi</content>
 	<content contentuid="hAutoLootRarityUnique">Unik</content>
-	<content contentuid="hAutoLootWeightStandard">Standar (game dasar / 100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">Standar (game dasar)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">-100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">Jarah Otomatis</content>
@@ -202,6 +202,6 @@
 	<content contentuid="hAutoLootGardenInstantHarvest_On_Set">[ ] Aktif</content>
 	<content contentuid="hAutoLootGardenInstantHarvest_Off_Current">[X] Nonaktif (saat ini)</content>
 	<content contentuid="hAutoLootGardenInstantHarvest_Off_Set">[ ] Nonaktif</content>
-	<content contentuid="h4a1b2c3dg00ffg4e5fg8a9bg0000000000ff">Advanced settings</content>
+	<content contentuid="h4a1b2c3dg00ffg4e5fg8a9bg0000000000ff">Pengaturan lanjutan</content>
 	<content contentuid="hAutoLootAdvancedMenu">Pengaturan lanjutan</content>
 </contentList>

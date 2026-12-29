@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">Butin automatique</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Ramassage automatique des objets sans propriétaire dans un rayon de 15 m.</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Ramassage automatique des objets sans propriétaire dans un rayon de 10 m.</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">Vol automatique</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Ramassage de TOUS les objets dans un rayon de 15 m, y compris ceux d'autrui.</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Ramassage de TOUS les objets dans un rayon de 10 m, y compris ceux d'autrui.</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">Butin automatique</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Active/désactive le ramassage automatique. Ramasse automatiquement les objets sans propriétaire dans un rayon de 15 m.</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Active/désactive le ramassage automatique. Ramasse automatiquement les objets sans propriétaire dans un rayon de 10 m.</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">Vol automatique</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Active/désactive le vol automatique. Ramasse TOUS les objets dans un rayon de 15 m, y compris ceux d'autrui.</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Active/désactive le vol automatique. Ramasse TOUS les objets dans un rayon de 10 m, y compris ceux d'autrui.</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] Paramètres</content>
 	<content contentuid="hAutoLootRadius">Rayon de ramassage</content>
 	<content contentuid="hAutoLootBarrels">Barils utiles — actuel : [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">Légendaire</content>
 	<content contentuid="hAutoLootRarityDivine">Divine</content>
 	<content contentuid="hAutoLootRarityUnique">Unique</content>
-	<content contentuid="hAutoLootWeightStandard">Standard (jeu de base / 100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">Standard (jeu de base)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">−100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">Ramassage auto</content>
@@ -193,6 +193,6 @@
 	<content contentuid="hAutoLootGardenInstantHarvest_On_Set">[ ] Oui</content>
 	<content contentuid="hAutoLootGardenInstantHarvest_Off_Current">[X] Non (actuel)</content>
 	<content contentuid="hAutoLootGardenInstantHarvest_Off_Set">[ ] Non</content>
-	<content contentuid="h4a1b2c3dg00ffg4e5fg8a9bg0000000000ff">Advanced settings</content>
+	<content contentuid="h4a1b2c3dg00ffg4e5fg8a9bg0000000000ff">Paramètres avancés</content>
 	<content contentuid="hAutoLootAdvancedMenu">Paramètres avancés</content>
 </contentList>

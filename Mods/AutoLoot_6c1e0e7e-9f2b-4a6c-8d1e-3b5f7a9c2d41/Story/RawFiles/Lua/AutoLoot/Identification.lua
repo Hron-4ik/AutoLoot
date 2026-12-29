@@ -123,7 +123,13 @@ local function GetAllPartyInventoryItems()
                         pcall(function() it = Ext.Entity.GetItem(ig) end)
                     end
                     if it then
-                        addItemsFromEntity(it)
+                        local isCont = false
+                        pcall(function()
+                            isCont = (Osi.ItemIsContainer(ig) == 1)
+                        end)
+                        if isCont then
+                            addItemsFromEntity(it)
+                        end
                     end
                 end
             end
@@ -309,7 +315,7 @@ local function AutoIdentifyItem(itemGuid, charGuid, allowUnknownState, partyLore
     end
 
     if partyLoremaster == nil then
-        if not AutoLoot.PartyHasMagnifyingGlass(charGuid) then
+        if not AutoLoot.PartyHasMagnifyingGlass() then
             return Skip("party has no identifying glass")
         end
         partyLoremaster = AutoLoot.GetPartyMaxLoremaster()

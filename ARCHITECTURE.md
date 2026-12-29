@@ -267,7 +267,7 @@ Current book:
   distribution, bag sorting, search containers, portable containers, merchant,
   advanced, exit;
 - advanced menu offers the remaining toggles and `Sort inventory now`;
-- new labels use `hAutoLoot*` handles; Russian fallback values remain in the `.lsj`,
+- new labels use `hAutoLoot*` handles; Russian/English fallback values remain in the `.lsj`,
   but every current handle is translated in all shipped languages.
 
 ---

@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">Tự động nhặt</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Tự động nhặt vật phẩm vô chủ trong bán kính 15 m.</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Tự động nhặt vật phẩm vô chủ trong bán kính 10 m.</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">Tự động trộm</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Tự động nhặt TẤT CẢ vật phẩm trong bán kính 15 m, kể cả tài sản có chủ.</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Tự động nhặt TẤT CẢ vật phẩm trong bán kính 10 m, kể cả tài sản có chủ.</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">Tự động nhặt</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Bật/tắt tự động nhặt. Tự động nhặt vật phẩm vô chủ trong bán kính 15 m.</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Bật/tắt tự động nhặt. Tự động nhặt vật phẩm vô chủ trong bán kính 10 m.</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">Tự động trộm</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Bật/tắt tự động trộm. Nhặt TẤT CẢ vật phẩm trong bán kính 15 m, kể cả tài sản có chủ.</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Bật/tắt tự động trộm. Nhặt TẤT CẢ vật phẩm trong bán kính 10 m, kể cả tài sản có chủ.</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] Cài đặt</content>
 	<content contentuid="hAutoLootRadius">Bán kính thu thập</content>
 	<content contentuid="hAutoLootBarrels">Thùng hữu ích — hiện tại: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">Huyền thoại</content>
 	<content contentuid="hAutoLootRarityDivine">Thần thánh</content>
 	<content contentuid="hAutoLootRarityUnique">Độc nhất</content>
-	<content contentuid="hAutoLootWeightStandard">Tiêu chuẩn (bản gốc / 100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">Tiêu chuẩn (bản gốc)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">-100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">Tự động nhặt</content>

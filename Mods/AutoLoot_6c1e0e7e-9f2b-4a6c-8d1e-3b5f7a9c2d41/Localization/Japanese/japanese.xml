@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">自動回収</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">15m以内の無主アイテムを自動的に拾います。</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">10m以内の無主アイテムを自動的に拾います。</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">自動窃盗</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">15m以内のすべてのアイテム（他人の所有物を含む）を自動的に拾います。</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">10m以内のすべてのアイテム（他人の所有物を含む）を自動的に拾います。</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">自動回収</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">自動回収のオン/オフ。15m以内の無主アイテムを自動的に拾います。</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">自動回収のオン/オフ。10m以内の無主アイテムを自動的に拾います。</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">自動窃盗</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">自動窃盗のオン/オフ。15m以内のすべてのアイテム（他人の所有物を含む）を拾います。</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">自動窃盗のオン/オフ。10m以内のすべてのアイテム（他人の所有物を含む）を拾います。</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] 設定</content>
 	<content contentuid="hAutoLootRadius">回収範囲</content>
 	<content contentuid="hAutoLootBarrels">有用な樽 — 現在：[AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">レジェンダリー</content>
 	<content contentuid="hAutoLootRarityDivine">ディバイン</content>
 	<content contentuid="hAutoLootRarityUnique">ユニーク</content>
-	<content contentuid="hAutoLootWeightStandard">バニラ標準 (100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">バニラ標準</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">−100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">自動回収</content>

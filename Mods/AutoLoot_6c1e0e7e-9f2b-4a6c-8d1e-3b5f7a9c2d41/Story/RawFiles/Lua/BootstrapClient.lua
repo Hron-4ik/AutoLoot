@@ -281,6 +281,12 @@ local function DetectClientLanguage()
 	-- language-specific copy even when the active game UI is in another language.
 	local name = ReadLanguageName()
 	if name and name ~= "" then
+		if name == "Indonesia" then
+			return "Indonesian"
+		end
+		if name == "PortugueseBrazil" then
+			return "Portuguesebrazil"
+		end
 		if name == "Spanish" then
 			return DetectSpanishVariant() or name
 		end
@@ -381,6 +387,7 @@ pcall(function()
 	elseif Ext.Events and Ext.Events.NetMessageReceived then
 		Ext.Events.NetMessageReceived:Subscribe(function(e)
 			if e.Channel == "AutoLoot_RequestLanguage" then
+				ApplyRuntimeLocalization()
 				SendLanguageToServer(e.Payload)
 			end
 		end)

@@ -1206,14 +1206,15 @@ local function NativeItemSetMarkedAsWares(itemOrGuid, isWares)
 			if type(amount) ~= "number" or amount < 1 then
 				amount = 1
 			end
-			local readded = RunItemInventoryMove(guid, function()
-				Osi.ItemToInventory(ent, owner, amount, 0, 0)
-			end)
-			if not readded and guid then
-				-- Some Script Extender builds reject entity arguments here;
-				-- retry with the item GUID.
-				RunItemInventoryMove(guid, function()
+			local readded = false
+			if guid then
+				readded = RunItemInventoryMove(guid, function()
 					Osi.ItemToInventory(guid, owner, amount, 0, 0)
+				end)
+			end
+			if not readded then
+				RunItemInventoryMove(guid, function()
+					Osi.ItemToInventory(ent, owner, amount, 0, 0)
 				end)
 			end
 		end

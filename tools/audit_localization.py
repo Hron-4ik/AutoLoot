@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import os
 import re
 import sys
@@ -47,11 +48,12 @@ NON_LATIN = {
 # Latin words allowed inside non-Latin locales (mod/engine proper names and units).
 ALLOWED_LATIN = {"AutoLoot", "Osiris", "Extender", "kg", "MOD"}
 
-# Tokens that are legitimately identical across languages.
+# Tokens that are legitimately identical across languages (numeric values, units,
+# or bracketed dialog variables — not arbitrary single English words).
 TECHNICAL = re.compile(
     r"^(?:[+\u2212-]?\s*\d+(?:[.,]\d+)?\s*(?:kg|m|%)?|"
     r"\[?\s*[X ]\s*\]?\s*\d+(?:[.,]\d+)?\s*(?:kg|m)?|"
-    r"AutoLoot|[A-Za-z0-9_]+|.*AutoLoot_[A-Za-z0-9_\-]+.*)$"
+    r"AutoLoot|.*\[AutoLoot_[A-Za-z0-9_\-]+\].*)$"
 )
 
 MAX_WIDTH_RATIO = 1.45  # vs English, using the width model below
@@ -119,38 +121,43 @@ def main(argv: list[str]) -> int:
 
     # --- structural -------------------------------------------------------
     defects: list[str] = []
-    for lang in languages:
-        if lang == "English":
-            continue
-        for handle in all_handles:
-            e = english.get(handle, "")
-            t = mods[lang].get(handle, "")
-            if set(TOKEN.findall(e)) != set(TOKEN.findall(t)):
-                defects.append(
-                    "%s/%s: dialog token drift (%s vs %s)"
-                    % (lang, handle, TOKEN.findall(e), TOKEN.findall(t))
-                )
-        # ON/OFF and Current ON/Off pairs must not collapse to the same string
-        for suffix_on, suffix_off in (
-            ("hAutoLootOn", "hAutoLootOff"),
-            ("_CurrentOn", "_CurrentOff"),
-            ("_On_Set", "_Off_Set"),
-        ):
-            if suffix_on.startswith("hAutoLoot"):
-                pairs = [(suffix_on, suffix_off)]
-            else:
-                pairs = [
-                    (h, h.replace(suffix_on, suffix_off))
-                    for h in mods[lang]
-                    if h.endswith(suffix_on)
-                ]
-            for on, off in pairs:
-                if on in mods[lang] and off in mods[lang]:
-                    if mods[lang][on].strip() == mods[lang][off].strip():
-                        defects.append(
-                            "%s: %s and %s are identical (%r)"
-                            % (lang, on, off, mods[lang][on])
-                        )
+    for tree_name, tree in (("Mods", mods), ("Public", public)):
+        en_tree = tree["English"]
+        for lang in languages:
+            if lang == "English":
+                continue
+            for handle in sorted(en_tree.keys()):
+                e = en_tree.get(handle, "")
+                t = tree[lang].get(handle, "")
+                if not t or not t.strip():
+                    defects.append("%s/%s/%s: empty text" % (tree_name, lang, handle))
+                    continue
+                if Counter(TOKEN.findall(e)) != Counter(TOKEN.findall(t)):
+                    defects.append(
+                        "%s/%s/%s: dialog token drift (%s vs %s)"
+                        % (tree_name, lang, handle, TOKEN.findall(e), TOKEN.findall(t))
+                    )
+            # ON/OFF and Current ON/Off pairs must not collapse to the same string
+            for suffix_on, suffix_off in (
+                ("hAutoLootOn", "hAutoLootOff"),
+                ("_CurrentOn", "_CurrentOff"),
+                ("_On_Set", "_Off_Set"),
+            ):
+                if suffix_on.startswith("hAutoLoot"):
+                    pairs = [(suffix_on, suffix_off)]
+                else:
+                    pairs = [
+                        (h, h.replace(suffix_on, suffix_off))
+                        for h in tree[lang]
+                        if h.endswith(suffix_on)
+                    ]
+                for on, off in pairs:
+                    if on in tree[lang] and off in tree[lang]:
+                        if tree[lang][on].strip() == tree[lang][off].strip():
+                            defects.append(
+                                "%s/%s: %s and %s are identical (%r)"
+                                % (tree_name, lang, on, off, tree[lang][on])
+                            )
 
     # --- encoding / hygiene ----------------------------------------------
     for lang in languages:
@@ -189,36 +196,44 @@ def main(argv: list[str]) -> int:
     # --- untranslated -----------------------------------------------------
     untranslated: dict[str, list[str]] = {}
     identical: dict[str, list[str]] = {}
+    pub_en = public["English"]
     for lang in languages:
         if lang == "English":
             continue
         untranslated[lang] = []
         identical[lang] = []
-        for handle in all_handles:
-            e = english.get(handle, "")
-            t = mods[lang].get(handle, "")
-            if not t or not e:
-                continue
-            if t.strip() == e.strip():
-                if not TECHNICAL.match(e.strip()):
-                    identical[lang].append(handle)
-            if lang in NON_LATIN:
-                if not re.search(r"[^\x00-\x7f]", t):
-                    if not TECHNICAL.match(t.strip()) and len(t) > 3:
-                        untranslated[lang].append(handle)
-                else:
-                    cleaned = re.sub(r"\[AutoLoot_[^\]]+\]", "", t)
-                    cleaned = re.sub(r"\bv\d+\+?", "", cleaned)
-                    latin_words = [
-                        w
-                        for w in re.findall(r"[A-Za-z]{2,}", cleaned)
-                        if w not in ALLOWED_LATIN
-                    ]
-                    if latin_words:
-                        defects.append(
-                            "%s/%s: embedded Latin word(s) %s in %r"
-                            % (lang, handle, latin_words, t[:60])
-                        )
+        for tree_name, tree, ref in (
+            ("Mods", mods, english),
+            ("Public", public, pub_en),
+        ):
+            for handle in sorted(ref.keys()):
+                if tree_name == "Public" and handle in english:
+                    continue  # shared handles already checked in Mods
+                e = ref.get(handle, "")
+                t = tree[lang].get(handle, "")
+                label = handle if tree_name == "Mods" else f"Public/{handle}"
+                if not t or not t.strip():
+                    continue
+                if t.strip() == e.strip():
+                    if not TECHNICAL.match(e.strip()):
+                        identical[lang].append(label)
+                if lang in NON_LATIN:
+                    if not re.search(r"[^\x00-\x7f]", t):
+                        if not TECHNICAL.match(t.strip()):
+                            untranslated[lang].append(label)
+                    else:
+                        cleaned = re.sub(r"\[AutoLoot_[^\]]+\]", "", t)
+                        cleaned = re.sub(r"\bv\d+\+?", "", cleaned)
+                        latin_words = [
+                            w
+                            for w in re.findall(r"[A-Za-z]{2,}", cleaned)
+                            if w not in ALLOWED_LATIN
+                        ]
+                        if latin_words:
+                            defects.append(
+                                "%s/%s: embedded Latin word(s) %s in %r"
+                                % (lang, label, latin_words, t[:60])
+                            )
 
     # --- length -----------------------------------------------------------
     too_long: dict[str, list[tuple[str, float, str]]] = {}
@@ -310,7 +325,10 @@ def main(argv: list[str]) -> int:
     elif not args.verbose:
         print(report)
 
-    hard = [d for d in defects]
+    hard = list(defects)
+    for lang, items in untranslated.items():
+        for h in items:
+            hard.append("%s/%s: untranslated Latin text in non-Latin locale" % (lang, h))
     return 1 if hard else 0
 
 

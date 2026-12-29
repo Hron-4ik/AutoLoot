@@ -5969,6 +5969,13 @@ local function FindBestPartyMemberForItemEx(itemGuid, pickerGuid, cat, sIdLower,
 		if
 			OverloadGuardEnabledFor(effectivePicker) and not CanCharacterCarryItem(effectivePicker, itemGuid, amount)
 		then
+			local isStory = false
+			pcall(function()
+				isStory = Osi.ItemIsStoryItem(itemGuid) == 1
+			end)
+			if isStory then
+				return effectivePicker, "overload-story-kept"
+			end
 			return nil, "overload"
 		end
 		return effectivePicker
@@ -6630,6 +6637,14 @@ local function IsWaresContainer(guid)
 	pcall(function()
 		container = Osi.ItemIsContainer(guid) == 1
 	end)
+	if not container then
+		local ent = SafeGetItemEntity and SafeGetItemEntity(guid) or nil
+		if ent then
+			pcall(function()
+				container = (ent.IsContainer == true)
+			end)
+		end
+	end
 	return container
 		or (IsContainerLike and IsContainerLike(guid))
 		or (IsValidBagContainer and IsValidBagContainer(guid))
@@ -6888,7 +6903,7 @@ local function ResolveWaresOwner(itemGuid)
 			parent = Osi.GetInventoryOwner(current)
 		end)
 		current = NormalizeGuid(parent) or parent
-		if not IsNullGuid(current) and IsPlayerOrPartyMember and IsPlayerOrPartyMember(current) then
+		if not IsNullGuid(current) and IsPlayerOrPartyMember and IsPlayerOrPartyMember(current, true) then
 			return current
 		end
 	end
@@ -7308,7 +7323,11 @@ MarkItemAsWares = function(itemGuid, charGuid, itemEntity, force, allowManual)
 			Osi.SetTag(norm, "PIP_ITEMTAGGING_WARES")
 		end)
 	end
-	if not tagOk and not nativeCalled then
+	-- Only keep the suppression marker when our own SetTag will emit an
+	-- ObjectWasTagged event (or native refresh succeeded). If the tag was
+	-- already present, clearing it prevents swallowing a genuine manual re-tag
+	-- during the TTL window.
+	if (alreadyTagged or not tagOk) and not nativeCalled then
 		AutoLoot.WaresMarkedByMod[norm] = nil
 	end
 
@@ -7438,7 +7457,7 @@ local function HandleWaresTag(object, tag)
 	if not owner or owner == "" then
 		return
 	end
-	if IsPlayerOrPartyMember and not IsPlayerOrPartyMember(owner) then
+	if IsPlayerOrPartyMember and not IsPlayerOrPartyMember(owner, true) then
 		return
 	end
 	-- A wares tag is a player-facing wares mark. Treat it as the explicit manual
@@ -8106,7 +8125,7 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 	-- Capture the weight before the move. When a stack merges, the item GUID
 	-- disappears and the post-move weight read would otherwise be impossible.
 	local movedWeightHint = nil
-	if OverloadGuardEnabledFor(recipientChar) then
+	if OverloadGuardEnabledFor(recipientChar) or (targetBagOwner and OverloadGuardEnabledFor(targetBagOwner)) then
 		movedWeightHint = ItemInclusiveWeight(itemGuid, (GetItemUnitWeight(itemGuid) or 10000) * amount)
 	end
 
@@ -8235,11 +8254,12 @@ CollectItem = function(itemGuid, charGuid, mode, isFromContainer, containerGuid)
 
 		-- Mark Junk as Wares: if item is junk or tagged as junk by the game, tag it for quick selling
 		local autoWares = (cfg == nil) or (cfg.MARK_JUNK_AS_WARES ~= false)
-		local isJunkForWares = (isFlowerPotItem or not isPortableContainerItem)
+		local isJunkForWares = autoWares
+			and (isFlowerPotItem or not isPortableContainerItem)
 			and (
 				(cat == "junk")
-				or (autoWares and IsGameJunkItem and IsGameJunkItem(itemGuid, sId, tmpl))
-				or (autoWares and IsJunkItem and IsJunkItem(itemGuid, sId, tmpl))
+				or (IsGameJunkItem and IsGameJunkItem(itemGuid, sId, tmpl))
+				or (IsJunkItem and IsJunkItem(itemGuid, sId, tmpl))
 			)
 		if isJunkForWares and not destroyed then
 			local marked = MarkItemAsWares(itemGuid, charGuid)
@@ -8392,9 +8412,13 @@ GetContainerContents = function(entityGuid, isCharacter, exhaustive)
 				local okSlots, slots = pcall(function()
 					return inv.ItemsBySlot
 				end)
-				return okSlots and type(slots) == "table" and addItems(slots)
+				if okSlots and type(slots) == "table" then
+					return addItems(slots)
+				end
 			end
-			return false
+			-- If ItemsBySlot is unavailable on this SE build, preserve
+			-- confirmation when both independent inventory bindings succeeded.
+			return readGuids and readItems
 		end
 		-- If no inventory handle is exposed, require both independent bindings.
 		return readGuids and readItems
@@ -8437,8 +8461,8 @@ local STUCK_NPC_LOOT_STATS = {
 	undead_skeleton_ = true,
 	animals_ = true,
 	summon_ = true,
-	_ftj_animals_ = true,
-	_ftj_brutes_ = true,
+	ftj_animals_ = true,
+	ftj_brutes_ = true,
 	summon_cat_ = true,
 }
 
@@ -8796,11 +8820,7 @@ AutoLoot.GetHiddenNpcReason = GetHiddenNpcReason
 -- toward carry weight. Delete them on load and on demand. Story items, keys and
 -- containers are always kept; two bag levels are scanned.
 local function RemoveHiddenNpcTemplateItemsFromParty(pickerGuid, dryRun)
-	local cfg = AutoLoot.GetPlayerSettings(pickerGuid)
-	local enabled = cfg and cfg.REMOVE_ANIMAL_TEMPLATE_ITEMS
-	if enabled == nil then
-		enabled = not (CONFIG and CONFIG.REMOVE_ANIMAL_TEMPLATE_ITEMS == false)
-	end
+	local enabled = not (CONFIG and CONFIG.REMOVE_ANIMAL_TEMPLATE_ITEMS == false)
 	if enabled == false and not dryRun then
 		Log("[AutoLoot][HIDDEN] cleanup disabled by REMOVE_ANIMAL_TEMPLATE_ITEMS")
 		return 0
@@ -9532,7 +9552,17 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 	local key = NormalizeGuid(guid) or guid
 	local leftover = rollbacks[key]
 	if leftover then
-		if not RemoveConvertedPot(leftover) then
+		local leftoverGuid = type(leftover) == "table" and leftover.guid or leftover
+		local expectedOwner = type(leftover) == "table" and leftover.recipient or nil
+		local curOwner = ResolveWaresOwner(leftoverGuid)
+		if expectedOwner and curOwner and curOwner ~= expectedOwner then
+			-- The player moved or traded the spawned copy; never delete it.
+			Log(
+				"[AutoLoot][FLOWER] keeping rollback pot moved by player: " .. Short(leftoverGuid),
+				true
+			)
+			rollbacks[key] = nil
+		elseif not RemoveConvertedPot(leftoverGuid) then
 			-- If the original pot is gone, the rollback can never be used
 			-- again. Drop the stale entry so it does not persist in the save
 			-- forever; keep it while the original still exists to avoid
@@ -9542,8 +9572,9 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 				rollbacks[key] = nil
 			end
 			return false
+		else
+			rollbacks[key] = nil
 		end
-		rollbacks[key] = nil
 	end
 	if not IsValidPickupItem(guid, picker, mode, false, cfg) then
 		return false
@@ -9594,15 +9625,24 @@ local function PickupPortableContainer(guid, picker, mode, cfg)
 	if not ok or IsNullGuid(spawned) then
 		return false
 	end
-	rollbacks[key] = spawned
+	local normRecipient = NormalizeGuid(recipient) or recipient
+	rollbacks[key] = { guid = spawned, recipient = normRecipient }
 	SafeTransferItem(spawned, recipient, 1)
 	local sourceInventoryStateAfterSpawn = AutoLoot.SafeItemIsInInventory(guid)
-	if ResolveWaresOwner(spawned) == NormalizeGuid(recipient) and sourceInventoryStateAfterSpawn == 0 then
+	if ResolveWaresOwner(spawned) == normRecipient and sourceInventoryStateAfterSpawn == 0 then
 		local removed, uncertain = RemoveConvertedPot(guid)
 		if removed then
 			rollbacks[key] = nil
-			NoteMovedWeight(recipient, spawned, 1)
-			pcall(MarkItemAsWares, spawned, recipient)
+			local autoWares = (cfg == nil) or (cfg.MARK_JUNK_AS_WARES ~= false)
+			local transferred = false
+			if autoWares then
+				local _, tx = pcall(MarkItemAsWares, spawned, recipient)
+				local newOwner = ResolveWaresOwner(spawned)
+				transferred = (tx == true) and newOwner ~= nil and newOwner ~= normRecipient
+			end
+			if not transferred then
+				NoteMovedWeight(recipient, spawned, 1)
+			end
 			return true
 		end
 		if uncertain then
@@ -9968,6 +10008,9 @@ local function OnContainerOpenedDelayed(cg, opener)
 end
 
 local function IsMultiplayerSession()
+	if AutoLoot.IsSinglePlayerSession then
+		return not AutoLoot.IsSinglePlayerSession()
+	end
 	local mp = false
 	pcall(function()
 		if type(Ext.IsMultiplayer) == "function" then
@@ -10358,9 +10401,8 @@ local function TryHarvestGardenCrop(guid, charGuid)
 				return
 			end
 			local after = GetGardenCropInfo(guid)
-			if not after or not after.isCrop then
-				-- The crop item is gone: the item script destroyed it and put
-				-- the empty bucket into the inventory.
+			if not after or not after.isCrop or not after.ripe then
+				-- The crop item is gone or transformed back into an empty pot.
 				Log(
 					string.format(
 						"[AutoLoot][GARDEN] instant harvest done %s (%s)",
@@ -11067,9 +11109,29 @@ local function SortPartyInventories(triggerCharGuid, force)
 									or sIdLower:find("loot_leadergold", 1, true)
 								then
 									if ownerSharesParty then
-										local treasurer = GetBestTreasurer(normPg)
-										if treasurer and treasurer ~= normPg and NormalizeGuid(treasurer) ~= normPg then
-											if SafeTransferItem(normIg, treasurer, amount) then
+										local treasurer = GetBestTreasurer(normPg, normIg, amount)
+										if
+											treasurer
+											and treasurer ~= normPg
+											and NormalizeGuid(treasurer) ~= normPg
+											and (
+												not OverloadGuardEnabledFor(treasurer)
+												or CanCharacterCarryItem(treasurer, normIg, amount)
+											)
+										then
+											local hint = nil
+											if OverloadGuardEnabledFor(treasurer) then
+												hint = ItemInclusiveWeight(
+													normIg,
+													(GetItemUnitWeight(normIg) or 0) * amount
+												)
+											end
+											local moved, merged, _, alreadyThere =
+												SafeTransferItem(normIg, treasurer, amount)
+											if moved then
+												if not merged and not alreadyThere then
+													NoteMovedWeight(treasurer, normIg, amount, hint)
+												end
 												totalSorted = totalSorted + 1
 												Log(
 													string.format(

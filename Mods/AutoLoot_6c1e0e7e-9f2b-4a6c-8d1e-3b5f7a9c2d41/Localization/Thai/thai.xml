@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">เก็บของอัตโนมัติ</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">หยิบสิ่งของที่ไม่มีเจ้าของในรัศมี 15 ม. โดยอัตโนมัติ</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">หยิบสิ่งของที่ไม่มีเจ้าของในรัศมี 10 ม. โดยอัตโนมัติ</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">ขโมยอัตโนมัติ</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">หยิบสิ่งของทั้งหมดในรัศมี 15 ม. โดยอัตโนมัติ รวมถึงสิ่งของที่มีเจ้าของ</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">หยิบสิ่งของทั้งหมดในรัศมี 10 ม. โดยอัตโนมัติ รวมถึงสิ่งของที่มีเจ้าของ</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">เก็บของอัตโนมัติ</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">เปิด/ปิดการเก็บของอัตโนมัติ หยิบสิ่งของที่ไม่มีเจ้าของในรัศมี 15 ม. โดยอัตโนมัติ</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">เปิด/ปิดการเก็บของอัตโนมัติ หยิบสิ่งของที่ไม่มีเจ้าของในรัศมี 10 ม. โดยอัตโนมัติ</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">ขโมยอัตโนมัติ</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">เปิด/ปิดการขโมยอัตโนมัติ หยิบสิ่งของทั้งหมดในรัศมี 15 ม. รวมถึงสิ่งของที่มีเจ้าของ</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">เปิด/ปิดการขโมยอัตโนมัติ หยิบสิ่งของทั้งหมดในรัศมี 10 ม. รวมถึงสิ่งของที่มีเจ้าของ</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] การตั้งค่า</content>
 	<content contentuid="hAutoLootRadius">รัศมีการเก็บ</content>
 	<content contentuid="hAutoLootBarrels">ถังที่มีประโยชน์ — ปัจจุบัน: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">ตำนาน</content>
 	<content contentuid="hAutoLootRarityDivine">ศักดิ์สิทธิ์</content>
 	<content contentuid="hAutoLootRarityUnique">ไม่ซ้ำใคร</content>
-	<content contentuid="hAutoLootWeightStandard">มาตรฐาน (เกมหลัก / 100 กก.)</content>
+	<content contentuid="hAutoLootWeightStandard">มาตรฐาน (เกมหลัก)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 กก.</content>
 	<content contentuid="hAutoLootWeightMinus">-100 กก.</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">เก็บของอัตโนมัติ</content>

@@ -101,7 +101,7 @@ Adding a setting requires keeping these in sync:
 - For a dedicated translation audit or native-review task, see
   `TRANSLATION_HANDOFF.md`; do not mix it with release smoke testing.
 - New handles use `hAutoLoot*`.
-- The 9.81 translations outside English/Russian were machine-produced; native review is
+- The 9.80 translations outside English/Russian were machine-produced; native review is
   desirable.
 - `SearchContainers` and `PortableContainers` are separate settings and must keep
   separate dialog rows and flags.

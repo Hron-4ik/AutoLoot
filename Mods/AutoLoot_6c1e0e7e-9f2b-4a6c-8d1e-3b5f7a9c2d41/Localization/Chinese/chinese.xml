@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">自动拾取</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">自动拾取15米内无主物品。</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">自动拾取10米内无主物品。</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">自动偷窃</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">自动拾取15米内所有物品，包括他人财物。</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">自动拾取10米内所有物品，包括他人财物。</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">自动拾取</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">开关自动拾取。自动拾取15米内无主物品。</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">开关自动拾取。自动拾取10米内无主物品。</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">自动偷窃</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">开关自动偷窃。拾取15米内所有物品，包括他人财物。</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">开关自动偷窃。拾取10米内所有物品，包括他人财物。</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] 设置</content>
 	<content contentuid="hAutoLootRadius">拾取半径</content>
 	<content contentuid="hAutoLootBarrels">有用桶类 — 当前：[AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">传说</content>
 	<content contentuid="hAutoLootRarityDivine">神圣</content>
 	<content contentuid="hAutoLootRarityUnique">独特</content>
-	<content contentuid="hAutoLootWeightStandard">原版标准 (100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">原版标准</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">−100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">自动拾取</content>

@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">Otomatik Yağma</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">15 m içindeki sahipsiz eşyaları otomatik olarak toplar.</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">10 m içindeki sahipsiz eşyaları otomatik olarak toplar.</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">Otomatik Çalma</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">15 m içindeki TÜM eşyaları, başkalarına ait olanlar dahil, otomatik olarak toplar.</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">10 m içindeki TÜM eşyaları, başkalarına ait olanlar dahil, otomatik olarak toplar.</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">Otomatik Yağma</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Otomatik yağmayı açar/kapatır. 15 m içindeki sahipsiz eşyaları otomatik olarak toplar.</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Otomatik yağmayı açar/kapatır. 10 m içindeki sahipsiz eşyaları otomatik olarak toplar.</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">Otomatik Çalma</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Otomatik çalmayı açar/kapatır. 15 m içindeki TÜM eşyaları, başkalarına ait olanlar dahil, toplar.</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Otomatik çalmayı açar/kapatır. 10 m içindeki TÜM eşyaları, başkalarına ait olanlar dahil, toplar.</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] Ayarlar</content>
 	<content contentuid="hAutoLootRadius">Toplama Yarıçapı</content>
 	<content contentuid="hAutoLootBarrels">İşe Yarar Fıçılar — şu an: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">Efsanevi</content>
 	<content contentuid="hAutoLootRarityDivine">İlahi</content>
 	<content contentuid="hAutoLootRarityUnique">Eşsiz</content>
-	<content contentuid="hAutoLootWeightStandard">Standart (temel oyun / 100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">Standart (temel oyun)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">-100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">Otomatik Yağma</content>

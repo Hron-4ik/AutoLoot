@@ -26,3 +26,6 @@ jobs:
 
       - name: Validate Lua, dialogs, and localization
         run: python tools/validate.py --skip-binaries
+
+      - name: Audit localization quality
+        run: python tools/audit_localization.py

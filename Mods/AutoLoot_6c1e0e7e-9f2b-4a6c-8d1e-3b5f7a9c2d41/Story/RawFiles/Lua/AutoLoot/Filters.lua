@@ -3115,10 +3115,8 @@ function IsFoodOrDrink(guidOrS, sIdOrTmpl, tmplMaybe)
 	end
 
 	if
-		HasWord(combined, "con")
-		or HasWord(combined, "food")
+		HasWord(combined, "food")
 		or HasWord(combined, "drink")
-		or HasWord(combined, "potion")
 		or HasWord(combined, "egg")
 		or HasWord(combined, "flask")
 		or HasWord(combined, "bottle")

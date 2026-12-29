@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">Automatické sbírání</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Automaticky sbírá předměty bez vlastníka v okruhu 15 m.</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Automaticky sbírá předměty bez vlastníka v okruhu 10 m.</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">Automatická krádež</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Sbírá VŠECHNY předměty v okruhu 15 m, včetně cizího majetku.</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Sbírá VŠECHNY předměty v okruhu 10 m, včetně cizího majetku.</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">Automatické sbírání</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Zapne nebo vypne automatické sbírání. Sbírá předměty bez vlastníka v okruhu 15 m.</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Zapne nebo vypne automatické sbírání. Sbírá předměty bez vlastníka v okruhu 10 m.</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">Automatická krádež</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Zapne nebo vypne automatickou krádež. Sbírá VŠECHNY předměty v okruhu 15 m, včetně cizího majetku.</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Zapne nebo vypne automatickou krádež. Sbírá VŠECHNY předměty v okruhu 10 m, včetně cizího majetku.</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] Nastavení</content>
 	<content contentuid="hAutoLootRadius">Poloměr sbírání</content>
 	<content contentuid="hAutoLootBarrels">Užitečné sudy — aktuálně: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">Legendární</content>
 	<content contentuid="hAutoLootRarityDivine">Božská</content>
 	<content contentuid="hAutoLootRarityUnique">Jedinečná</content>
-	<content contentuid="hAutoLootWeightStandard">Standardní (základní hra / 100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">Standardní (základní hra)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">−100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">Automatické sbírání</content>

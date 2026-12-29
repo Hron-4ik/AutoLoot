@@ -586,8 +586,6 @@ local DEFAULT_PLAYER_CONFIG = {
 	SMART_BAG_SORTING = false,
 	SMART_PARTY_DISTRIBUTION = true,
 	OVERLOAD_GUARD = true,
-	-- Destructive hidden-NPC cleanup is opt-in; the dry-run command still works.
-	REMOVE_ANIMAL_TEMPLATE_ITEMS = false,
 	SMART_ACCESSORY_ROUTING = true,
 	SMART_ATTRIBUTE_ROUTING = true,
 	-- Shields go to the best shield user: Constitution and an already equipped

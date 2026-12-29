@@ -52,7 +52,7 @@ local function HandleSkillToggle(g, sid)
 		return
 	end
 	local realGuid = NormalizeGuid(g)
-	if not realGuid or tostring(g):lower() == "s_player" or tostring(realGuid):lower() == "s_player" then
+	if not realGuid or tostring(g):lower() == "s_player" then
 		realGuid = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
 			or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
 			or (GetCachedPlayers and GetCachedPlayers()[1])
@@ -204,20 +204,9 @@ Ext.Osiris.RegisterListener("ItemDropped", 1, "after", function(item)
 		fromPlayer = true
 	end
 
-	if not fromPlayer then
-		for _, p in ipairs(GetCachedPlayers()) do
-			local px, py, pz = SafeGetPosition(p)
-			local ix, iy, iz = SafeGetPosition(item)
-			if px and ix then
-				local dist = math.sqrt((px - ix) ^ 2 + (py - iy) ^ 2 + (pz - iz) ^ 2)
-				if dist <= 5.0 then
-					fromPlayer = true
-					break
-				end
-			end
-		end
-	end
-
+	-- Distance alone cannot distinguish a player drop from combat/script/NPC
+	-- drops near the party. Rely on RecentlyRemovedFromPlayer so world drops
+	-- remain collectable.
 	if fromPlayer then
 		local tDropped = Ext.Utils.MonotonicTime()
 		-- A transfer to another inventory briefly fires ItemDropped. Settle for
@@ -368,10 +357,12 @@ local function ResetCollectionArm()
 	AutoLoot.ScanPauseLogged = false
 	-- A flag sync interrupted by an error must not survive a save load.
 	AutoLoot.InFlagSync = false
-	-- A dialog instance/speaker from before a save/load is stale. Leaving the
-	-- instance set made OnBookUsed think the book menu was already open.
+	-- Dialog instances/speakers from before a save/load are stale. Leaving
+	-- them set made OnBookUsed think the book menu was already open.
 	AutoLoot.CurrentSettingsDialogInstance = nil
 	AutoLoot.CurrentSettingsSpeaker = nil
+	AutoLoot.SettingsDialogInstances = {}
+	AutoLoot.SettingsDialogSpeakers = {}
 	AutoLoot.SettingsDialogOpenedAt = nil
 	AutoLoot.BookEntityAttempts = 0
 	AutoLoot.GiveAttempts = 0
@@ -1139,7 +1130,7 @@ local function RunWaresAudit(fix)
 							tostring(reason)
 						)
 					)
-					if fix and reason ~= "container" and AutoLoot.ClearItemWaresState then
+					if fix and reason ~= "container" and reason ~= "container_contents" and AutoLoot.ClearItemWaresState then
 						pcall(AutoLoot.ClearItemWaresState, itemGuid, reason)
 						cleared = cleared + 1
 					end
@@ -1441,7 +1432,7 @@ local LOC = {
 		METER = "米",
 		KG = "kg",
 		Common = "普通",
-		Uncommon = "罕见",
+		Uncommon = "精良",
 		Rare = "稀有",
 		Epic = "史诗",
 		Legendary = "传说",
@@ -1455,7 +1446,7 @@ local LOC = {
 		METER = "米",
 		KG = "kg",
 		Common = "普通",
-		Uncommon = "罕見",
+		Uncommon = "精良",
 		Rare = "稀有",
 		Epic = "史詩",
 		Legendary = "傳說",
@@ -1475,7 +1466,7 @@ local LOC = {
 		Legendary = "전설",
 		Divine = "신성",
 		Unique = "고유",
-		GroundOnly = "지면에만",
+		GroundOnly = "바닥 아이템만",
 	},
 	Japanese = {
 		ON = "オン",
@@ -1553,7 +1544,7 @@ local LOC = {
 		METER = "m",
 		KG = "kg",
 		Common = "Thường",
-		Uncommon = "Khá",
+		Uncommon = "Không phổ biến",
 		Rare = "Hiếm",
 		Epic = "Sử thi",
 		Legendary = "Huyền thoại",
@@ -1680,13 +1671,18 @@ local function IsSinglePlayerSession(playerList)
 		end
 	end)
 	-- DOS2 DE Script Extender exposes neither API. Infer single-player from
-	-- the distinct valid user IDs across cached party members: 0 or 1 distinct
-	-- user covers 1-4 member solo parties, while an empty cache fails closed.
+	-- the distinct valid user IDs across cached party members: 0 distinct
+	-- users covers solo quirks where user IDs are 0/-65536, and 1 distinct user
+	-- with a matching valid host user ID covers a normal 1-4 member solo party.
+	-- If the host reports no valid user ID while another character does, fail
+	-- closed so a co-op client is never mistaken for single-player/host.
 	if not detected then
 		local players = playerList or AutoLoot.CachedPlayers or (GetCachedPlayers and GetCachedPlayers()) or {}
 		if #players == 0 then
 			return false
 		end
+		local host = NormalizeCharGuid(GetHostCharacterGuid())
+		local hostKey = host and UserKey(ReadCharacterUserId(host)) or nil
 		local distinctUsers = {}
 		local userCount = 0
 		for _, g in ipairs(players) do
@@ -1699,10 +1695,17 @@ local function IsSinglePlayerSession(playerList)
 				end
 			end
 		end
-		single = (userCount <= 1)
+		if userCount >= 2 then
+			single = false
+		elseif hostKey == nil and userCount >= 1 then
+			single = false
+		else
+			single = (userCount <= 1)
+		end
 	end
 	return single
 end
+AutoLoot.IsSinglePlayerSession = IsSinglePlayerSession
 
 local function ResolveSenderContext(userId)
 	local uidKey = UserKey(userId)
@@ -1730,13 +1733,15 @@ local function ResolveSenderContext(userId)
 
 	local seen = {}
 	local userIds = {}
+	local userCount = 0
 	for _, g in ipairs(list) do
 		local norm = NormalizeCharGuid(g)
 		if norm and not seen[norm] then
 			seen[norm] = true
 			local charUid = UserKey(ReadCharacterUserId(norm))
-			if charUid then
+			if charUid and not userIds[charUid] then
 				userIds[charUid] = true
+				userCount = userCount + 1
 			end
 			if uidKey and charUid and charUid == uidKey then
 				ctx.chars[norm] = true
@@ -1750,17 +1755,23 @@ local function ResolveSenderContext(userId)
 	-- Two distinct valid user IDs prove a multiplayer session where the sender
 	-- is not the host; never promote that sender to host.
 	if uidKey and hostKey and uidKey ~= hostKey then
-		if ctx.isHost and not ctx.primary then
-			ctx.primary = host
-		end
 		return ctx
 	end
 
-	-- Single-player has no reliable sender->character mapping: the host user id
-	-- is often 65536 while the host character reports 0/-65536. Treat every
-	-- request as host-authorized in single-player so wares and language
-	-- messages are not rejected as "unknown user".
-	if IsSinglePlayerSession(list) then
+	if uidKey and hostKey and uidKey == hostKey then
+		ctx.isHost = true
+		ctx.primary = ctx.primary or host
+	elseif hostKey == nil and userCount >= 1 then
+		-- At least one character has a valid user ID while the host does not.
+		-- Refuse to promote the sender to host so a co-op client cannot gain
+		-- host authority during a host user-ID lookup failure.
+		if not ctx.primary then
+			return nil
+		end
+		return ctx
+	elseif IsSinglePlayerSession(list) then
+		-- Single-player has no reliable sender->character mapping: the host
+		-- user id is often 65536 while characters report 0/-65536.
 		ctx.isHost = true
 		for _, g in ipairs(list) do
 			local norm = NormalizeCharGuid(g)
@@ -1770,16 +1781,6 @@ local function ResolveSenderContext(userId)
 		end
 		ctx.primary = host or ctx.primary or list[1]
 		return ctx
-	end
-
-	if uidKey and hostKey and uidKey == hostKey then
-		ctx.isHost = true
-		ctx.primary = ctx.primary or host
-	elseif (not uidKey) and IsSinglePlayerSession(list) then
-		-- Single-player/local client only. Never infer host merely because a
-		-- sender id is missing in a multiplayer session.
-		ctx.isHost = true
-		ctx.primary = host
 	end
 
 	if ctx.isHost and not ctx.primary then
@@ -1879,8 +1880,21 @@ local function RegisterAuthNetListener(channel, handler)
 	end
 end
 
+local function NormalizeLanguageKey(language)
+	if type(language) ~= "string" then
+		return nil
+	end
+	if language == "Indonesia" then
+		return "Indonesian"
+	elseif language == "PortugueseBrazil" then
+		return "Portuguesebrazil"
+	end
+	return language
+end
+
 local function SetClientLanguage(charGuid, language)
-	if type(language) ~= "string" or not LOC[language] then
+	language = NormalizeLanguageKey(language)
+	if not language or not LOC[language] then
 		return false
 	end
 	local norm = NormalizeCharGuid(charGuid)
@@ -1924,7 +1938,8 @@ local function OnClientLanguageReceived(payload, userId)
 	end
 
 	local token, lang = payload:match("^(.-)|(.+)$")
-	if token and token ~= "" and LOC[lang] and #token == 36 then
+	lang = NormalizeLanguageKey(lang)
+	if token and token ~= "" and lang and LOC[lang] and #token == 36 then
 		local norm = NormalizeCharGuid(token)
 		if norm and (ctx.isHost or ctx.chars[norm]) then
 			if SetClientLanguage(norm, lang) then
@@ -1935,10 +1950,11 @@ local function OnClientLanguageReceived(payload, userId)
 		return
 	end
 
-	if LOC[payload] then
+	local legacyLang = NormalizeLanguageKey(payload)
+	if legacyLang and LOC[legacyLang] then
 		if ctx.isHost then
-			AutoLoot.PendingLegacyLanguage = payload
-			Log("Active language received from client (legacy): " .. payload)
+			AutoLoot.PendingLegacyLanguage = legacyLang
+			Log("Active language received from client (legacy): " .. legacyLang)
 		else
 			Log("[AutoLoot][NET] rejected legacy language from non-host client")
 		end
@@ -1996,10 +2012,11 @@ local function RequestClientLanguages()
 			pcall(function()
 				uid = Osi.CharacterGetReservedUserID(norm)
 			end)
-			-- 0 means no client controls this character (e.g. an unassigned
-			-- companion); nil means the binding is unavailable, so try anyway.
-			if uid == nil or tonumber(uid) ~= 0 then
-				local uidNum = tonumber(uid)
+			-- 0 or -65536 means no client controls this character (e.g. an
+			-- unassigned companion); nil means the binding is unavailable, so
+			-- try anyway.
+			local uidNum = tonumber(uid)
+			if uid == nil or (uidNum ~= nil and uidNum > 0) then
 				local delivered = false
 				if uidNum and uidNum > 0 and Ext.Net and Ext.Net.PostMessageToUser then
 					delivered = pcall(function()
@@ -2151,24 +2168,39 @@ local function AdoptPendingLegacyLanguage()
 end
 AutoLoot.AdoptPendingLegacyLanguage = AdoptPendingLegacyLanguage
 
+AutoLoot.SettingsDialogInstances = AutoLoot.SettingsDialogInstances or {}
+AutoLoot.SettingsDialogSpeakers = AutoLoot.SettingsDialogSpeakers or {}
+
+local function RecordSettingsDialogStarted(instance)
+	local speaker = AutoLoot.CurrentSettingsSpeaker
+	if instance ~= nil then
+		AutoLoot.SettingsDialogInstances[instance] = speaker
+		if speaker then
+			AutoLoot.SettingsDialogSpeakers[speaker] = instance
+		end
+	end
+	AutoLoot.CurrentSettingsDialogInstance = instance
+	AutoLoot.SettingsDialogOpenedAt = Ext.Utils.MonotonicTime()
+	if speaker and SyncOsirisFlagsForPlayer then
+		pcall(function()
+			SyncOsirisFlagsForPlayer(speaker)
+		end)
+	end
+	return speaker
+end
+
 Ext.Osiris.RegisterListener("DialogStarted", 2, "after", function(dlg, instance)
 	if dlg == "AutoLoot_MerchantDialog" then
 		AutoLoot.MerchantDialogActive = true
 		AutoLoot.MerchantDialogInstance = instance
 	elseif dlg == SETTINGS_DIALOG then
-		AutoLoot.CurrentSettingsDialogInstance = instance
-		AutoLoot.SettingsDialogOpenedAt = Ext.Utils.MonotonicTime()
-		if AutoLoot.CurrentSettingsSpeaker and SyncOsirisFlagsForPlayer then
-			pcall(function()
-				SyncOsirisFlagsForPlayer(AutoLoot.CurrentSettingsSpeaker)
-			end)
-		end
+		local speaker = RecordSettingsDialogStarted(instance)
 		if CONFIG and CONFIG.DEBUG then
 			Log(
 				"Settings dialog started, instance="
 					.. tostring(instance)
 					.. " for "
-					.. Short(AutoLoot.CurrentSettingsSpeaker)
+					.. Short(speaker)
 			)
 		end
 	end
@@ -2179,13 +2211,7 @@ Ext.Osiris.RegisterListener("AutomatedDialogStarted", 2, "after", function(dlg, 
 		AutoLoot.MerchantDialogActive = true
 		AutoLoot.MerchantDialogInstance = instance
 	elseif dlg == SETTINGS_DIALOG then
-		AutoLoot.CurrentSettingsDialogInstance = instance
-		AutoLoot.SettingsDialogOpenedAt = Ext.Utils.MonotonicTime()
-		if AutoLoot.CurrentSettingsSpeaker and SyncOsirisFlagsForPlayer then
-			pcall(function()
-				SyncOsirisFlagsForPlayer(AutoLoot.CurrentSettingsSpeaker)
-			end)
-		end
+		RecordSettingsDialogStarted(instance)
 	end
 end)
 
@@ -2329,6 +2355,10 @@ local function HandleObjectFlagSet(flag, char, instance)
 		return
 	end
 	AutoLoot.CurrentSettingsSpeaker = char
+	if instance ~= nil and AutoLoot.SettingsDialogInstances then
+		AutoLoot.SettingsDialogInstances[instance] = char
+		AutoLoot.SettingsDialogSpeakers[char] = instance
+	end
 	local cfg = GetPlayerConfig(char)
 
 	AutoLoot.InFlagSync = true
@@ -2450,9 +2480,6 @@ local function HandleObjectFlagSet(flag, char, instance)
 		cfgWeight.CARRY_WEIGHT_BOOST = newBoost
 		AutoLoot.UpdatePartyCarryWeight()
 		AutoLoot.ClearObsoleteEncumbrance(target)
-		if AutoLoot.SaveSettingsToFile then
-			AutoLoot.SaveSettingsToFile()
-		end
 		Log(string.format("Settings for %s: Weight = %s (%d g)", Short(target), logDesc, newBoost))
 	end
 
@@ -2573,10 +2600,20 @@ Ext.Osiris.RegisterListener("DialogEnded", 2, "after", function(dlg, instance)
 			end
 		end)
 	elseif dlg == SETTINGS_DIALOG then
-		Log("Settings dialog ended for " .. Short(AutoLoot.CurrentSettingsSpeaker))
+		local closedSpeaker = (instance ~= nil and AutoLoot.SettingsDialogInstances and AutoLoot.SettingsDialogInstances[instance])
+			or AutoLoot.CurrentSettingsSpeaker
+		Log("Settings dialog ended for " .. Short(closedSpeaker))
 		AutoLoot.SaveSettingsToFile()
-		AutoLoot.CurrentSettingsDialogInstance = nil
-		AutoLoot.CurrentSettingsSpeaker = nil
+		if instance ~= nil and AutoLoot.SettingsDialogInstances then
+			AutoLoot.SettingsDialogInstances[instance] = nil
+		end
+		if closedSpeaker and AutoLoot.SettingsDialogSpeakers then
+			AutoLoot.SettingsDialogSpeakers[closedSpeaker] = nil
+		end
+		if AutoLoot.CurrentSettingsDialogInstance == instance then
+			AutoLoot.CurrentSettingsDialogInstance = nil
+			AutoLoot.CurrentSettingsSpeaker = nil
+		end
 	end
 end)
 
@@ -3817,6 +3854,16 @@ local function HandleBookRead(char, itemGuid)
 	local markWares = (cfg == nil) or (cfg.MARK_JUNK_AS_WARES ~= false)
 	local shareParty = (cfg == nil) or (cfg.SMART_PARTY_DISTRIBUTION ~= false)
 
+	-- Only mark books that are actually inside a party inventory; reading a
+	-- world book on a table must never tag a world/owned object as wares.
+	if markWares then
+		local waresOwner = AutoLoot.ResolveWaresOwner and AutoLoot.ResolveWaresOwner(itemGuid) or nil
+		if not waresOwner or waresOwner == "" then
+			markWares = false
+			Log("[AutoLoot] Book read: world book kept off the wares pipeline: " .. Short(itemGuid))
+		end
+	end
+
 	-- Quest notes, letters, journals and documents are often not flagged as
 	-- story items, so the generic protection above can miss them. They are safe
 	-- to read but unsafe to auto-sell: keep them on the reader and let the
@@ -3913,12 +3960,18 @@ local function OnBookUsed(char, tmpl, itemGuid)
 	-- The story goal AutoLoot_01_Book normally opens the dialog through
 	-- CharacterMoveToAndTalk. Keep a guarded fallback for the case where the
 	-- goal is inactive (GM mode, mod conflict, or a missed story event).
+	if AutoLoot.SettingsDialogSpeakers then
+		AutoLoot.SettingsDialogSpeakers[char] = nil
+	end
 	AutoLoot.SettingsDialogOpenedAt = nil
 	ScheduleCheck(600, function()
-		if AutoLoot.CurrentSettingsDialogInstance then
+		if AutoLoot.SettingsDialogSpeakers and AutoLoot.SettingsDialogSpeakers[char] then
 			return
 		end
-		if AutoLoot.SettingsDialogOpenedAt then
+		if not AutoLoot.SettingsDialogSpeakers and AutoLoot.CurrentSettingsDialogInstance then
+			return
+		end
+		if AutoLoot.SettingsDialogOpenedAt and (not AutoLoot.SettingsDialogSpeakers or next(AutoLoot.SettingsDialogSpeakers) == nil) then
 			return
 		end
 		Log(">>> Settings dialog did not open; using guarded fallback")

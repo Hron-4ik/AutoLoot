@@ -490,7 +490,7 @@ function RunScan(charGuid, parts)
 		return
 	end
 	local realGuid = NormalizeGuid(charGuid)
-	if not realGuid or tostring(charGuid):lower() == "s_player" or tostring(realGuid):lower() == "s_player" then
+	if not realGuid or tostring(charGuid):lower() == "s_player" then
 		realGuid = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
 			or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
 			or (GetCachedPlayers and GetCachedPlayers()[1])
@@ -933,7 +933,7 @@ local function SetAuraMode(charGuid, targetMode)
 	local ok, err = pcall(function()
 		local origGuid = charGuid
 		local normGuid = NormalizeGuid(charGuid)
-		if not normGuid or tostring(charGuid):lower() == "s_player" or tostring(normGuid):lower() == "s_player" then
+		if not normGuid or tostring(charGuid):lower() == "s_player" then
 			local leader = (AutoLoot.GetPartyLeaderGuid and AutoLoot.GetPartyLeaderGuid())
 				or (_G.GetPartyLeaderGuid and _G.GetPartyLeaderGuid())
 				or (GetCachedPlayers and GetCachedPlayers()[1])

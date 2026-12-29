@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">Raccolta automatica</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Raccoglie automaticamente oggetti senza proprietario entro 15 m.</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Raccoglie automaticamente oggetti senza proprietario entro 10 m.</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">Furto automatico</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Raccoglie TUTTI gli oggetti entro 15 m, compresi quelli altrui.</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Raccoglie TUTTI gli oggetti entro 10 m, compresi quelli altrui.</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">Raccolta automatica</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Attiva/disattiva la raccolta automatica. Raccoglie oggetti senza proprietario entro 15 m.</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Attiva/disattiva la raccolta automatica. Raccoglie oggetti senza proprietario entro 10 m.</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">Furto automatico</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Attiva/disattiva il furto automatico. Raccoglie TUTTI gli oggetti entro 15 m, compresi quelli altrui.</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Attiva/disattiva il furto automatico. Raccoglie TUTTI gli oggetti entro 10 m, compresi quelli altrui.</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] Impostazioni</content>
 	<content contentuid="hAutoLootRadius">Raggio di raccolta</content>
 	<content contentuid="hAutoLootBarrels">Barili utili — attuale: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">Leggendario</content>
 	<content contentuid="hAutoLootRarityDivine">Divino</content>
 	<content contentuid="hAutoLootRarityUnique">Unico</content>
-	<content contentuid="hAutoLootWeightStandard">Standard (base / 100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">Standard (base)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">−100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">Raccolta automatica</content>
@@ -194,6 +194,6 @@
 	<content contentuid="hAutoLootGardenInstantHarvest_On_Set">[ ] Sì</content>
 	<content contentuid="hAutoLootGardenInstantHarvest_Off_Current">[X] No (attuale)</content>
 	<content contentuid="hAutoLootGardenInstantHarvest_Off_Set">[ ] No</content>
-	<content contentuid="h4a1b2c3dg00ffg4e5fg8a9bg0000000000ff">Advanced settings</content>
+	<content contentuid="h4a1b2c3dg00ffg4e5fg8a9bg0000000000ff">Impostazioni avanzate</content>
 	<content contentuid="hAutoLootAdvancedMenu">Impostazioni avanzate</content>
 </contentList>

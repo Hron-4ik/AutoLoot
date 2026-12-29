@@ -1,12 +1,12 @@
 <contentList>
 	<content contentuid="h4a1b2c3dg0001g4e5fg8a9bg000000000001">Auto Loot</content>
-	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Automatically picks up unowned items within 15 m.</content>
+	<content contentuid="h4a1b2c3dg0002g4e5fg8a9bg000000000002">Automatically picks up unowned items within 10 m.</content>
 	<content contentuid="h4a1b2c3dg0003g4e5fg8a9bg000000000003">Auto Steal</content>
-	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Automatically picks up ALL items within 15 m, including owned property.</content>
+	<content contentuid="h4a1b2c3dg0004g4e5fg8a9bg000000000004">Automatically picks up ALL items within 10 m, including owned property.</content>
 	<content contentuid="h4a1b2c3dg0005g4e5fg8a9bg000000000005">Auto Loot</content>
-	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Toggle auto-loot on/off. Automatically picks up unowned items within 15 m.</content>
+	<content contentuid="h4a1b2c3dg0006g4e5fg8a9bg000000000006">Toggle auto-loot on/off. Automatically picks up unowned items within 10 m.</content>
 	<content contentuid="h4a1b2c3dg0007g4e5fg8a9bg000000000007">Auto Steal</content>
-	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Toggle auto-steal on/off. Picks up ALL items within 15 m, including owned property.</content>
+	<content contentuid="h4a1b2c3dg0008g4e5fg8a9bg000000000008">Toggle auto-steal on/off. Picks up ALL items within 10 m, including owned property.</content>
 	<content contentuid="hAutoLootTitle">[AutoLoot] Settings</content>
 	<content contentuid="hAutoLootRadius">Collection Radius</content>
 	<content contentuid="hAutoLootBarrels">Useful Barrels — current: [AutoLoot_Barrels_Current_5a100002-4b2c-4d3e-9f01-000000000002]</content>
@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">Legendary</content>
 	<content contentuid="hAutoLootRarityDivine">Divine</content>
 	<content contentuid="hAutoLootRarityUnique">Unique</content>
-	<content contentuid="hAutoLootWeightStandard">Standard (vanilla / 100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">Standard (vanilla)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">-100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">Auto Loot</content>

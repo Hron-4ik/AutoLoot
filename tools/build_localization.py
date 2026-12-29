@@ -275,7 +275,7 @@ HANDLE = re.compile(r"hAutoLoot[A-Za-z0-9_]*")
 def _collect_json_handles(obj: object, out: set[str]) -> None:
     if isinstance(obj, dict):
         value = obj.get("handle")
-        if isinstance(value, str) and HANDLE.fullmatch(value):
+        if isinstance(value, str) and value:
             out.add(value)
         for child in obj.values():
             _collect_json_handles(child, out)
@@ -369,6 +369,40 @@ def validate(
                     "%s/%s: %d handles, expected %d"
                     % (name, language, len(entries), expected[name])
                 )
+            for handle, text in entries.items():
+                if not text or not text.strip():
+                    failures.append(
+                        "%s/%s/%s: empty or whitespace-only text"
+                        % (name, language, handle)
+                    )
+
+    # Shared handles must agree between Mods and Public in every language.
+    for language in LANGUAGES:
+        mods_entries = trees["Mods"].get(language, {})
+        pub_entries = trees["Public"].get(language, {})
+        for handle, m_text in mods_entries.items():
+            if handle in pub_entries and pub_entries[handle] != m_text:
+                failures.append(
+                    "Mods/Public mismatch for %s/%s" % (language, handle)
+                )
+
+    # Detect stray .loca/.lsb files outside the expected generated set.
+    for name, base in (("Mods", MODS), ("Public", PUBLIC)):
+        loc = os.path.join(base, "Localization")
+        expected_files: set[str] = set()
+        for language in LANGUAGES:
+            locale = language.lower()
+            expected_files.add(locale + ".loca")
+            expected_files.add(f"{language}/{locale}.loca")
+            expected_files.add(f"AutoLoot_{locale}.lsb")
+            if language == "English":
+                expected_files.add("AutoLoot.lsb")
+        for dirpath, _, filenames in os.walk(loc):
+            for fname in filenames:
+                if fname.lower().endswith((".loca", ".lsb")):
+                    rel = os.path.relpath(os.path.join(dirpath, fname), loc).replace("\\", "/")
+                    if rel not in expected_files:
+                        failures.append("%s/Localization/%s: unexpected artifact" % (name, rel))
 
     # handle sets must be identical across languages within a tree
     for name, tree in trees.items():

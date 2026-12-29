@@ -6,7 +6,7 @@
         <node id="root">
             <children>
                 <node id="DialogVariable">
-                    <attribute id="DefaultValue" value="15 m" type="23" />
+                    <attribute id="DefaultValue" value="10 m" type="23" />
                     <attribute id="Description" value="Current collection radius" type="23" />
                     <attribute id="UUID" value="5a100001-4b2c-4d3e-9f01-000000000001" type="31" />
                     <attribute id="name" value="AutoLoot_Radius_Current" type="22" />
