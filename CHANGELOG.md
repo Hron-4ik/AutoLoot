@@ -1,5 +1,25 @@
 # Changelog
 
+## 9.90 — audit round-9 fixes (unreleased)
+
+Visible version stays 9.90 (code commits `6deca70`, `23e9a7e`).
+
+- Normalized template names before exact known-root and bag lookups
+  (`Osi.GetTemplate` appends `_<root-guid>`).
+- `SafeTransferItem` distinguishes a self-target, an already-at-destination
+  no-op, and a real transfer failure; `CollectItem` captures stack weight
+  before stack merges.
+- Replaced dead `CharacterHasStatus`/`ItemHasStatus` probes with
+  `Osi.HasActiveStatus`.
+- Guarded unreadable story, ladder, and owner probes;
+  `CharacterDied`/`CharacterResurrected` refresh party carry-weight capacity.
+- Settings-book cleanup prefers a top-level copy and the presence check rejects
+  lookalike names; merchant setup stages are isolated in independent `pcall`
+  blocks.
+- Cleared stale flower-pot rollback entries once the source world pot no longer
+  exists (`23e9a7e`).
+- Static validation only; in-game retest still required.
+
 ## 9.90 — hardening fixes (unreleased)
 
 Visible version stays 9.90; PAK SHA256

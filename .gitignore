@@ -16,6 +16,3 @@ desktop.ini
 .ruff_cache/
 __pycache__/
 *.pyc
-
-# Unrelated reference document (kept in the TalentsReforged repo)
-TalentsReforged_*.md

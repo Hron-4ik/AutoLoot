@@ -5,16 +5,14 @@ Read this first when working on this repository.
 ## Project
 
 - DOS2 DE data-only mod, Lua + Osiris.
-- Root: `D:\Auto Loot`
 - Module UUID: `6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41`
 - Visible version: **9.90**
 - Main docs: `README.md`, `ARCHITECTURE.md`
 
 ## Read order
 
-For a low-context agent, read `OPUS_HANDOFF.md` first; it is the compact snapshot,
-current build state, known blocker, and review findings. For a dedicated
-localization/translation task, read `TRANSLATION_HANDOFF.md` first instead.
+For a dedicated localization/translation task, read `TRANSLATION_HANDOFF.md`
+first.
 
 1. `README.md` — features and user-facing behavior.
 2. `ARCHITECTURE.md` — modules, flags, dialog format, invariants.
@@ -118,14 +116,11 @@ After changing code or shipped assets, validate the changes, create a local
 Git commit, and build the `.pak` from that commit. Stage only the commit's
 `Mods/` and `Public/`, extract the result, and compare it with the staging
 tree. Report the commit, package path, and SHA256. Keep `build/` outside Git.
-The local Codex skill for this workflow is `autoloot-build-and-commit`.
 
 ```powershell
-$stage = 'D:\Auto Loot\build\stage'
-# copy only Mods/ and Public/ into $stage
-Divine.exe -g dos2de -a create-package `
-  -s $stage `
-  -d D:\Auto Loot\build\AutoLoot_6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41.pak
+python tools/build_pak.py
+# Or explicitly specify Divine.exe (or set DIVINE_EXE):
+python tools/build_pak.py --divine <path-to-Divine.exe>
 ```
 
 Install to:
@@ -137,11 +132,15 @@ then copy and verify SHA256.
 
 ## Validation
 
-- Parse every Lua file with `luaparser` (0 errors).
-- Parse `AutoLoot_SettingsMenu.lsj` with `json.load`.
-- Check every dialog handle exists in English XML.
-- Check all language XMLs have the expected handle count.
-- Extract the built `.pak` and verify the changed files if packaging is suspect.
+- Run `python tools/validate.py` (or `--skip-binaries` when `Divine.exe` is not
+  installed) to check:
+  - every Lua file parses with `luaparser` (and `luac5.3`/`luac` if available);
+  - both `.lsj` dialogs parse cleanly, have unique node UUIDs, resolving child
+    refs, and no empty `checkflags`/`setflags`;
+  - all 19 language XMLs have the expected handle count, every dialog handle
+    exists in English XML, and generated artifacts match.
+- `python tools/build_pak.py` extracts the built `.pak` and verifies every file
+  against the staging tree.
 
 ## Runtime checks
 
@@ -168,5 +167,4 @@ Manual checks:
 
 - Settings book labels for non-English/Russian languages need native review.
 - Co-op authentication/container-opener behavior is not runtime-tested.
-- Container/corpse contents are not yet batched; large containers may hitch.
 - `meta.lsx` uses numeric Larian build versions, separate from the visible 9.90 version.

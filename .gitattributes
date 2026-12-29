@@ -1,0 +1,11 @@
+* text=auto
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.loca binary
+*.lsb binary
+*.lsf binary
+*.dds binary
+*.png binary
+*.pak binary

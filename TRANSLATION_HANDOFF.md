@@ -1,7 +1,6 @@
 # AutoLoot — translation and localization handoff (9.90)
 
-Read this file before touching localization. For normal gameplay work, return to
-`OPUS_HANDOFF.md`; this is a separate, larger task.
+Read this file before touching localization.
 
 ## Goal
 
@@ -109,13 +108,8 @@ Not part of the mod, but they cost an hour to find, so they are recorded here:
 
 ## Snapshot
 
-- Project: `D:\Auto Loot`
 - Module UUID: `6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41`
 - Visible version: **9.90**
-- Current AutoLoot PAK: `8A2F3436A0ECD0077F27F9A595A2073C26AF347FC325F35C6E8BD401BF1E6DFA`
-  (973,094 bytes; localization-only change on top of the 9.90 release, version
-  deliberately not bumped)
-- Repo is dirty (~170 modified files); do not reset or revert unrelated work.
 - `build/` is generated; never edit it.
 
 ## Source of truth
@@ -162,10 +156,8 @@ translation. First determine whether:
 3. the settings dialog is resolving `value` instead of `handle`;
 4. the `Mods`/`Public` tree selected by the game differs from the edited tree.
 
-The user's game currently has a Thai fan pack installed in both a Steam copy and
-`D:\Divinity Original Sin 2`; backups are in
-`C:\Users\Hron\Downloads\DOS2_Thai_Backup_2026-11-10`. Do not use Steam
-“Verify integrity of game files” while testing a fan pack.
+Avoid running Steam “Verify integrity of game files” while testing a fan pack,
+and always keep a backup of your original game localization files.
 
 ## Translation quality
 
@@ -197,24 +189,21 @@ Useful checks:
 
 ## Build commands
 
+Regenerate localization artifacts from XML (set `DIVINE_EXE` or pass `--divine`):
+
 ```powershell
-$stage = 'D:\Auto Loot\build\stage'
-robocopy 'D:\Auto Loot\Mods' "$stage\Mods" /MIR
-robocopy 'D:\Auto Loot\Public' "$stage\Public" /MIR
-& 'C:\Users\Hron\Downloads\LsLib\Tools\Divine.exe' -g dos2de -a create-package `
-  -s $stage `
-  -d 'D:\Auto Loot\build\AutoLoot_<UUID>.pak'
+python tools/build_localization.py
+python tools/build_localization.py --check
 ```
 
-For `.loca` conversion use:
+Build and verify the `.pak` package:
 
-```text
-Divine.exe -g dos2de -a convert-loca -s <source.xml> -d <target.loca>
+```powershell
+python tools/build_pak.py
 ```
 
-`ARCHITECTURE.md` section 10 describes the `TranslatedStringKeys` LSX → LSB step with
-`convert-resource -i lsx -o lsb`. The original localization generator is not present
-in this repository; verify it instead of guessing.
+`ARCHITECTURE.md` section 10 describes the `TranslatedStringKeys` LSX → LSB step
+implemented by `tools/build_localization.py`.
 
 ## Rules
 

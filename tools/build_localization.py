@@ -18,10 +18,12 @@ mod's own `english.loca` then wins for every handle the fan pack does not carry,
 so the client must re-apply the real translation per handle at runtime.
 
 Usage:
-    python tools/build_localization.py              # regenerate everything
-    python tools/build_localization.py --check      # validate only, no writes
-    python tools/build_localization.py --only Thai  # one language
-    python tools/build_localization.py --skip-lsb   # skip .lsb / .loca rebuild
+    python tools/build_localization.py                  # regenerate everything (uses DIVINE_EXE / PATH)
+    python tools/build_localization.py --divine <path>  # explicit Divine.exe path
+    python tools/build_localization.py --check          # validate XML + binaries
+    python tools/build_localization.py --check --skip-binaries  # validate XML/Lua only
+    python tools/build_localization.py --only Thai      # one language
+    python tools/build_localization.py --skip-lsb       # skip .lsb rebuild
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ import argparse
 from collections import Counter
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,7 +43,15 @@ UUID = "6c1e0e7e-9f2b-4a6c-8d1e-3b5f7a9c2d41"
 MODS = os.path.join(ROOT, "Mods", "AutoLoot_" + UUID)
 PUBLIC = os.path.join(ROOT, "Public", "AutoLoot_" + UUID)
 
-DEFAULT_DIVINE = r"C:\Users\Hron\Downloads\LsLib\Tools\Divine.exe"
+def resolve_divine(explicit: str | None = None) -> str:
+    """Resolve the path to LSLib Divine.exe from argument, env var, or PATH."""
+    if explicit and explicit.strip():
+        return explicit.strip()
+    env = os.environ.get("DIVINE_EXE", "").strip()
+    if env:
+        return env
+    found = shutil.which("Divine.exe") or shutil.which("Divine")
+    return found or ""
 
 # Order matches the shipped dialog and the translation handoff.
 LANGUAGES = [
@@ -310,7 +321,11 @@ def validate_binaries(base: str, tree: dict, divine: str, failures: list[str]) -
                     failures.append("%s: %s" % (label, exc))
 
 
-def validate(verbose: bool = True, divine: str = DEFAULT_DIVINE) -> int:
+def validate(
+    verbose: bool = True,
+    divine: str | None = None,
+    skip_binaries: bool = False,
+) -> int:
     failures: list[str] = []
     notes: list[str] = []
 
@@ -390,11 +405,17 @@ def validate(verbose: bool = True, divine: str = DEFAULT_DIVINE) -> int:
     except OSError as exc:
         failures.append("ClientL10n.lua: %s" % exc)
 
-    if os.path.isfile(divine):
-        validate_binaries(MODS, trees["Mods"], divine, failures)
-        validate_binaries(PUBLIC, trees["Public"], divine, failures)
+    if skip_binaries:
+        notes.append("skipped .loca/.lsb binary verification (--skip-binaries)")
     else:
-        failures.append("Divine executable not found: %s" % divine)
+        divine_path = resolve_divine(divine)
+        if divine_path and os.path.isfile(divine_path):
+            validate_binaries(MODS, trees["Mods"], divine_path, failures)
+            validate_binaries(PUBLIC, trees["Public"], divine_path, failures)
+        else:
+            failures.append(
+                "Divine executable not found (pass --divine, set DIVINE_EXE, or pass --skip-binaries)"
+            )
 
     if verbose:
         for name in ("Mods", "Public"):
@@ -430,7 +451,11 @@ def validate(verbose: bool = True, divine: str = DEFAULT_DIVINE) -> int:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--divine", default=DEFAULT_DIVINE)
+    parser.add_argument(
+        "--divine",
+        default=None,
+        help="path to LSLib Divine.exe (default: DIVINE_EXE env var or PATH)",
+    )
     parser.add_argument(
         "--only",
         action="append",
@@ -438,13 +463,26 @@ def main(argv: list[str]) -> int:
         help="limit to one language (repeatable)",
     )
     parser.add_argument("--check", action="store_true", help="validate only")
+    parser.add_argument(
+        "--skip-binaries",
+        action="store_true",
+        help="skip .loca/.lsb binary checks during --check",
+    )
     parser.add_argument("--skip-loca", action="store_true")
     parser.add_argument("--skip-lsb", action="store_true")
     parser.add_argument("--skip-lua", action="store_true")
     args = parser.parse_args(argv)
 
     if args.check:
-        return validate(divine=args.divine)
+        return validate(divine=args.divine, skip_binaries=args.skip_binaries)
+
+    divine = resolve_divine(args.divine)
+    if not (args.skip_loca and args.skip_lsb) and (
+        not divine or not os.path.isfile(divine)
+    ):
+        raise SystemExit(
+            "Divine executable not found; pass --divine or set DIVINE_EXE."
+        )
 
     languages = args.only or LANGUAGES
     unknown = [lang for lang in languages if lang not in LANGUAGES]
@@ -458,18 +496,18 @@ def main(argv: list[str]) -> int:
             loc = os.path.join(base, "Localization")
             if not args.skip_loca:
                 write_loca(
-                    xml_path, os.path.join(loc, language.lower() + ".loca"), args.divine
+                    xml_path, os.path.join(loc, language.lower() + ".loca"), divine
                 )
                 write_loca(
                     xml_path,
                     os.path.join(loc, language, language.lower() + ".loca"),
-                    args.divine,
+                    divine,
                 )
             if not args.skip_lsb:
                 write_lsb(
                     entries,
                     os.path.join(loc, "AutoLoot_" + language.lower() + ".lsb"),
-                    args.divine,
+                    divine,
                 )
             print("%-5s %-18s %d handles" % (name, language, len(entries)))
         if not args.skip_lsb:
@@ -478,7 +516,7 @@ def main(argv: list[str]) -> int:
             write_lsb(
                 english,
                 os.path.join(base, "Localization", "AutoLoot.lsb"),
-                args.divine,
+                divine,
             )
             print("%-5s %-18s AutoLoot.lsb refreshed" % (name, "English"))
 
@@ -489,7 +527,9 @@ def main(argv: list[str]) -> int:
         }
         write_client_l10n(tables)
 
-    return validate(divine=args.divine)
+    return validate(
+        divine=divine, skip_binaries=(args.skip_loca and args.skip_lsb)
+    )
 
 
 if __name__ == "__main__":
