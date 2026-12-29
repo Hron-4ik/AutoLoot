@@ -44,6 +44,9 @@ NON_LATIN = {
     "Thai",
 }
 
+# Latin words allowed inside non-Latin locales (mod/engine proper names and units).
+ALLOWED_LATIN = {"AutoLoot", "Osiris", "Extender", "kg", "MOD"}
+
 # Tokens that are legitimately identical across languages.
 TECHNICAL = re.compile(
     r"^(?:[+\u2212-]?\s*\d+(?:[.,]\d+)?\s*(?:kg|m|%)?|"
@@ -96,6 +99,7 @@ def main(argv: list[str]) -> int:
     mods = {lang: dict(read_xml(language_path(MODS, lang))) for lang in LANGUAGES}
     public = {lang: dict(read_xml(language_path(PUBLIC, lang))) for lang in LANGUAGES}
     english = mods["English"]
+    all_handles = sorted(english.keys())
     used = dialog_handles()
 
     out: list[str] = []
@@ -118,7 +122,7 @@ def main(argv: list[str]) -> int:
     for lang in languages:
         if lang == "English":
             continue
-        for handle in used:
+        for handle in all_handles:
             e = english.get(handle, "")
             t = mods[lang].get(handle, "")
             if set(TOKEN.findall(e)) != set(TOKEN.findall(t)):
@@ -157,6 +161,19 @@ def main(argv: list[str]) -> int:
                 defects.append("%s/%s: leading/trailing whitespace" % (lang, handle))
             if "\n" in text or "\t" in text:
                 defects.append("%s/%s: embedded newline/tab" % (lang, handle))
+        for handle, text in public[lang].items():
+            if "\ufffd" in text or "??" in text:
+                defects.append(
+                    "%s/Public/%s: encoding damage %r" % (lang, handle, text[:60])
+                )
+            if text != text.strip():
+                defects.append(
+                    "%s/Public/%s: leading/trailing whitespace" % (lang, handle)
+                )
+            if "\n" in text or "\t" in text:
+                defects.append(
+                    "%s/Public/%s: embedded newline/tab" % (lang, handle)
+                )
 
     # --- Mods / Public divergence ----------------------------------------
     # Both trees ship; the 148 settings handles must agree between them.
@@ -177,7 +194,7 @@ def main(argv: list[str]) -> int:
             continue
         untranslated[lang] = []
         identical[lang] = []
-        for handle in used:
+        for handle in all_handles:
             e = english.get(handle, "")
             t = mods[lang].get(handle, "")
             if not t or not e:
@@ -185,9 +202,23 @@ def main(argv: list[str]) -> int:
             if t.strip() == e.strip():
                 if not TECHNICAL.match(e.strip()):
                     identical[lang].append(handle)
-            if lang in NON_LATIN and not re.search(r"[^\x00-\x7f]", t):
-                if not TECHNICAL.match(t.strip()) and len(t) > 3:
-                    untranslated[lang].append(handle)
+            if lang in NON_LATIN:
+                if not re.search(r"[^\x00-\x7f]", t):
+                    if not TECHNICAL.match(t.strip()) and len(t) > 3:
+                        untranslated[lang].append(handle)
+                else:
+                    cleaned = re.sub(r"\[AutoLoot_[^\]]+\]", "", t)
+                    cleaned = re.sub(r"\bv\d+\+?", "", cleaned)
+                    latin_words = [
+                        w
+                        for w in re.findall(r"[A-Za-z]{2,}", cleaned)
+                        if w not in ALLOWED_LATIN
+                    ]
+                    if latin_words:
+                        defects.append(
+                            "%s/%s: embedded Latin word(s) %s in %r"
+                            % (lang, handle, latin_words, t[:60])
+                        )
 
     # --- length -----------------------------------------------------------
     too_long: dict[str, list[tuple[str, float, str]]] = {}
@@ -243,7 +274,7 @@ def main(argv: list[str]) -> int:
         emit("None.")
     emit()
 
-    emit("## English-identical dialog strings (excluding technical tokens)")
+    emit("## English-identical strings (excluding technical tokens)")
     emit()
     for lang in languages:
         if lang == "English":

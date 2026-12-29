@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">Легендарний</content>
 	<content contentuid="hAutoLootRarityDivine">Божественний</content>
 	<content contentuid="hAutoLootRarityUnique">Унікальний</content>
-	<content contentuid="hAutoLootWeightStandard">Стандартна (як у vanilla / 100 кг)</content>
+	<content contentuid="hAutoLootWeightStandard">Стандартна (базова гра / 100 кг)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 кг</content>
 	<content contentuid="hAutoLootWeightMinus">-100 кг</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">Автозбір</content>

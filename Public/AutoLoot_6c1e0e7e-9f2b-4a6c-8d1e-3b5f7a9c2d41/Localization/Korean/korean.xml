@@ -89,8 +89,8 @@
 	<content contentuid="hAutoLootWeightMinus1000">−1000 kg</content>
 	<content contentuid="hAutoLootSummonMerchant">해골 상인 소환</content>
 	<content contentuid="hAutoLootMerchant_Name">해골 상인</content>
-	<content contentuid="hAutoLootGroundOnly_Current">[X] 지면 아이템만 (현재)</content>
-	<content contentuid="hAutoLootGroundOnly_Set">[ ] 지면 아이템만</content>
+	<content contentuid="hAutoLootGroundOnly_Current">[X] 바닥 아이템만 (현재)</content>
+	<content contentuid="hAutoLootGroundOnly_Set">[ ] 바닥 아이템만</content>
 	<content contentuid="hAutoLootGroundOnly_CurrentOn">바닥 아이템만 — 현재: 활성</content>
 	<content contentuid="hAutoLootGroundOnly_CurrentOff">바닥 아이템만 — 현재: 비활성</content>
 	<content contentuid="hAutoLootGroundOnly_On_Current">[X] 활성화 (현재)</content>
@@ -98,7 +98,7 @@
 	<content contentuid="hAutoLootGroundOnly_Off_Current">[X] 비활성화 (현재)</content>
 	<content contentuid="hAutoLootGroundOnly_Off_Set">[ ] 비활성화</content>
 <content contentuid="hAutoLootBarrels_CurrentOn">유용한 통 — 현재: 활성</content><content contentuid="hAutoLootBarrels_CurrentOff">유용한 통 — 현재: 비활성</content><content contentuid="hAutoLootCorpses_CurrentOn">시체 루팅 — 현재: 활성</content><content contentuid="hAutoLootCorpses_CurrentOff">시체 루팅 — 현재: 비활성</content><content contentuid="hAutoLootContainers_CurrentOn">휴대용 용기 줍기 — 현재: 활성</content><content contentuid="hAutoLootContainers_CurrentOff">휴대용 용기 줍기 — 현재: 비활성</content><content contentuid="hAutoLootUnlock_CurrentOn">일반 모드 잠금해제 — 현재: 활성</content><content contentuid="hAutoLootUnlock_CurrentOff">일반 모드 잠금해제 — 현재: 비활성</content><content contentuid="hAutoLootNotify_CurrentOn">귀중품 알림 — 현재: 활성</content><content contentuid="hAutoLootNotify_CurrentOff">귀중품 알림 — 현재: 비활성</content>
-	<content contentuid="hAutoLootGroundOnly">지면 아이템만</content>
+	<content contentuid="hAutoLootGroundOnly">바닥 아이템만</content>
 	<content contentuid="hAutoLootMerchant_Greeting">*후드 아래에서 먹먹한 목소리가 들린다.* 어서 오게, 모험가여! 애써 얻은 잡동사니를 처분하려는가? 녹슨 포크, 낡은 접시, 부서진 무기, 누더기까지... 뭐든 사겠네. 물론 순금으로 말이지!</content>
 	<content contentuid="hAutoLootMerchant_AnsAfterTrade">*후드를 고쳐 쓴다.* 거래해서 즐거웠네! 더 필요한 게 있나, 여행자여?</content>
 	<content contentuid="hAutoLootMerchant_OptTrade">거래하자.</content>

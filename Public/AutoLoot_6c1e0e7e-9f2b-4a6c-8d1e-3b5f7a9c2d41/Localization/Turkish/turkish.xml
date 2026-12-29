@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">Efsanevi</content>
 	<content contentuid="hAutoLootRarityDivine">İlahi</content>
 	<content contentuid="hAutoLootRarityUnique">Eşsiz</content>
-	<content contentuid="hAutoLootWeightStandard">Standart (vanilla / 100 kg)</content>
+	<content contentuid="hAutoLootWeightStandard">Standart (temel oyun / 100 kg)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 kg</content>
 	<content contentuid="hAutoLootWeightMinus">-100 kg</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">Otomatik Yağma</content>
@@ -88,13 +88,13 @@
 	<content contentuid="hAutoLootWeightMinus1000">−1000 kg</content>
 	<content contentuid="hAutoLootSummonMerchant">İskelet Tüccarı Çağır</content>
 	<content contentuid="hAutoLootMerchant_Name">İskelet Tüccar</content>
-	<content contentuid="hAutoLootGroundOnly">Sadece yerde</content>
+	<content contentuid="hAutoLootGroundOnly">Sadece yerdeki eşyalar</content>
 	<content contentuid="hAutoLootMerchant_Greeting">*Kapüşonun altından boğuk bir ses gelir.* Selamlar, maceracı! Zor kazandığın ıvır zıvırı elden çıkarmak mı istiyorsun? Her şeyi alırım, soru sormam: paslı çatallar, eski tabaklar, kırık silahlar, paçavralar... tabii ki saf altın karşılığında!</content>
 	<content contentuid="hAutoLootMerchant_AnsAfterTrade">*Kapüşonu düzeltir.* Ticaret yapmak bir zevkti! Başka bir şey ister misin, gezgin?</content>
 	<content contentuid="hAutoLootMerchant_OptTrade">Ticaret yapalım.</content>
 	<content contentuid="hAutoLootMerchant_OptFarewell">Hoşça kal.</content>
-	<content contentuid="hAutoLootGroundOnly_Current">[X] Sadece yerde (Geçerli)</content>
-	<content contentuid="hAutoLootGroundOnly_Set">[ ] Sadece yerde</content>
+	<content contentuid="hAutoLootGroundOnly_Current">[X] Sadece yerdeki eşyalar (Geçerli)</content>
+	<content contentuid="hAutoLootGroundOnly_Set">[ ] Sadece yerdeki eşyalar</content>
 	<content contentuid="hAutoLootGroundOnly_CurrentOn">Sadece yerdeki eşyalar — şu an: Açık</content>
 	<content contentuid="hAutoLootGroundOnly_CurrentOff">Sadece yerdeki eşyalar — şu an: Kapalı</content>
 	<content contentuid="hAutoLootGroundOnly_On_Current">[X] Açık (Geçerli)</content>

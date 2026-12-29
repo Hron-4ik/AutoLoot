@@ -77,6 +77,28 @@ Italian (3→5), Polish (2→6) and Ukrainian (1→5). That is a deliberate trad
 telling the two container settings apart; check on a low resolution before
 release. French remains the worst at 17 overlong rows.
 
+### Review pass (pre-release polish)
+
+- **Synced live Unlock labels.** `hAutoLootUnlock_CurrentOn/Off` (the handles
+  actually rendered by `AutoLoot_SettingsMenu.lsj`) still carried the pre-fix
+  wording in German (`Normaler Modus entsperren` → `Im normalen Modus entsperren`),
+  French (`Déverrouillage normal` → `Déverrouillage en mode normal`), Spanish, and
+  Amlatspanish (`Desbloqueo modo normal` → `Desbloqueo en modo normal`).
+- **Terminology & mixed-script polish.** Replaced untranslated `vanilla` (and
+  Thai `วานิลลา`) with base-game wording in Ukrainian (`базова гра`), Thai
+  (`เกมหลัก`), Indonesia (`game dasar`), and Turkish (`temel oyun`). In
+  Vietnamese, `hAutoLootRarityUncommon` changed `Khá` → `Không phổ biến`. In
+  Indonesia, `hAutoLootMarkWares_CurrentOn/Off` changed `barang` → `barang dagangan`
+  and `party` → `grup`. Restored the item noun and consistent floor wording in
+  `hAutoLootGroundOnly*` for Vietnamese, Indonesia, Turkish, and Korean.
+- **Tooling coverage.** `dialog_handles()` in `tools/build_localization.py` now
+  parses JSON `"handle"` fields across all `.lsj` dialogs (including
+  `AutoLoot_MerchantDialog.lsj`) instead of regex-scanning raw text of
+  `AutoLoot_SettingsMenu.lsj`. `tools/audit_localization.py` now checks all 148
+  `Mods` handles for token drift, English-identical strings, and untranslated
+  entries; checks `Public` encoding/whitespace hygiene; and flags embedded Latin
+  words inside non-Latin locales.
+
 ### In-game verification (2026-11-10)
 
 Both text-delivery paths are now confirmed on a real install:

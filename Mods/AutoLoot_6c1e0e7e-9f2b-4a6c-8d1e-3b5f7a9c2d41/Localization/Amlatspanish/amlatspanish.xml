@@ -107,8 +107,8 @@
 	<content contentuid="hAutoLootCorpses_CurrentOff">Saquear cadáveres — actual: Desactivado</content>
 	<content contentuid="hAutoLootContainers_CurrentOn">Recoger contenedores portátiles — actual: Activado</content>
 	<content contentuid="hAutoLootContainers_CurrentOff">Recoger contenedores portátiles — actual: Desactivado</content>
-	<content contentuid="hAutoLootUnlock_CurrentOn">Desbloqueo modo normal — actual: Activado</content>
-	<content contentuid="hAutoLootUnlock_CurrentOff">Desbloqueo modo normal — actual: Desactivado</content>
+	<content contentuid="hAutoLootUnlock_CurrentOn">Desbloqueo en modo normal — actual: Activado</content>
+	<content contentuid="hAutoLootUnlock_CurrentOff">Desbloqueo en modo normal — actual: Desactivado</content>
 	<content contentuid="hAutoLootNotify_CurrentOn">Notificaciones — actual: Activado</content>
 	<content contentuid="hAutoLootNotify_CurrentOff">Notificaciones — actual: Desactivado</content>
 	<content contentuid="hAutoLootPartyDistribution_CurrentOff">Repartir el botín entre los miembros del grupo — actual: Desactivado</content>

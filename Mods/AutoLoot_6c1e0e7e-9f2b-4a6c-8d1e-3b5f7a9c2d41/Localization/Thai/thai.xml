@@ -33,7 +33,7 @@
 	<content contentuid="hAutoLootRarityLegendary">ตำนาน</content>
 	<content contentuid="hAutoLootRarityDivine">ศักดิ์สิทธิ์</content>
 	<content contentuid="hAutoLootRarityUnique">ไม่ซ้ำใคร</content>
-	<content contentuid="hAutoLootWeightStandard">มาตรฐาน (วานิลลา / 100 กก.)</content>
+	<content contentuid="hAutoLootWeightStandard">มาตรฐาน (เกมหลัก / 100 กก.)</content>
 	<content contentuid="hAutoLootWeightPlus">+100 กก.</content>
 	<content contentuid="hAutoLootWeightMinus">-100 กก.</content>
 	<content contentuid="AutoLoot_Normal_Skill_DisplayName">เก็บของอัตโนมัติ</content>

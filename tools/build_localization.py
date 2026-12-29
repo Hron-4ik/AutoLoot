@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import json
 import os
 import re
 import shutil
@@ -265,15 +266,34 @@ def run_divine(divine: str, args: list[str]) -> None:
 # Validation
 # --------------------------------------------------------------------------
 
-DIALOG = os.path.join(MODS, "Story", "Dialogs", "AutoLoot_SettingsMenu.lsj")
+DIALOGS_DIR = os.path.join(MODS, "Story", "Dialogs")
+DIALOG = os.path.join(DIALOGS_DIR, "AutoLoot_SettingsMenu.lsj")
 TOKEN = re.compile(r"\[(AutoLoot_[A-Za-z0-9_\-]+)\]")
 HANDLE = re.compile(r"hAutoLoot[A-Za-z0-9_]*")
 
 
+def _collect_json_handles(obj: object, out: set[str]) -> None:
+    if isinstance(obj, dict):
+        value = obj.get("handle")
+        if isinstance(value, str) and HANDLE.fullmatch(value):
+            out.add(value)
+        for child in obj.values():
+            _collect_json_handles(child, out)
+    elif isinstance(obj, list):
+        for item in obj:
+            _collect_json_handles(item, out)
+
+
 def dialog_handles() -> list[str]:
-    with open(DIALOG, encoding="utf-8") as handle:
-        source = handle.read()
-    return sorted(set(HANDLE.findall(source)))
+    handles: set[str] = set()
+    for name in sorted(os.listdir(DIALOGS_DIR)):
+        if not name.lower().endswith(".lsj"):
+            continue
+        path = os.path.join(DIALOGS_DIR, name)
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        _collect_json_handles(data, handles)
+    return sorted(handles)
 
 
 def validate_binaries(base: str, tree: dict, divine: str, failures: list[str]) -> None:
