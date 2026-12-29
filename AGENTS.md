@@ -123,6 +123,18 @@ python tools/build_pak.py
 python tools/build_pak.py --divine <path-to-Divine.exe>
 ```
 
+Git hooks live in `.githooks/`; enable once per clone with
+`python tools/install_git_hooks.py`. The `post-commit` hook auto-pushes the
+current branch to `origin` after every commit (failure is logged to
+`.git/auto-push.log` and does not abort the commit).
+
+GitHub Release automation: after bumping the visible version and committing,
+run `python tools/publish_github.py --divine <path-to-Divine.exe>`. It
+validates, builds from `HEAD`, packages `build/release/AutoLoot-<version>.7z`,
+pushes `main` + tag `v<version>`, waits for green `Validate Mod` CI, creates the
+release and asset, and verifies the downloaded asset. Use `--dry-run` to skip
+GitHub side effects.
+
 Install to:
 
 `C:\Users\<user>\Documents\Larian Studios\Divinity Original Sin 2 Definitive Edition\Mods\`
